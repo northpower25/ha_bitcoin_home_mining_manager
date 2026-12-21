@@ -4,6 +4,9 @@ M01 is implemented alongside this baseline as an independent Mempool
 provider. See [M01 implementation](M01_IMPLEMENTATION.md) and the
 [provider contract](providers/MEMPOOL_API_CONTRACT.md).
 
+M02 adds read-only public OCEAN pool data through an existing Mempool entry.
+Its worker/account boundary is `CONTRACT_UNVERIFIED` / `UNSUPPORTED`.
+
 ## Status
 
 M00 is implemented as a read-only Home Assistant custom integration. The

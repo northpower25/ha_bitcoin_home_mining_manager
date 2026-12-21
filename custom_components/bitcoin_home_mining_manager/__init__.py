@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -22,6 +22,7 @@ from .adapters.bitcoin.base import (
     BitcoinProviderTimeoutError,
     BitcoinProviderUnsupportedError,
 )
+from .adapters.pools import OceanPoolProvider
 from .const import (
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
@@ -32,16 +33,25 @@ from .const import (
     CONF_MEMPOOL_NETWORK_INTERVAL,
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
+    CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
+    DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
+    DEFAULT_OCEAN_POOL_INFO_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
     MEMPOOL_CURRENCIES,
 )
@@ -50,6 +60,9 @@ from .coordinators import (
     MempoolDifficultyCoordinator,
     MempoolNetworkCoordinator,
     MempoolPricesCoordinator,
+    OceanPoolBlocksCoordinator,
+    OceanPoolHistoryCoordinator,
+    OceanPoolInfoCoordinator,
 )
 from .device_manager import DeviceManager
 from .models import (
@@ -58,6 +71,7 @@ from .models import (
     MinerProtocolError,
     MinerTimeoutError,
 )
+from .services.worker_matching import HomeAssistantWorkerMappingStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,11 +101,45 @@ class MempoolRuntimeData:
 
 
 @dataclass(slots=True)
+class OceanRuntimeData:
+    """Typed runtime state for one OCEAN pool entry."""
+
+    provider: OceanPoolProvider
+    info: OceanPoolInfoCoordinator
+    blocks: OceanPoolBlocksCoordinator
+    history: OceanPoolHistoryCoordinator
+    provider_instance_id: str
+    mempool_entry_id: str
+    remove_update_listener: Callable[[], None]
+    mappings: HomeAssistantWorkerMappingStore
+
+    @property
+    def pool(self) -> OceanPoolInfoCoordinator:
+        """Retain a compatibility alias for the primary pool coordinator."""
+        return self.info
+
+    @property
+    def pool_info(self) -> OceanPoolInfoCoordinator:
+        """Expose the pool-info coordinator by contract name."""
+        return self.info
+
+    @property
+    def recent_blocks(self) -> OceanPoolBlocksCoordinator:
+        """Expose the recent-block coordinator by contract name."""
+        return self.blocks
+
+    @property
+    def pool_history(self) -> OceanPoolHistoryCoordinator:
+        """Expose the weekly-history coordinator by contract name."""
+        return self.history
+
+
+@dataclass(slots=True)
 class IntegrationData:
     """Mutable runtime state scoped to one Home Assistant instance."""
 
     device_manager: DeviceManager
-    entries: dict[str, RuntimeData | MempoolRuntimeData]
+    entries: dict[str, RuntimeData | MempoolRuntimeData | OceanRuntimeData]
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -103,7 +151,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
+    hass: HomeAssistant,
+    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
 ) -> bool:
     """Set up one miner or independent Mempool provider and its entities."""
     integration: IntegrationData = hass.data[DOMAIN]
@@ -111,6 +160,8 @@ async def async_setup_entry(
     _LOGGER.debug("Setting up %s config entry", provider_type)
     if provider_type == ENTRY_TYPE_MEMPOOL:
         return await _async_setup_mempool_entry(hass, entry, integration)
+    if _is_pool_account_type(provider_type):
+        return await _async_setup_ocean_entry(hass, entry, integration)
     adapter = create_adapter(
         entry.data[CONF_FIRMWARE_FAMILY],
         async_get_clientsession(hass),
@@ -151,16 +202,40 @@ async def async_setup_entry(
 
 
 async def async_unload_entry(
-    hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
+    hass: HomeAssistant,
+    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
 ) -> bool:
     """Unload one provider without affecting other config entries."""
     provider_type = _provider_type(entry.data)
     is_mempool = provider_type == ENTRY_TYPE_MEMPOOL
     _LOGGER.debug("Unloading %s config entry", provider_type)
-    platforms = (Platform.SENSOR,) if is_mempool else PLATFORMS
+    is_ocean = _is_pool_account_type(provider_type)
+    platforms = (
+        PLATFORMS if is_ocean else (Platform.SENSOR,) if is_mempool else PLATFORMS
+    )
+    integration: IntegrationData = hass.data[DOMAIN]
+    if is_mempool:
+        dependents = [
+            dependent
+            for dependent in hass.config_entries.async_entries(DOMAIN)
+            if _is_pool_account_type(_provider_type(dependent.data))
+            and dependent.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == entry.entry_id
+            and dependent.state is ConfigEntryState.LOADED
+        ]
+        for dependent in dependents:
+            if not await hass.config_entries.async_unload(dependent.entry_id):
+                return False
     if not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
-    integration: IntegrationData = hass.data[DOMAIN]
+    if is_ocean:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, OceanRuntimeData)
+        integration.entries.pop(entry.entry_id, None)
+        for coordinator in (runtime.info, runtime.blocks, runtime.history):
+            await coordinator.async_shutdown()
+        await runtime.provider.async_close()
+        runtime.remove_update_listener()
+        return True
     if is_mempool:
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
@@ -174,6 +249,74 @@ async def async_unload_entry(
     integration.entries.pop(entry.entry_id, None)
     await entry.runtime_data.coordinator.async_shutdown()
     entry.runtime_data.remove_update_listener()
+    return True
+
+
+async def _async_setup_ocean_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    integration: IntegrationData,
+) -> bool:
+    """Attach OCEAN to the already-loaded selected Mempool provider."""
+    mempool_entry_id = entry.data[CONF_OCEAN_MEMPOOL_ENTRY_ID]
+    source = integration.entries.get(mempool_entry_id)
+    if not isinstance(source, MempoolRuntimeData):
+        raise ConfigEntryNotReady("selected Mempool source is not loaded")
+    provider = OceanPoolProvider(source.provider)
+    provider_id = entry.data[CONF_PROVIDER_INSTANCE_ID]
+    info = OceanPoolInfoCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(CONF_OCEAN_INFO_INTERVAL, DEFAULT_OCEAN_POOL_INFO_INTERVAL),
+    )
+    blocks = OceanPoolBlocksCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_OCEAN_BLOCKS_INTERVAL, DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL
+        ),
+    )
+    history = OceanPoolHistoryCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_OCEAN_HISTORY_INTERVAL, DEFAULT_OCEAN_POOL_HISTORY_INTERVAL
+        ),
+    )
+    coordinators = (info, blocks, history)
+    mappings = HomeAssistantWorkerMappingStore(hass)
+    remove_update_listener: Callable[[], None] | None = None
+    setup_complete = False
+    try:
+        await mappings.async_load()
+        for coordinator in coordinators:
+            await coordinator.async_config_entry_first_refresh()
+        remove_update_listener = entry.add_update_listener(async_reload_entry)
+        runtime = OceanRuntimeData(
+            provider,
+            info,
+            blocks,
+            history,
+            provider_id,
+            mempool_entry_id,
+            remove_update_listener,
+            mappings,
+        )
+        entry.runtime_data = runtime
+        integration.entries[entry.entry_id] = runtime
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        setup_complete = True
+    finally:
+        if not setup_complete:
+            integration.entries.pop(entry.entry_id, None)
+            for coordinator in coordinators:
+                await coordinator.async_shutdown()
+            await provider.async_close()
+            if remove_update_listener is not None:
+                remove_update_listener()
     return True
 
 
@@ -234,6 +377,7 @@ async def _async_setup_mempool_entry(
         _LOGGER.debug("Forwarding Mempool entry to sensor platform")
         await hass.config_entries.async_forward_entry_setups(entry, (Platform.SENSOR,))
         setup_complete = True
+        await _async_setup_ocean_dependents(hass, entry)
     finally:
         if not setup_complete:
             _LOGGER.debug("Mempool config entry setup did not complete")
@@ -301,3 +445,44 @@ def _provider_type(data: dict[str, Any]) -> str:
         CONF_PROVIDER_TYPE,
         data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
     )
+
+
+async def _async_setup_ocean_dependents(
+    hass: HomeAssistant, mempool_entry: ConfigEntry
+) -> None:
+    """Load dependent pool accounts after their shared source is ready."""
+    for dependent in hass.config_entries.async_entries(DOMAIN):
+        if (
+            not _is_pool_account_type(_provider_type(dependent.data))
+            or dependent.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) != mempool_entry.entry_id
+            or dependent.state is not ConfigEntryState.NOT_LOADED
+        ):
+            continue
+        loaded = await hass.config_entries.async_setup(dependent.entry_id)
+        if not loaded:
+            _LOGGER.debug(
+                "OCEAN dependent %s did not load with Mempool source %s",
+                dependent.entry_id,
+                mempool_entry.entry_id,
+            )
+
+    for dependent in hass.config_entries.async_entries(DOMAIN):
+        if (
+            not _is_pool_account_type(_provider_type(dependent.data))
+            or dependent.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) != mempool_entry.entry_id
+            or dependent.state
+            not in (ConfigEntryState.SETUP_RETRY, ConfigEntryState.SETUP_ERROR)
+        ):
+            continue
+        loaded = await hass.config_entries.async_reload(dependent.entry_id)
+        if not loaded:
+            _LOGGER.debug(
+                "OCEAN dependent %s remained unavailable with Mempool source %s",
+                dependent.entry_id,
+                mempool_entry.entry_id,
+            )
+
+
+def _is_pool_account_type(provider_type: str) -> bool:
+    """Recognize persisted pool accounts and legacy OCEAN entries."""
+    return provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN)

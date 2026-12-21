@@ -28,6 +28,10 @@ from .const import (
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
     CONF_MODEL,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
+    CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
@@ -35,13 +39,20 @@ from .const import (
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
+    DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
+    DEFAULT_OCEAN_POOL_INFO_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
+    MAX_OCEAN_POOL_INTERVAL,
     MAX_SCAN_INTERVAL,
     MEMPOOL_CURRENCIES,
+    MIN_OCEAN_POOL_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 from .models import (
@@ -61,7 +72,11 @@ PROVIDER_SCHEMA = vol.Schema(
             CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER
         ): selector.SelectSelector(
             {
-                "options": [ENTRY_TYPE_MINER, ENTRY_TYPE_MEMPOOL],
+                "options": [
+                    ENTRY_TYPE_MINER,
+                    ENTRY_TYPE_MEMPOOL,
+                    ENTRY_TYPE_POOL_ACCOUNT,
+                ],
                 "mode": "dropdown",
                 "translation_key": "provider_type",
             }
@@ -97,6 +112,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Selected setup path: %s", provider_type)
             if provider_type == ENTRY_TYPE_MEMPOOL:
                 return await self.async_step_mempool()
+            if provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
+                return await self.async_step_ocean()
             return await self.async_step_miner()
         return self.async_show_form(step_id="user", data_schema=PROVIDER_SCHEMA)
 
@@ -192,6 +209,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="unknown")
         if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
             return await self._async_reconfigure_mempool(entry, user_input)
+        if _is_pool_account_type(_provider_type(entry.data)):
+            return await self._async_reconfigure_ocean(entry, user_input)
         if user_input is not None:
             try:
                 identity = await self._async_probe(user_input[CONF_HOST])
@@ -282,6 +301,139 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_ocean(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Select an existing Mempool entry as OCEAN's shared data source."""
+        sources = self._mempool_sources()
+        if not sources:
+            return self.async_abort(reason="mempool_required")
+        if len(sources) == 1 and user_input is None:
+            return await self._async_create_ocean_entry(sources[0])
+        source_by_id = {source.entry_id: source for source in sources}
+        selected_id = (
+            str(user_input[CONF_OCEAN_MEMPOOL_ENTRY_ID])
+            if user_input is not None
+            else None
+        )
+        if selected_id is not None:
+            source = source_by_id.get(selected_id)
+            if source is None:
+                return self.async_show_form(
+                    step_id="ocean",
+                    data_schema=self._ocean_source_schema(sources),
+                    errors={CONF_OCEAN_MEMPOOL_ENTRY_ID: "unknown_source"},
+                )
+            return await self._async_create_ocean_entry(source)
+        return self.async_show_form(
+            step_id="ocean",
+            data_schema=self._ocean_source_schema(sources),
+        )
+
+    async def _async_create_ocean_entry(
+        self, source: config_entries.ConfigEntry
+    ) -> FlowResult:
+        """Create one OCEAN entry without duplicating another Mempool client."""
+        if any(
+            _is_pool_account_type(_provider_type(entry.data))
+            and entry.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        ):
+            return self.async_abort(reason="already_configured")
+        source_id = str(
+            source.data.get(CONF_PROVIDER_INSTANCE_ID, f"mempool-{source.entry_id}")
+        )
+        ocean_id = f"ocean:{source_id}"
+        await self.async_set_unique_id(ocean_id)
+        await self._async_abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=f"OCEAN pool ({source.title or 'Mempool'})",
+            data={
+                CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+                CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+                CONF_PROVIDER_INSTANCE_ID: ocean_id,
+            },
+        )
+
+    async def _async_reconfigure_ocean(
+        self,
+        entry: config_entries.ConfigEntry,
+        user_input: dict[str, Any] | None,
+    ) -> FlowResult:
+        """Change the shared Mempool source while preserving OCEAN identity."""
+        sources = self._mempool_sources()
+        if not sources:
+            return self.async_abort(reason="mempool_required")
+        if user_input is not None:
+            source = next(
+                (
+                    candidate
+                    for candidate in sources
+                    if candidate.entry_id == user_input.get(CONF_OCEAN_MEMPOOL_ENTRY_ID)
+                ),
+                None,
+            )
+            if source is None:
+                return self.async_show_form(
+                    step_id="reconfigure",
+                    data_schema=self._ocean_source_schema(sources),
+                    errors={CONF_OCEAN_MEMPOOL_ENTRY_ID: "unknown_source"},
+                )
+            if any(
+                candidate.entry_id != entry.entry_id
+                and _is_pool_account_type(_provider_type(candidate.data))
+                and candidate.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
+                for candidate in self.hass.config_entries.async_entries(DOMAIN)
+            ):
+                return self.async_abort(reason="already_configured")
+            self.hass.config_entries.async_update_entry(
+                entry,
+                title=f"OCEAN pool ({source.title or 'Mempool'})",
+                data={
+                    **entry.data,
+                    CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+                },
+            )
+            await self.hass.config_entries.async_reload(entry.entry_id)
+            return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self._ocean_source_schema(sources),
+        )
+
+    def _mempool_sources(self) -> list[config_entries.ConfigEntry]:
+        """Return configured Mempool entries in deterministic order."""
+        return sorted(
+            (
+                entry
+                for entry in self.hass.config_entries.async_entries(DOMAIN)
+                if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL
+            ),
+            key=lambda entry: (entry.title, entry.entry_id),
+        )
+
+    @staticmethod
+    def _ocean_source_schema(
+        sources: list[config_entries.ConfigEntry],
+    ) -> vol.Schema:
+        """Build a non-credential Mempool source selector."""
+        return vol.Schema(
+            {
+                vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID): selector.SelectSelector(
+                    {
+                        "options": [
+                            {
+                                "value": source.entry_id,
+                                "label": source.title or "Mempool",
+                            }
+                            for source in sources
+                        ],
+                        "mode": "dropdown",
+                    }
+                )
+            }
+        )
+
     async def _async_probe(self, host: str) -> MinerIdentity:
         """Probe the only implemented firmware family."""
         return await AxeOSAdapter(
@@ -330,6 +482,43 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
+        if _is_pool_account_type(_provider_type(self.config_entry.data)):
+            fields = (
+                (
+                    CONF_OCEAN_INFO_INTERVAL,
+                    DEFAULT_OCEAN_POOL_INFO_INTERVAL,
+                ),
+                (
+                    CONF_OCEAN_BLOCKS_INTERVAL,
+                    DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
+                ),
+                (
+                    CONF_OCEAN_HISTORY_INTERVAL,
+                    DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
+                ),
+            )
+            if user_input is not None:
+                for field, _default in fields:
+                    interval = user_input[field]
+                    if not (
+                        MIN_OCEAN_POOL_INTERVAL <= interval <= MAX_OCEAN_POOL_INTERVAL
+                    ):
+                        errors[field] = "invalid_ocean_scan_interval"
+                if not errors:
+                    return self.async_create_entry(title="", data=user_input)
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(
+                            field,
+                            default=self.config_entry.options.get(field, default),
+                        ): vol.Coerce(int)
+                        for field, default in fields
+                    }
+                ),
+                errors=errors,
+            )
         if _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL:
             if user_input is not None:
                 currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))
@@ -440,3 +629,8 @@ def _provider_type(data: dict[str, Any]) -> str:
         CONF_PROVIDER_TYPE,
         data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
     )
+
+
+def _is_pool_account_type(provider_type: str) -> bool:
+    """Recognize persisted pool accounts and legacy OCEAN entries."""
+    return provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN)

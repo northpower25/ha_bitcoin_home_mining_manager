@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "This data source is already configured.",
+      "mempool_required": "Configure a Mempool source before adding OCEAN.",
       "reconfigure_successful": "The data source was updated.",
       "unknown": "An unexpected error occurred."
     },
@@ -10,6 +11,7 @@
       "invalid_currency": "Select at least one supported currency.",
       "invalid_url": "Enter an absolute HTTP or HTTPS Mempool URL.",
       "identity_conflict": "The host identifies a different miner.",
+      "unknown_source": "Select a configured Mempool source.",
       "invalid_response": "The miner returned an invalid response.",
       "unsupported_firmware": "This firmware is not supported.",
       "unknown": "An unexpected error occurred."
@@ -18,7 +20,8 @@
       "reconfigure": {
         "data": {
           "host": "Host or IP address",
-          "mempool_base_url": "Mempool base URL"
+          "mempool_base_url": "Mempool base URL",
+          "ocean_mempool_entry_id": "Shared Mempool source"
         },
         "description": "Use a valid endpoint. Miner reconfiguration must preserve the configured device identity.",
         "title": "Update data source"
@@ -44,6 +47,13 @@
         },
         "description": "Add an independent Mempool provider without a miner.",
         "title": "Add Bitcoin network provider"
+      },
+      "ocean": {
+        "data": {
+          "ocean_mempool_entry_id": "Shared Mempool source"
+        },
+        "description": "Use an existing Mempool entry for documented public OCEAN pool data. Worker and account APIs remain CONTRACT_UNVERIFIED and unsupported.",
+        "title": "Add OCEAN pool"
       }
     }
   },
@@ -51,14 +61,16 @@
     "provider_type": {
       "options": {
         "miner": "Home Miner",
-        "mempool": "Bitcoin network / Mempool"
+        "mempool": "Bitcoin network / Mempool",
+        "pool_account": "OCEAN mining pool"
       }
     }
   },
   "options": {
     "error": {
       "invalid_currency": "Select at least one supported currency.",
-      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds."
+      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds.",
+      "invalid_ocean_scan_interval": "Choose an interval from 60 to 86400 seconds."
     },
     "step": {
       "init": {
@@ -68,6 +80,9 @@
           "mempool_network_interval": "Network polling interval (seconds)",
           "mempool_difficulty_interval": "Difficulty polling interval (seconds)",
           "mempool_enable_network_metrics": "Enable network and retarget metrics",
+          "ocean_info_interval": "OCEAN pool polling interval (seconds)",
+          "ocean_blocks_interval": "OCEAN blocks polling interval (seconds)",
+          "ocean_history_interval": "OCEAN history polling interval (seconds)",
           "scan_interval": "Polling interval (seconds)"
         },
         "title": "Data source options"
@@ -76,7 +91,8 @@
   },
   "entity": {
     "binary_sensor": {
-      "miner_online": {"name": "Miner online"}
+      "miner_online": {"name": "Miner online"},
+      "ocean_pool_available": {"name": "OCEAN pool data available"}
     },
     "sensor": {
       "accepted_shares": {"name": "Accepted shares"},
@@ -90,6 +106,12 @@
       "estimated_retarget": {"name": "Estimated retarget"},
       "network_difficulty": {"name": "Network difficulty"},
       "network_hashrate": {"name": "Network hashrate"},
+      "ocean_blocks_24h": {"name": "Blocks in 24 hours"},
+      "ocean_blocks_7d": {"name": "Blocks in 7 days"},
+      "ocean_pool_hashrate": {"name": "Pool hashrate"},
+      "ocean_last_block_height": {"name": "Last block height"},
+      "ocean_last_block_time": {"name": "Last block time"},
+      "ocean_network_share": {"name": "Network share"},
       "retarget_progress": {"name": "Retarget progress"},
       "retarget_remaining_blocks": {"name": "Blocks remaining"},
       "power": {"name": "Power"},

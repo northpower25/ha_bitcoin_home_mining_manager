@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -20,13 +21,15 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import MempoolRuntimeData, RuntimeData
+from . import MempoolRuntimeData, OceanRuntimeData, RuntimeData
 from .const import (
     CONF_MEMPOOL_ENABLE_NETWORK,
     CONF_PROVIDER_TYPE,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import DataQuality, MinerSnapshot
@@ -117,10 +120,35 @@ DESCRIPTIONS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData | MempoolRuntimeData],
+    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add only optional entities supported by the first snapshot."""
+    if _is_pool_account_type(_provider_type(entry.data)):
+        runtime = entry.runtime_data
+        assert isinstance(runtime, OceanRuntimeData)
+        async_add_entities(
+            OceanPoolSensor(runtime, key, translation_key, unit, device_class)
+            for key, translation_key, unit, device_class in (
+                ("ocean_pool_hashrate", "ocean_pool_hashrate", "EH/s", None),
+                ("ocean_network_share", "ocean_network_share", "%", None),
+                ("ocean_blocks_24h", "ocean_blocks_24h", "blocks", None),
+                ("ocean_blocks_7d", "ocean_blocks_7d", "blocks", None),
+                (
+                    "ocean_last_block_height",
+                    "ocean_last_block_height",
+                    "blocks",
+                    None,
+                ),
+                (
+                    "ocean_last_block_time",
+                    "ocean_last_block_time",
+                    None,
+                    SensorDeviceClass.TIMESTAMP,
+                ),
+            )
+        )
+        return
     if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
@@ -317,6 +345,94 @@ class MempoolMetricSensor(CoordinatorEntity, SensorEntity):
         return getattr(self.coordinator.data, field)
 
 
+class OceanPoolSensor(CoordinatorEntity, SensorEntity):
+    """One documented OCEAN pool-level metric."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        runtime: OceanRuntimeData,
+        key: str,
+        translation_key: str,
+        unit: str | None,
+        device_class: SensorDeviceClass | None = None,
+    ) -> None:
+        """Initialize a stable OCEAN metric."""
+        coordinator = (
+            runtime.blocks
+            if key in {"ocean_last_block_height", "ocean_last_block_time"}
+            else runtime.info
+        )
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_translation_key = translation_key
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        if device_class is SensorDeviceClass.TIMESTAMP:
+            self._attr_state_class = None
+        self._attr_unique_id = f"{DOMAIN}:{runtime.provider_instance_id}:{key}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+            "manufacturer": "OCEAN",
+            "model": "Public mining pool data",
+        }
+
+    @property
+    def native_value(self) -> Decimal | int | datetime | None:
+        """Return one normalized pool metric."""
+        if self._key in {"ocean_last_block_height", "ocean_last_block_time"}:
+            blocks = self.coordinator.data
+            if not blocks:
+                return None
+            latest = blocks[0]
+            return (
+                latest.height
+                if self._key == "ocean_last_block_height"
+                else latest.mined_at
+            )
+        pool = self.coordinator.data
+        if self._key == "ocean_pool_hashrate":
+            measurement = pool.hashrate_hs
+            if measurement is None or measurement.value is None:
+                return None
+            return measurement.value / Decimal("1000000000000000000")
+        if self._key == "ocean_network_share":
+            measurement = pool.network_share_percent
+            return measurement.value if measurement is not None else None
+        return getattr(
+            pool,
+            {
+                "ocean_blocks_24h": "blocks_24h",
+                "ocean_blocks_7d": "blocks_7d",
+            }.get(self._key, self._key),
+        )
+
+    @property
+    def available(self) -> bool:
+        """Keep missing and invalid pool measurements unavailable."""
+        if not super().available:
+            return False
+        if self._key == "ocean_pool_hashrate":
+            measurement = self.coordinator.data.hashrate_hs
+            if measurement is None:
+                return False
+            return measurement.value is not None and measurement.quality in {
+                DataQuality.VALID,
+                DataQuality.ESTIMATED,
+            }
+        if self._key == "ocean_network_share":
+            measurement = self.coordinator.data.network_share_percent
+            if measurement is None:
+                return False
+            return measurement.value is not None and measurement.quality in {
+                DataQuality.VALID,
+                DataQuality.ESTIMATED,
+            }
+        return self.native_value is not None
+
+
 def _provider_device_info(runtime: MempoolRuntimeData) -> dict[str, Any]:
     """Build provider device metadata without exporting its URL."""
     return {
@@ -332,3 +448,8 @@ def _provider_type(data: dict[str, Any]) -> str:
         CONF_PROVIDER_TYPE,
         data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
     )
+
+
+def _is_pool_account_type(provider_type: str) -> bool:
+    """Recognize persisted pool accounts and legacy OCEAN entries."""
+    return provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN)

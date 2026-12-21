@@ -1,0 +1,131 @@
+"""OCEAN Home Assistant config-flow tests."""
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_MEMPOOL_BASE_URL,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
+    CONF_OCEAN_MEMPOOL_ENTRY_ID,
+    CONF_PROVIDER_INSTANCE_ID,
+    CONF_PROVIDER_TYPE,
+    DOMAIN,
+    ENTRY_TYPE_MEMPOOL,
+    ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
+)
+
+
+def mempool_entry(entry_id: str, title: str) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=entry_id,
+        title=title,
+        state=ConfigEntryState.LOADED,
+        unique_id=f"mempool-{entry_id}",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: f"https://{entry_id}.invalid",
+            CONF_PROVIDER_INSTANCE_ID: f"mempool-{entry_id}",
+        },
+    )
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_requires_existing_mempool_source(hass) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "mempool_required"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_selects_shared_mempool_source(hass) -> None:
+    first = mempool_entry("first", "First")
+    second = mempool_entry("second", "Second")
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
+    )
+    assert result["step_id"] == "ocean"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_OCEAN_MEMPOOL_ENTRY_ID: second.entry_id}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_PROVIDER_TYPE] == ENTRY_TYPE_POOL_ACCOUNT
+    assert result["data"][CONF_OCEAN_MEMPOOL_ENTRY_ID] == second.entry_id
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_duplicate_ocean_source_is_aborted(hass) -> None:
+    source = mempool_entry("source", "Source")
+    source.add_to_hass(hass)
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        state=ConfigEntryState.LOADED,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-source",
+        },
+    )
+    existing.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_options_persist_independent_intervals(hass) -> None:
+    source = mempool_entry("source", "Source")
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-source",
+        },
+    )
+    source.add_to_hass(hass)
+    ocean.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(ocean.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_INFO_INTERVAL: 120,
+            CONF_OCEAN_BLOCKS_INTERVAL: 90,
+            CONF_OCEAN_HISTORY_INTERVAL: 7200,
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert ocean.options == {
+        CONF_OCEAN_INFO_INTERVAL: 120,
+        CONF_OCEAN_BLOCKS_INTERVAL: 90,
+        CONF_OCEAN_HISTORY_INTERVAL: 7200,
+    }

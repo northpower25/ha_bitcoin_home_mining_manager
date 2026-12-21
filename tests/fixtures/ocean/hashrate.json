@@ -1,0 +1,14 @@
+[
+  {
+    "timestamp": 1737331200,
+    "avgHashrate": "29000000000000000000",
+    "share": 0.05,
+    "poolName": "OCEAN"
+  },
+  {
+    "timestamp": 1737936000,
+    "avgHashrate": "30000000000000000000",
+    "share": 0.05,
+    "poolName": "OCEAN"
+  }
+]

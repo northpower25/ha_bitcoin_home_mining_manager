@@ -25,6 +25,16 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Shared Mempool TTL cache, in-flight request deduplication, separate
   coordinators, native sensors, diagnostics, options, and offline synthetic
   contract tests.
+- M02 OCEAN pool-level provider through the selected Mempool provider, with
+  public hashrate/share/history/block data, six read-only sensors, shared
+  caching/lifecycle, source selection, conservative matching/correlation
+  helpers, and synthetic offline tests.
+- OCEAN pool-account entries now persist as `pool_account`, retain legacy
+  `ocean` read compatibility, poll info/blocks/history independently, and
+  coordinate unload/reload with their selected Mempool source.
+- OCEAN pool polling intervals are configurable, while dormant worker mappings
+  can persist through Home Assistant storage without exposing account or worker
+  identifiers.
 
 ### Compatibility
 
@@ -36,6 +46,8 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   data or compatibility evidence.
 - `tests/fixtures/mempool/` contains synthetic fixtures that require real
   Mempool-instance verification; M01 tests perform no live-network calls.
+- OCEAN worker/account APIs are `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; M02 uses
+  only documented Mempool pool endpoints and its OCEAN fixtures are synthetic.
 
 ### Fixed
 
@@ -55,5 +67,7 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - M00 performs unauthenticated GET requests only and exposes no command
   entities, services, or control paths.
+- OCEAN M02 collects no account credentials, exposes no worker entities or
+  command path, and reuses the existing Mempool HTTP/cache implementation.
 - Configured hosts, raw API payloads, pool data, credentials, and raw
   serial/MAC data are excluded from diagnostics.

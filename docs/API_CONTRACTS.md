@@ -1,5 +1,16 @@
 # API contracts
 
+## OCEAN pool contract (M02)
+
+M02 reads only documented Mempool REST pool resources through the selected,
+already configured Mempool provider. It adds 3-day pool listing, OCEAN pool
+detail, weekly OCEAN hashrate history, and recent OCEAN blocks. There is no
+second HTTP stack. See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
+
+OCEAN worker/account access is `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; the
+adapter performs no network operation for that boundary. Synthetic OCEAN
+fixtures provide no evidence of a live contract.
+
 ## Mempool provider contract (M01)
 
 Mempool entries use only these read-only endpoints:

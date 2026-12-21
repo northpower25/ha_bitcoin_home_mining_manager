@@ -1,5 +1,12 @@
 # Roadmap
 
+## M02 status
+
+The documented, read-only Mempool-backed OCEAN pool-level release is
+implemented. OCEAN account and worker APIs remain a future milestone blocked on
+official contract evidence, authentication/security review, and real-service
+verification.
+
 ## M00 — implemented baseline
 
 - Read-only AxeOS-style adapter and synthetic parser fixtures.

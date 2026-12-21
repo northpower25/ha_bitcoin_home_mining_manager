@@ -1,5 +1,18 @@
 # Entity contracts
 
+## M02 OCEAN pool entities
+
+OCEAN entries expose `ocean_pool_hashrate` (stored internally as H/s and
+displayed as EH/s), `ocean_network_share`, `ocean_blocks_24h`,
+`ocean_blocks_7d`, `ocean_last_block_height`, `ocean_last_block_time`, and the
+availability entity `ocean_pool_available`. No OCEAN worker/account entities,
+commands, or alarm controls exist. Missing values are unavailable rather than
+zero.
+
+Pool info, blocks, and history polling can be configured independently from
+the OCEAN entry options. Their stored mappings are aggregate-only in
+diagnostics and are not exposed as entity attributes.
+
 ## Mempool entities (M01)
 
 Mempool entity unique IDs are:

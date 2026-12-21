@@ -1,5 +1,11 @@
 # Testing
 
+M02 tests use synthetic `tests/fixtures/ocean/` data. Coverage includes malformed
+and partial payloads, UTC normalization, units and satoshi rewards, cache
+reuse, unsupported worker/account calls, ambiguous mappings, stale windows,
+single-deviation non-alarm behavior, config flow, lifecycle, diagnostics, and
+unload. No tests call a live endpoint.
+
 ## Automated checks
 
 Install the test extra and run:
