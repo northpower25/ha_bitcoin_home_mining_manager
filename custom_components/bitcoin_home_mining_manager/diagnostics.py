@@ -9,11 +9,12 @@ from homeassistant.core import HomeAssistant
 
 from . import MempoolRuntimeData, RuntimeData
 from .const import (
-    CONF_ENTRY_TYPE,
+    CONF_PROVIDER_TYPE,
     CORE_SCHEMA_VERSION,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import CapabilityId
 
@@ -22,7 +23,10 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
 ) -> dict[str, Any]:
     """Return allow-listed diagnostics without hostnames or provider payloads."""
-    if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+    if entry.data.get(
+        CONF_PROVIDER_TYPE,
+        entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+    ) == ENTRY_TYPE_MEMPOOL:
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
         return {

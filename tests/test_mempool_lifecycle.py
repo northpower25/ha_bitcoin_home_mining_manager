@@ -104,6 +104,11 @@ async def test_mempool_lifecycle_entities_and_diagnostics(hass, aioclient_mock) 
     assert BASE_URL not in json.dumps(diagnostics)
     assert diagnostics["provider"]["currencies"] == ["EUR", "USD"]
 
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    entities = er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+    assert len(entities) == 9
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.data[DOMAIN].entries
 

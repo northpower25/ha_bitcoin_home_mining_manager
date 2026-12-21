@@ -37,6 +37,13 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/fixtures/mempool/` contains synthetic fixtures that require real
   Mempool-instance verification; M01 tests perform no live-network calls.
 
+### Fixed
+
+- Mempool setup now persists the explicit `provider_type` contract, creates an
+  independent config entry, and rejects only normalized endpoint duplicates.
+- Mempool reconfiguration keeps stored and runtime provider identities aligned
+  without changing existing miner identities.
+
 ### Security
 
 - M00 performs unauthenticated GET requests only and exposes no command

@@ -8,9 +8,14 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
+    parse_identity,
+)
 from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     DOMAIN,
+    ENTRY_TYPE_MINER,
 )
 
 PAYLOAD = json.loads(
@@ -33,6 +38,8 @@ async def test_successful_user_flow(hass, aioclient_mock) -> None:
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["miner_id"].startswith("axeos-")
+    assert result["data"][CONF_PROVIDER_TYPE] == ENTRY_TYPE_MINER
+    assert result["result"].unique_id == parse_identity(PAYLOAD, "miner.local").miner_id
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

@@ -25,7 +25,7 @@
       },
       "user": {
         "data": {
-          "entry_type": "Provider type",
+          "provider_type": "Provider type",
           "host": "Miner host or IP address",
           "mempool_base_url": "Mempool base URL",
           "mempool_currencies": "BTC fiat currencies"

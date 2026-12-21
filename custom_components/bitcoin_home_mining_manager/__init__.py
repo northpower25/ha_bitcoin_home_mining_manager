@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -15,18 +16,19 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .adapters import create_adapter
 from .adapters.bitcoin import MempoolProvider
 from .const import (
-    CONF_ENTRY_TYPE,
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
     CONF_MINER_ID,
     CONF_PROVIDER_INSTANCE_ID,
+    CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    LEGACY_CONF_ENTRY_TYPE,
     MEMPOOL_CURRENCIES,
 )
 from .coordinator import MinerDataUpdateCoordinator
@@ -42,6 +44,8 @@ from .models import (
     MinerProtocolError,
     MinerTimeoutError,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR)
 
@@ -89,7 +93,9 @@ async def async_setup_entry(
 ) -> bool:
     """Set up one miner or independent Mempool provider and its entities."""
     integration: IntegrationData = hass.data[DOMAIN]
-    if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+    provider_type = _provider_type(entry.data)
+    _LOGGER.debug("Setting up %s config entry", provider_type)
+    if provider_type == ENTRY_TYPE_MEMPOOL:
         return await _async_setup_mempool_entry(hass, entry, integration)
     adapter = create_adapter(
         entry.data[CONF_FIRMWARE_FAMILY],
@@ -120,6 +126,7 @@ async def async_setup_entry(
         )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime
+        _LOGGER.debug("Forwarding miner entry to sensor platforms")
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         integration.device_manager.unregister(entry.entry_id)
@@ -133,7 +140,9 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
 ) -> bool:
     """Unload one provider without affecting other config entries."""
-    is_mempool = entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL
+    provider_type = _provider_type(entry.data)
+    is_mempool = provider_type == ENTRY_TYPE_MEMPOOL
+    _LOGGER.debug("Unloading %s config entry", provider_type)
     platforms = (Platform.SENSOR,) if is_mempool else PLATFORMS
     if not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
@@ -171,6 +180,7 @@ async def _async_setup_mempool_entry(
     setup_complete = False
     remove_update_listener: Callable[[], None] | None = None
     try:
+        _LOGGER.debug("Initializing Mempool coordinators")
         for coordinator in (prices, network, difficulty):
             await coordinator.async_config_entry_first_refresh()
         remove_update_listener = entry.add_update_listener(async_reload_entry)
@@ -185,10 +195,12 @@ async def _async_setup_mempool_entry(
         )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime
+        _LOGGER.debug("Forwarding Mempool entry to sensor platform")
         await hass.config_entries.async_forward_entry_setups(entry, (Platform.SENSOR,))
         setup_complete = True
     finally:
         if not setup_complete:
+            _LOGGER.debug("Mempool config entry setup did not complete")
             integration.entries.pop(entry.entry_id, None)
             for coordinator in (prices, network, difficulty):
                 await coordinator.async_shutdown()
@@ -201,3 +213,11 @@ async def _async_setup_mempool_entry(
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Apply changed options by cleanly reloading one miner."""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _provider_type(data: dict[str, Any]) -> str:
+    """Read the provider type while retaining legacy entry compatibility."""
+    return data.get(
+        CONF_PROVIDER_TYPE,
+        data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+    )
