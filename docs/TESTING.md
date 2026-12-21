@@ -26,10 +26,17 @@ The tests cover:
   state.
 - Multi-miner registration, duplicate identity rejection, and host update.
 - Fleet aggregation and weighted efficiency calculations.
+- Home Assistant user flow, duplicate config entry, connection failure, and
+  invalid polling-option handling.
+- Home Assistant setup, sensor/binary-sensor creation, reload, and unload.
+- Coordinator timeout classification, recovery, and invalid intervals.
+- Diagnostics exclusion of host, pool, wallet, and raw provider data.
 
-The suite is primarily offline unit coverage. It currently does not provide
-Home Assistant config-flow, setup/unload, options-flow, entity, diagnostics, or
-real HTTP lifecycle tests. Those gaps must not be reported as verified.
+The Home Assistant tests use a mocked aiohttp endpoint. They do not cover
+reconfiguration success/failure, every config-flow error, options persistence,
+entity value transitions, cancellation, setup-failure cleanup, or all
+diagnostics fields. They also do not exercise a real HTTP miner. Those gaps
+must not be reported as verified.
 
 ## Fixtures
 
@@ -51,7 +58,7 @@ separate evidence for:
 1. exact miner model and firmware version;
 2. endpoint and response fields;
 3. units and missing-value behavior;
-4. setup, polling, reload, and unload;
+4. setup, polling, reconfiguration, reload, and unload;
 5. entity values and diagnostics redaction; and
 6. failure behavior for timeout, malformed response, and firmware mismatch.
 

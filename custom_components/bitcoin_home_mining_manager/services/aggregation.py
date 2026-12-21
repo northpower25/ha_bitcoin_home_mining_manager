@@ -34,6 +34,7 @@ def aggregate_snapshots(
     power = Decimal(0)
     included_hashrate = 0
     included_power = 0
+    paired_count = 0
     online = sum(
         snapshot.connection_state is MinerConnectionState.ONLINE
         for snapshot in snapshots
@@ -50,22 +51,26 @@ def aggregate_snapshots(
         if not current:
             any_stale = True
             continue
-        if (
+        valid_hashrate = (
             snapshot.hashrate is not None
             and snapshot.hashrate.quality is DataQuality.VALID
             and snapshot.hashrate.unit == "H/s"
             and snapshot.hashrate.value is not None
-        ):
-            hashrate += snapshot.hashrate.value
-            included_hashrate += 1
-        if (
+        )
+        valid_power = (
             snapshot.power is not None
             and snapshot.power.quality is DataQuality.VALID
             and snapshot.power.unit == "W"
             and snapshot.power.value is not None
-        ):
+        )
+        if valid_hashrate:
+            hashrate += snapshot.hashrate.value
+            included_hashrate += 1
+        if valid_power:
             power += snapshot.power.value
             included_power += 1
+        if valid_hashrate and valid_power:
+            paired_count += 1
     complete = included_hashrate == len(snapshots) and included_power == len(snapshots)
     quality = (
         DataQuality.STALE
@@ -75,7 +80,9 @@ def aggregate_snapshots(
         else DataQuality.UNAVAILABLE
     )
     efficiency = None
-    if hashrate > 0 and included_hashrate == included_power:
+    if hashrate > 0 and paired_count == included_hashrate == included_power == len(
+        snapshots
+    ):
         efficiency = power * Decimal(1_000_000_000_000) / hashrate
     return AggregatedMiners(
         total=len(snapshots),

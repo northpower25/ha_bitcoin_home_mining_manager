@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
@@ -15,6 +16,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_IDENTITY_SOURCE,
     CONF_MINER_ID,
     CONF_MODEL,
+    CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
     DOMAIN,
 )
@@ -60,3 +62,29 @@ async def test_setup_reload_and_unload(hass, aioclient_mock) -> None:
     await hass.async_block_till_done()
     assert hass.states.get("sensor.mock_title_hashrate").state == "unavailable"
     assert not hass.data[DOMAIN].entries
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_offline_setup_is_retried(hass, aioclient_mock) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", exc=TimeoutError)
+    entry = config_entry()
+    entry.add_to_hass(hass)
+
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_option_change_reloads_coordinator_interval(hass, aioclient_mock) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
+    entry = config_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 60}
+    )
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.coordinator.configured_scan_interval == 60

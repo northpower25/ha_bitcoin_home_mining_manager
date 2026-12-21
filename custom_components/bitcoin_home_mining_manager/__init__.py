@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .adapters import create_adapter
@@ -21,7 +23,12 @@ from .const import (
 )
 from .coordinator import MinerDataUpdateCoordinator
 from .device_manager import DeviceManager
-from .models import MinerIdentityConflictError
+from .models import (
+    MinerConnectionError,
+    MinerIdentityConflictError,
+    MinerProtocolError,
+    MinerTimeoutError,
+)
 
 PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR)
 
@@ -32,6 +39,7 @@ class RuntimeData:
 
     coordinator: MinerDataUpdateCoordinator
     device_manager: DeviceManager
+    remove_update_listener: Callable[[], None]
 
 
 @dataclass(slots=True)
@@ -60,7 +68,10 @@ async def async_setup_entry(
         async_get_clientsession(hass),
         entry.data[CONF_HOST],
     )
-    identity = await adapter.async_probe()
+    try:
+        identity = await adapter.async_probe()
+    except (MinerConnectionError, MinerProtocolError, MinerTimeoutError) as err:
+        raise ConfigEntryNotReady("miner is not ready") from err
     if identity.miner_id != entry.data[CONF_MINER_ID]:
         raise MinerIdentityConflictError(
             "configured endpoint now identifies another miner"
@@ -74,7 +85,11 @@ async def async_setup_entry(
     )
     try:
         await coordinator.async_config_entry_first_refresh()
-        runtime = RuntimeData(coordinator, integration.device_manager)
+        runtime = RuntimeData(
+            coordinator,
+            integration.device_manager,
+            entry.add_update_listener(async_reload_entry),
+        )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -96,4 +111,10 @@ async def async_unload_entry(
     integration.device_manager.unregister(entry.entry_id)
     integration.entries.pop(entry.entry_id, None)
     await entry.runtime_data.coordinator.async_shutdown()
+    entry.runtime_data.remove_update_listener()
     return True
+
+
+async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Apply changed options by cleanly reloading one miner."""
+    await hass.config_entries.async_reload(entry.entry_id)

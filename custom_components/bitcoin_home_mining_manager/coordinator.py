@@ -11,6 +11,7 @@ from .adapters import MinerAdapter
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, MAX_SCAN_INTERVAL, MIN_SCAN_INTERVAL
 from .models import (
     MinerConnectionError,
+    MinerIdentityConflictError,
     MinerInvalidDataError,
     MinerProtocolError,
     MinerSnapshot,
@@ -39,6 +40,7 @@ class MinerDataUpdateCoordinator(DataUpdateCoordinator[MinerSnapshot]):
             update_interval=timedelta(seconds=scan_interval),
         )
         self.adapter = adapter
+        self.expected_miner_id = miner_id
         self.last_successful_update: datetime | None = None
         self.last_error_class: str | None = None
 
@@ -46,9 +48,14 @@ class MinerDataUpdateCoordinator(DataUpdateCoordinator[MinerSnapshot]):
         """Fetch one snapshot and translate expected provider errors."""
         try:
             snapshot = await self.adapter.async_get_snapshot()
+            if snapshot.identity.miner_id != self.expected_miner_id:
+                raise MinerIdentityConflictError(
+                    "endpoint now identifies a different miner"
+                )
         except (
             MinerTimeoutError,
             MinerConnectionError,
+            MinerIdentityConflictError,
             MinerProtocolError,
             MinerUnsupportedFirmwareError,
             MinerInvalidDataError,

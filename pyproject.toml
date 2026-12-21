@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ha-bitcoin-home-mining-manager"
-version = "0.0.0"
+version = "0.1.0.dev0"
 description = "Home Assistant integration for managing home Bitcoin mining equipment"
 readme = "README.md"
 requires-python = ">=3.13"

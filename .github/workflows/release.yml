@@ -49,7 +49,10 @@ jobs:
               ).read_text()
           )
           assert hacs["homeassistant"] == "2024.12.0"
-          assert manifest["version"]
+          assert (
+              f"v{manifest['version']}"
+              == __import__("os").environ["TAG"]
+          ), "tag must match manifest version"
           PY
 
       - name: Set up Python

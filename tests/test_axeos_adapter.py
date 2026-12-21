@@ -52,3 +52,14 @@ def test_non_numeric_measurement_is_rejected() -> None:
 def test_unknown_firmware_is_rejected() -> None:
     with pytest.raises(MinerUnsupportedFirmwareError):
         parse_identity(load_fixture("system_info_invalid.json"), "miner.local")
+
+
+def test_realistic_mac_addr_survives_host_change() -> None:
+    payload = load_fixture("system_info_valid.json")
+    payload.pop("serialNumber")
+    payload.pop("macAddress")
+    payload["macAddr"] = "02:00:00:AA:BB:CC"
+    first = parse_identity(payload, "10.0.0.10")
+    second = parse_identity(payload, "10.0.0.11")
+    assert first.miner_id == second.miner_id
+    assert first.identity_source == "axeos-macAddr"

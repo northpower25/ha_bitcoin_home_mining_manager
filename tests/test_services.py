@@ -47,3 +47,22 @@ def test_zero_hashrate_has_no_efficiency() -> None:
         now=NOW,
     )
     assert summary.efficiency_j_per_th is None
+
+
+def test_efficiency_requires_paired_measurements() -> None:
+    missing_power = snapshot("one", 1000, 20)
+    missing_power = snapshot_with_overrides(missing_power, power=None)
+    missing_hashrate = snapshot("two", 2000, 30)
+    missing_hashrate = snapshot_with_overrides(missing_hashrate, hashrate=None)
+    summary = aggregate_snapshots(
+        (missing_power, missing_hashrate),
+        max_age=timedelta(seconds=30),
+        now=NOW,
+    )
+    assert summary.efficiency_j_per_th is None
+
+
+def snapshot_with_overrides(original, **changes):
+    from dataclasses import replace
+
+    return replace(original, **changes)

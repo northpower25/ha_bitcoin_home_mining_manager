@@ -150,9 +150,12 @@ def parse_identity(payload: dict[str, Any], host: str) -> MinerIdentity:
             source_value = value
             identity_source = f"axeos-{key}"
             break
-    if source_value is None and (mac := _optional_text(payload, "macAddress")):
+    if source_value is None and (
+        mac := _optional_text(payload, "macAddr")
+        or _optional_text(payload, "macAddress")
+    ):
         source_value = mac
-        identity_source = "axeos-macAddress"
+        identity_source = "axeos-macAddr"
     if source_value is None:
         source_value = normalize_host(host).casefold()
     stable_hardware_id = hashlib.sha256(source_value.encode("utf-8")).hexdigest()

@@ -38,13 +38,6 @@ async def test_successful_user_flow(hass, aioclient_mock) -> None:
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_duplicate_device_is_aborted(hass, aioclient_mock) -> None:
     aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        unique_id="axeos-" + "c" * 20,
-        data={"host": "miner.local"},
-    )
-    entry.add_to_hass(hass)
-
     from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
         parse_identity,
     )

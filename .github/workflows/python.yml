@@ -2,9 +2,19 @@ name: Python
 
 "on":
   pull_request:
+    paths:
+      - "custom_components/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/python.yml"
   push:
     branches:
       - main
+    paths:
+      - "custom_components/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/python.yml"
 
 permissions:
   contents: read
@@ -33,4 +43,4 @@ jobs:
         run: ruff format --check .
 
       - name: Run tests
-        run: pytest
+        run: pytest --cov --cov-report=term-missing

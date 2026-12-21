@@ -31,8 +31,10 @@ redaction.
 - Optional entities are selected from the first snapshot and are not added
   dynamically later.
 - Host-derived identities cannot safely follow a host change.
-- Home Assistant config-flow/lifecycle/entity integration coverage is
-  incomplete.
+- Home Assistant config-flow/lifecycle tests are present but incomplete:
+  reconfiguration, cancellation, setup cleanup, and detailed entity
+  transitions still need coverage. Basic coordinator recovery and diagnostics
+  redaction are covered.
 - Exact compatibility with hardware and firmware is unverified.
 
 ## Physical safety

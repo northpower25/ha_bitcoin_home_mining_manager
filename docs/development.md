@@ -45,9 +45,11 @@ pytest
 ## Tests and fixtures
 
 The current suite covers models, capabilities, AxeOS parsing, identity
-registration, and internal aggregation. It lacks complete Home Assistant
-config-flow/lifecycle/entity integration tests; contribute those before calling
-an HA release verified.
+registration, internal aggregation, and basic Home Assistant config flow plus
+setup/reload/unload. Coordinator recovery and core diagnostics redaction are
+also tested. Reconfiguration, full error handling, cancellation, detailed
+entity transitions, and real-device compatibility still need coverage before an
+HA release is called verified.
 
 Fixtures in `tests/fixtures/axeos/` are synthetic. Never describe them as
 captured API responses. They contain invented values for deterministic offline

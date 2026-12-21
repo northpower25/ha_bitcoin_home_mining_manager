@@ -16,5 +16,6 @@ applyTo: "tests/**"
   a future control path.
 - Use deterministic clocking and avoid live network access in the test suite.
 - Record the exact Home Assistant and Python versions in compatibility reports.
-- Add Home Assistant harness coverage for config flow, options, setup, reload,
-  unload, entities, and diagnostics before claiming lifecycle verification.
+- Expand Home Assistant harness coverage for reconfiguration, options
+  persistence, entity transitions, cancellation, and setup cleanup before
+  claiming complete lifecycle verification.
