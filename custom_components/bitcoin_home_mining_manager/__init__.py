@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -76,6 +77,7 @@ from .models import (
     MinerTimeoutError,
     WorkerMapping,
     WorkerMappingSource,
+    WorkerMappingStatus,
 )
 from .services.worker_matching import (
     HomeAssistantWorkerMappingStore,
@@ -524,6 +526,7 @@ async def _async_sync_ocean_worker_mappings(
     proposals: dict[str, list[WorkerMapping]] = {}
     loaded_miner_ids: set[str] = set()
     matched_miner_ids: set[str] = set()
+    conflict_miner_ids: set[str] = set()
     reserved_workers = {
         mapping.worker_id
         for mapping in mappings
@@ -560,6 +563,20 @@ async def _async_sync_ocean_worker_mappings(
             proposals.setdefault(result.mapping.worker_id, []).append(result.mapping)
     for candidates in proposals.values():
         if len(candidates) != 1:
+            for candidate in candidates:
+                conflict = WorkerMapping(
+                    miner_id=candidate.miner_id,
+                    pool_id=candidate.pool_id,
+                    account_id=candidate.account_id,
+                    worker_id=candidate.worker_id,
+                    mapping_source=WorkerMappingSource.AUTOMATIC,
+                    created_at=candidate.created_at,
+                    validated_at=datetime.now(UTC),
+                    mapping_status=WorkerMappingStatus.CONFLICT,
+                    conflict_reason="multiple miners identify the same worker",
+                )
+                await runtime.mappings.async_set_automatic(conflict)
+                conflict_miner_ids.add(conflict.miner_id)
             continue
         mapping = candidates[0]
         await runtime.mappings.async_set_automatic(mapping)
@@ -568,7 +585,7 @@ async def _async_sync_ocean_worker_mappings(
         "ocean",
         account_id,
         {worker.worker_id for worker in workers},
-        loaded_miner_ids - matched_miner_ids,
+        loaded_miner_ids - matched_miner_ids - conflict_miner_ids,
     )
 
 

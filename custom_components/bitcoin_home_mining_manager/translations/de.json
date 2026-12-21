@@ -17,6 +17,8 @@
       "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
       "unknown": "Ein unerwarteter Fehler ist aufgetreten.",
       "no_components": "Wähle mindestens eine Komponente aus."
+      ,"invalid_discovery_network": "Gib ein privates IPv4-Netz mit höchstens 254 Hosts ein."
+      ,"no_miners_found": "Kein unterstützter Miner hat geantwortet. Korrigiere das Netz oder verwende die manuelle Eingabe."
     },
     "step": {
       "reconfigure": {
@@ -38,10 +40,30 @@
       },
       "miner": {
         "data": {
-          "host": "Miner-Host oder IP-Adresse"
+          "miner_method": "Wie soll der Miner hinzugefügt werden?"
         },
-        "description": "Einen lokalen schreibgeschützten AxeOS-Miner hinzufügen.",
+        "description": "Ein zulässiges lokales Netzwerk durchsuchen oder einen Host manuell eingeben.",
         "title": "Home Miner hinzufügen"
+      },
+      "miner_manual": {
+        "data": {"host": "Miner-Host oder IP-Adresse"},
+        "description": "Die API wird vor der Übernahme validiert.",
+        "title": "Miner manuell hinzufügen"
+      },
+      "miner_discovery": {
+        "data": {"miner_discovery_network": "Privates IPv4-Netzwerk"},
+        "description": "Nur ein begrenztes privates Subnetz wird durchsucht. Antworten werden gegen eine unterstützte Firmware-API validiert.",
+        "title": "Miner suchen"
+      },
+      "miner_no_results": {
+        "data": {"miner_method": "Weiter mit"},
+        "description": "Es wurde kein unterstützter Miner gefunden. Wiederhole die begrenzte lokale Suche oder gib einen Host manuell ein.",
+        "title": "Keine Miner gefunden"
+      },
+      "miner_select": {
+        "data": {"host": "Gefundener Miner"},
+        "description": "Prüfe die validierten Gerätedetails und wähle einen Miner. Bereits konfigurierte Geräte werden gekennzeichnet.",
+        "title": "Gefundenen Miner auswählen"
       },
       "mempool": {
         "data": {
@@ -86,18 +108,33 @@
           "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle",
           "ocean_account_id": "OCEAN-Konto oder Wallet"
         },
-        "title": "OCEAN-Konto konfigurieren"
+        "title": "OCEAN-Konto konfigurieren",
+        "description": "Vorschlag aus der Miner-Firmware: {detected_account}. Er kann vor der Verbindungsprüfung korrigiert werden."
+      },
+      "complete_workers": {
+        "data": {
+          "worker_miner_id": "Zuzuordnender Miner",
+          "worker_id": "OCEAN-Worker"
+        },
+        "description": "Eindeutige automatische Vorschläge: {automatic}. Beziehung beibehalten, korrigieren oder auslassen; Konflikte benötigen eine ausdrückliche Auswahl.",
+        "title": "Worker-Beziehung prüfen"
       },
       "complete_summary": {
         "data": {
           "complete_confirm": "Ausgewählte Komponenten anlegen"
         },
-        "description": "Die Komponenten bleiben getrennt, damit ihre Identitäten und Geräte unabhängig änderbar sind.",
+        "description": "Komponenten: {components}. Vorgeschlagene Beziehungen: {relationships}. Die Komponenten bleiben getrennt, damit ihre Identitäten und Geräte unabhängig änderbar sind.",
         "title": "Vollständige Einrichtung prüfen"
       }
     }
   },
   "selector": {
+    "miner_method": {
+      "options": {
+        "discovery": "Lokales Netzwerk durchsuchen",
+        "manual": "Host oder IP-Adresse eingeben"
+      }
+    },
     "provider_type": {
       "options": {
         "miner": "Home Miner",
@@ -109,6 +146,7 @@
   },
   "options": {
     "error": {
+      "invalid_discovery_network": "Gib ein privates IPv4-Netz mit höchstens 254 Hosts ein.",
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden.",
       "invalid_ocean_scan_interval": "Wähle ein Intervall von 60 bis 86400 Sekunden.",
@@ -131,6 +169,7 @@
           "ocean_history_interval": "OCEAN-Historie-Abfrageintervall (Sekunden)",
           "ocean_account_interval": "OCEAN-Konto-Abfrageintervall (Sekunden)",
           "scan_interval": "Abfrageintervall (Sekunden)",
+          "miner_discovery_network": "Bevorzugtes privates Discovery-Netz",
           "worker_miner_id": "Zuzuordnender Miner",
           "worker_id": "OCEAN-Worker-Kennung"
         },
@@ -145,6 +184,16 @@
       "ocean_api_available": {"name": "OCEAN-Konto-API verfügbar"}
     },
     "sensor": {
+      "miner_primary_pool": {"name": "Primärer Mining-Pool"},
+      "miner_stratum_port": {"name": "Stratum-Port"},
+      "miner_pool_username": {"name": "Pool-Benutzerkennung"},
+      "miner_pool_account": {"name": "Erkanntes Pool-Konto"},
+      "miner_pool_worker": {"name": "Erkannter Worker"},
+      "miner_assignment_status": {"name": "Worker-Zuordnungsstatus"},
+      "miner_assignment_validated_at": {"name": "Letzte Zuordnungsbestätigung"},
+      "ocean_worker_assigned_miner": {"name": "Zugeordneter Miner"},
+      "ocean_worker_assigned_status": {"name": "Miner-Zuordnungsstatus"},
+      "ocean_worker_assigned_validated_at": {"name": "Letzte Miner-Zuordnungsbestätigung"},
       "accepted_shares": {"name": "Akzeptierte Shares"},
       "chip_temperature": {"name": "Chiptemperatur"},
       "fan_speed": {"name": "Lüfterdrehzahl"},

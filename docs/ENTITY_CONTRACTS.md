@@ -19,6 +19,10 @@ an internally labelled, explicitly derived state and has no entity claim.
 `unpaid`, payout details, shares, best-share values, and histories remain
 blocked pending independent contract and unit acceptance.
 
+Each discovered worker also exposes diagnostic entities for assigned miner,
+assignment status, and last confirmation. These relationships use the
+integration-scoped mapping store, not `via_device`.
+
 Pool info, blocks, and history polling can be configured independently from
 the OCEAN entry options. Their stored mappings are aggregate-only in
 diagnostics and are not exposed as entity attributes.
@@ -66,6 +70,13 @@ is missing, invalid, or unavailable.
 | `accepted_shares` | shares | — | total increasing | `sharesAccepted` |
 | `rejected_shares` | shares | — | total increasing | `sharesRejected` |
 | `uptime` | s | duration | measurement | `uptimeSeconds` |
+
+When a first snapshot contains at least one pool configuration, the miner
+device additionally exposes diagnostic entities for primary pool, Stratum port,
+pool username, provider-specific OCEAN account and worker identity, assignment
+status, and last assignment confirmation. Missing account/worker fields remain
+unavailable. These are additive entity IDs; existing sensor keys remain
+unchanged.
 
 ## Unique IDs and translations
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from hashlib import sha256
 from inspect import signature
 from types import MappingProxyType
@@ -20,6 +21,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .adapters import AxeOSAdapter
 from .adapters.bitcoin import MempoolProvider, normalize_base_url
 from .adapters.bitcoin.base import BitcoinProviderError
+from .adapters.pools import OceanWorkerProvider
+from .adapters.pools.base import MiningPoolProviderError
 from .const import (
     CONF_COMPLETE_CONFIRM,
     CONF_FIRMWARE_FAMILY,
@@ -31,7 +34,9 @@ from .const import (
     CONF_MEMPOOL_ENABLE_NETWORK,
     CONF_MEMPOOL_NETWORK_INTERVAL,
     CONF_MEMPOOL_PRICE_INTERVAL,
+    CONF_MINER_DISCOVERY_NETWORK,
     CONF_MINER_ID,
+    CONF_MINER_METHOD,
     CONF_MODEL,
     CONF_OCEAN_ACCOUNT_ID,
     CONF_OCEAN_ACCOUNT_INTERVAL,
@@ -69,6 +74,14 @@ from .const import (
     MEMPOOL_CURRENCIES,
     MIN_OCEAN_POOL_INTERVAL,
     MIN_SCAN_INTERVAL,
+    MINER_METHOD_DISCOVERY,
+    MINER_METHOD_MANUAL,
+)
+from .discovery import (
+    MinerDiscoveryResult,
+    async_discover_miners,
+    async_suggest_local_network,
+    normalize_discovery_network,
 )
 from .models import (
     MinerConnectionError,
@@ -79,6 +92,10 @@ from .models import (
     MinerUnsupportedFirmwareError,
     WorkerMapping,
     WorkerMappingSource,
+)
+from .services.worker_matching import (
+    match_ocean_pool_configurations,
+    parse_ocean_pool_username,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,6 +120,22 @@ PROVIDER_SCHEMA = vol.Schema(
 )
 
 MINER_SCHEMA = vol.Schema({vol.Required(CONF_HOST): selector.TextSelector()})
+MINER_METHOD_SCHEMA = vol.Schema(
+    {
+        vol.Required(
+            CONF_MINER_METHOD, default=MINER_METHOD_MANUAL
+        ): selector.SelectSelector(
+            {
+                "options": [
+                    MINER_METHOD_DISCOVERY,
+                    MINER_METHOD_MANUAL,
+                ],
+                "mode": "dropdown",
+                "translation_key": "miner_method",
+            }
+        )
+    }
+)
 
 MEMPOOL_SCHEMA = vol.Schema(
     {
@@ -170,6 +203,20 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_miner_no_results(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Offer a repeat scan or the manual fallback after an empty result."""
+        if user_input is not None:
+            if user_input[CONF_MINER_METHOD] == MINER_METHOD_DISCOVERY:
+                return await self.async_step_miner_discovery()
+            return await self.async_step_miner_manual()
+        return self.async_show_form(
+            step_id="miner_no_results",
+            data_schema=MINER_METHOD_SCHEMA,
+            description_placeholders={"result": "no_miners_found"},
+        )
+
     async def async_step_complete_mempool(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -214,11 +261,38 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_complete_miner(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Validate a miner for the complete flow."""
+        """Choose discovery or manual entry for a connected setup."""
+        self._miner_complete = True
+        return await self.async_step_miner(user_input)
+
+    async def _async_complete_miner(self, host: str, snapshot: Any) -> FlowResult:
+        """Store one validated miner until the final confirmation."""
+        identity = snapshot.identity
+        if any(
+            entry.unique_id == identity.miner_id
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        ):
+            return self.async_abort(reason="already_configured")
+        self._complete_pending.append(
+            {
+                "entry_id": uuid4().hex,
+                "title": _entry_title(identity),
+                "unique_id": identity.miner_id,
+                "data": _identity_data(host, identity),
+                "options": {},
+                "miner_snapshot": snapshot,
+            }
+        )
+        return await self._async_next_complete_step()
+
+    async def async_step_miner_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Validate a manually entered miner and continue the selected flow."""
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                identity = await self._async_probe(user_input[CONF_HOST])
+                snapshot = await self._async_probe_snapshot(user_input[CONF_HOST])
             except (MinerTimeoutError, MinerConnectionError):
                 errors["base"] = "cannot_connect"
             except MinerUnsupportedFirmwareError:
@@ -226,23 +300,96 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except MinerProtocolError:
                 errors["base"] = "invalid_response"
             else:
-                if any(
-                    entry.unique_id == identity.miner_id
-                    for entry in self.hass.config_entries.async_entries(DOMAIN)
-                ):
-                    return self.async_abort(reason="already_configured")
-                self._complete_pending.append(
-                    {
-                        "entry_id": uuid4().hex,
-                        "title": _entry_title(identity),
-                        "unique_id": identity.miner_id,
-                        "data": _identity_data(user_input[CONF_HOST], identity),
-                        "options": {},
-                    }
+                host = str(user_input[CONF_HOST])
+                if getattr(self, "_miner_complete", False):
+                    return await self._async_complete_miner(host, snapshot)
+                await self.async_set_unique_id(snapshot.identity.miner_id)
+                await self._async_abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=_entry_title(snapshot.identity),
+                    data=_identity_data(host, snapshot.identity),
                 )
-                return await self._async_next_complete_step()
         return self.async_show_form(
-            step_id="complete_miner", data_schema=MINER_SCHEMA, errors=errors
+            step_id="miner_manual", data_schema=MINER_SCHEMA, errors=errors
+        )
+
+    async def async_step_miner_discovery(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Run a bounded private-network scan and display validated results."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            network = str(user_input[CONF_MINER_DISCOVERY_NETWORK])
+            try:
+                normalize_discovery_network(network)
+                results = await async_discover_miners(
+                    async_get_clientsession(self.hass), network
+                )
+            except ValueError:
+                errors[CONF_MINER_DISCOVERY_NETWORK] = "invalid_discovery_network"
+            else:
+                if not results:
+                    return await self.async_step_miner_no_results()
+                else:
+                    self._miner_discovery_results = results
+                    return await self.async_step_miner_select()
+        suggested = self._configured_discovery_network()
+        if suggested is None:
+            suggested = await async_suggest_local_network()
+        return self.async_show_form(
+            step_id="miner_discovery",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_MINER_DISCOVERY_NETWORK,
+                        default=user_input[CONF_MINER_DISCOVERY_NETWORK]
+                        if user_input is not None
+                        else suggested,
+                    ): selector.TextSelector()
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_miner_select(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Show validated discovery results before they are adopted."""
+        results: tuple[MinerDiscoveryResult, ...] = getattr(
+            self, "_miner_discovery_results", ()
+        )
+        by_host = {result.host: result for result in results}
+        if user_input is not None:
+            result = by_host.get(str(user_input[CONF_HOST]))
+            if result is None:
+                return self.async_abort(reason="unknown")
+            if getattr(self, "_miner_complete", False):
+                return await self._async_complete_miner(result.host, result.snapshot)
+            await self.async_set_unique_id(result.snapshot.identity.miner_id)
+            await self._async_abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=_entry_title(result.snapshot.identity),
+                data=_identity_data(result.host, result.snapshot.identity),
+            )
+        options = [
+            {
+                "value": result.host,
+                "label": (
+                    f"{result.snapshot.identity.model} · {result.host} · "
+                    f"{'configured' if self._miner_id_is_configured(result) else 'new'}"
+                ),
+            }
+            for result in results
+        ]
+        return self.async_show_form(
+            step_id="miner_select",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST): selector.SelectSelector(
+                        {"options": options, "mode": "dropdown"}
+                    )
+                }
+            ),
         )
 
     async def async_step_complete_ocean(
@@ -279,6 +426,37 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             elif not account_id or account_id != user_input[CONF_OCEAN_ACCOUNT_ID]:
                 errors[CONF_OCEAN_ACCOUNT_ID] = "invalid_account_id"
             else:
+                try:
+                    workers = await self._async_validate_ocean_account(account_id)
+                except MiningPoolProviderError:
+                    errors["base"] = "cannot_connect"
+                    workers = ()
+                if errors:
+                    return self.async_show_form(
+                        step_id="complete_ocean",
+                        data_schema=vol.Schema(
+                            {
+                                vol.Required(
+                                    CONF_OCEAN_MEMPOOL_ENTRY_ID
+                                ): selector.SelectSelector(
+                                    {
+                                        "options": [
+                                            {
+                                                "value": source["entry_id"],
+                                                "label": source["title"],
+                                            }
+                                            for source in sources
+                                        ],
+                                        "mode": "dropdown",
+                                    }
+                                ),
+                                vol.Required(
+                                    CONF_OCEAN_ACCOUNT_ID, default=account_id
+                                ): selector.TextSelector(),
+                            }
+                        ),
+                        errors=errors,
+                    )
                 provider_id = _ocean_account_provider_id(account_id)
                 if any(
                     entry.data.get(CONF_OCEAN_ACCOUNT_ID) == account_id
@@ -298,9 +476,10 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             CONF_PROVIDER_INSTANCE_ID: provider_id,
                         },
                         "options": {},
+                        "workers": workers,
                     }
                 )
-                return await self._async_next_complete_step()
+                return await self.async_step_complete_workers()
         fields = {
             vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID): selector.SelectSelector(
                 {
@@ -311,10 +490,15 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "mode": "dropdown",
                 }
             ),
-            vol.Required(CONF_OCEAN_ACCOUNT_ID): selector.TextSelector(),
+            self._detected_account_marker(): selector.TextSelector(),
         }
         return self.async_show_form(
-            step_id="complete_ocean", data_schema=vol.Schema(fields), errors=errors
+            step_id="complete_ocean",
+            data_schema=vol.Schema(fields),
+            errors=errors,
+            description_placeholders={
+                "detected_account": self._detected_ocean_account() or "none"
+            },
         )
 
     async def async_step_complete_summary(
@@ -372,6 +556,15 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 for entry_id in reversed(added_entry_ids):
                     await self.hass.config_entries.async_remove(entry_id)
                 raise
+            integration = self.hass.data.get(DOMAIN)
+            if integration is not None:
+                for pending in self._complete_pending:
+                    mapping = pending.get("mapping")
+                    if isinstance(mapping, WorkerMapping):
+                        if mapping.source is WorkerMappingSource.MANUAL:
+                            await integration.mappings.async_set_manual(mapping)
+                        else:
+                            await integration.mappings.async_set_automatic(mapping)
             return self.async_create_entry(
                 title=final["title"],
                 data=final["data"],
@@ -382,6 +575,176 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {vol.Required(CONF_COMPLETE_CONFIRM, default=True): bool}
             ),
+            description_placeholders={
+                "components": ", ".join(
+                    pending["title"] for pending in self._complete_pending
+                ),
+                "relationships": ", ".join(
+                    f"{pending['mapping'].miner_id} → {pending['mapping'].worker_id}"
+                    for pending in self._complete_pending
+                    if isinstance(pending.get("mapping"), WorkerMapping)
+                )
+                or "none",
+            },
+        )
+
+    async def async_step_complete_workers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Review one unique automatic match or allow a manual assignment."""
+        pool_pending = next(
+            (
+                item
+                for item in reversed(self._complete_pending)
+                if _is_pool_account_type(_provider_type(item["data"]))
+            ),
+            None,
+        )
+        miner_pending = [
+            item
+            for item in self._complete_pending
+            if _provider_type(item["data"]) == ENTRY_TYPE_MINER
+            and "miner_snapshot" in item
+        ]
+        if pool_pending is None or not miner_pending:
+            return await self._async_next_complete_step()
+        workers = pool_pending.get("workers", ())
+        if not workers:
+            return await self._async_next_complete_step()
+        account_id = str(pool_pending["data"][CONF_OCEAN_ACCOUNT_ID])
+        proposals = {
+            item["unique_id"]: self._worker_match_proposal(item, workers, account_id)
+            for item in miner_pending
+        }
+        unique_proposals = {
+            miner_id: result.mapping.worker_id
+            for miner_id, result in proposals.items()
+            if result.matched and result.mapping is not None
+        }
+        if user_input is not None:
+            miner_id = user_input.get(CONF_WORKER_MINER_ID)
+            worker_id = user_input.get(CONF_WORKER_ID)
+            if bool(miner_id) != bool(worker_id):
+                errors = {
+                    (
+                        CONF_WORKER_MINER_ID if not miner_id else CONF_WORKER_ID
+                    ): "incomplete_worker_mapping"
+                }
+                return self._complete_worker_form(
+                    miner_pending, workers, unique_proposals, errors
+                )
+            if miner_id and worker_id:
+                source = (
+                    WorkerMappingSource.AUTOMATIC
+                    if unique_proposals.get(str(miner_id)) == str(worker_id)
+                    else WorkerMappingSource.MANUAL
+                )
+                pool_pending["mapping"] = WorkerMapping(
+                    miner_id=str(miner_id),
+                    pool_id="ocean",
+                    account_id=account_id,
+                    worker_id=str(worker_id),
+                    mapping_source=source,
+                    created_at=datetime.now(UTC),
+                    validated_at=datetime.now(UTC),
+                )
+            return await self._async_next_complete_step()
+        return self._complete_worker_form(miner_pending, workers, unique_proposals, {})
+
+    def _complete_worker_form(
+        self,
+        miner_pending: list[dict[str, Any]],
+        workers: tuple[Any, ...],
+        proposals: dict[str, str],
+        errors: dict[str, str],
+    ) -> FlowResult:
+        """Build the reviewable worker assignment form."""
+        default_miner = miner_pending[0]["unique_id"] if len(proposals) == 1 else None
+        default_worker = next(iter(proposals.values())) if len(proposals) == 1 else None
+        miner_marker = (
+            vol.Optional(CONF_WORKER_MINER_ID)
+            if default_miner is None
+            else vol.Optional(CONF_WORKER_MINER_ID, default=default_miner)
+        )
+        worker_marker = (
+            vol.Optional(CONF_WORKER_ID)
+            if default_worker is None
+            else vol.Optional(CONF_WORKER_ID, default=default_worker)
+        )
+        return self.async_show_form(
+            step_id="complete_workers",
+            data_schema=vol.Schema(
+                {
+                    miner_marker: selector.SelectSelector(
+                        {
+                            "options": [
+                                {
+                                    "value": item["unique_id"],
+                                    "label": item["title"],
+                                }
+                                for item in miner_pending
+                            ],
+                            "mode": "dropdown",
+                        }
+                    ),
+                    worker_marker: selector.SelectSelector(
+                        {
+                            "options": [
+                                {
+                                    "value": worker.worker_id,
+                                    "label": worker.worker_id,
+                                }
+                                for worker in workers
+                            ],
+                            "mode": "dropdown",
+                        }
+                    ),
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "automatic": (
+                    ", ".join(
+                        f"{miner_id} → {worker_id}"
+                        for miner_id, worker_id in proposals.items()
+                    )
+                    or "none"
+                )
+            },
+        )
+
+    def _detected_ocean_account(self) -> str | None:
+        """Return one unambiguous provider-specific account from pending miners."""
+        accounts: set[str] = set()
+        for pending in self._complete_pending:
+            snapshot = pending.get("miner_snapshot")
+            if snapshot is None:
+                continue
+            for configuration in snapshot.pool_configurations:
+                identity = parse_ocean_pool_username(
+                    configuration.host, configuration.username
+                )
+                if identity is not None:
+                    accounts.add(identity[0])
+        return next(iter(accounts)) if len(accounts) == 1 else None
+
+    def _detected_account_marker(self) -> vol.Marker:
+        """Prefill a detected account only when it is unambiguous."""
+        account_id = self._detected_ocean_account()
+        if account_id is None:
+            return vol.Required(CONF_OCEAN_ACCOUNT_ID)
+        return vol.Required(CONF_OCEAN_ACCOUNT_ID, default=account_id)
+
+    @staticmethod
+    def _worker_match_proposal(
+        pending: dict[str, Any], workers: tuple[Any, ...], account_id: str
+    ):
+        """Return the conservative provider-specific worker proposal."""
+        return match_ocean_pool_configurations(
+            pending["unique_id"],
+            pending["miner_snapshot"].pool_configurations,
+            workers,
+            account_id,
         )
 
     async def _async_next_complete_step(self) -> FlowResult:
@@ -394,41 +757,14 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_miner(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Validate and save one AxeOS miner."""
-        errors: dict[str, str] = {}
+        """Offer automatic discovery and manual entry as equivalent paths."""
+        if user_input is not None and CONF_HOST in user_input:
+            return await self.async_step_miner_manual(user_input)
         if user_input is not None:
-            try:
-                identity = await self._async_probe(user_input[CONF_HOST])
-            except MinerTimeoutError:
-                _LOGGER.debug("Miner validation failed: timeout")
-                errors["base"] = "cannot_connect"
-            except MinerConnectionError:
-                _LOGGER.debug("Miner validation failed: connection")
-                errors["base"] = "cannot_connect"
-            except MinerUnsupportedFirmwareError:
-                _LOGGER.debug("Miner validation failed: unsupported firmware")
-                errors["base"] = "unsupported_firmware"
-            except MinerProtocolError:
-                _LOGGER.debug("Miner validation failed: invalid response")
-                errors["base"] = "invalid_response"
-            except Exception as err:
-                _LOGGER.debug(
-                    "Miner validation failed unexpectedly: %s",
-                    type(err).__name__,
-                )
-                errors["base"] = "unknown"
-            else:
-                _LOGGER.debug("Miner provider validation succeeded")
-                await self.async_set_unique_id(identity.miner_id)
-                await self._async_abort_if_unique_id_configured()
-                _LOGGER.debug("Creating %s config entry", ENTRY_TYPE_MINER)
-                return self.async_create_entry(
-                    title=_entry_title(identity),
-                    data=_identity_data(user_input[CONF_HOST], identity),
-                )
-        return self.async_show_form(
-            step_id="miner", data_schema=MINER_SCHEMA, errors=errors
-        )
+            if user_input[CONF_MINER_METHOD] == MINER_METHOD_DISCOVERY:
+                return await self.async_step_miner_discovery()
+            return await self.async_step_miner_manual()
+        return self.async_show_form(step_id="miner", data_schema=MINER_METHOD_SCHEMA)
 
     async def async_step_mempool(
         self, user_input: dict[str, Any] | None = None
@@ -596,12 +932,21 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     data_schema=self._ocean_source_schema(sources),
                     errors={CONF_OCEAN_MEMPOOL_ENTRY_ID: "unknown_source"},
                 )
-            account_id = str(user_input[CONF_OCEAN_ACCOUNT_ID]).strip()
-            if not account_id or account_id != user_input[CONF_OCEAN_ACCOUNT_ID]:
+            raw_account_id = user_input[CONF_OCEAN_ACCOUNT_ID]
+            account_id = str(raw_account_id).strip()
+            if not account_id or account_id != raw_account_id:
                 return self.async_show_form(
                     step_id="ocean",
                     data_schema=self._ocean_source_schema(sources),
                     errors={CONF_OCEAN_ACCOUNT_ID: "invalid_account_id"},
+                )
+            try:
+                await self._async_validate_ocean_account(account_id)
+            except MiningPoolProviderError:
+                return self.async_show_form(
+                    step_id="ocean",
+                    data_schema=self._ocean_source_schema(sources),
+                    errors={"base": "cannot_connect"},
                 )
             return await self._async_create_ocean_entry(source, account_id)
         return self.async_show_form(
@@ -648,7 +993,25 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if not sources:
             return self.async_abort(reason="mempool_required")
         if user_input is not None:
-            account_id = entry.data.get(CONF_OCEAN_ACCOUNT_ID)
+            raw_account_id = user_input.get(
+                CONF_OCEAN_ACCOUNT_ID, entry.data.get(CONF_OCEAN_ACCOUNT_ID, "")
+            )
+            account_id = str(raw_account_id).strip()
+            if not account_id or account_id != raw_account_id:
+                return self.async_show_form(
+                    step_id="reconfigure",
+                    data_schema=self._ocean_source_schema(
+                        sources,
+                        default_source_id=str(
+                            user_input.get(
+                                CONF_OCEAN_MEMPOOL_ENTRY_ID,
+                                entry.data[CONF_OCEAN_MEMPOOL_ENTRY_ID],
+                            )
+                        ),
+                        default_account_id=account_id,
+                    ),
+                    errors={CONF_OCEAN_ACCOUNT_ID: "invalid_account_id"},
+                )
             source = next(
                 (
                     candidate
@@ -661,7 +1024,9 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_show_form(
                     step_id="reconfigure",
                     data_schema=self._ocean_source_schema(
-                        sources, include_account=False
+                        sources,
+                        default_source_id=entry.data[CONF_OCEAN_MEMPOOL_ENTRY_ID],
+                        default_account_id=account_id,
                     ),
                     errors={CONF_OCEAN_MEMPOOL_ENTRY_ID: "unknown_source"},
                 )
@@ -672,6 +1037,18 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 for candidate in self.hass.config_entries.async_entries(DOMAIN)
             ):
                 return self.async_abort(reason="already_configured")
+            try:
+                await self._async_validate_ocean_account(account_id)
+            except MiningPoolProviderError:
+                return self.async_show_form(
+                    step_id="reconfigure",
+                    data_schema=self._ocean_source_schema(
+                        sources,
+                        default_source_id=source.entry_id,
+                        default_account_id=account_id,
+                    ),
+                    errors={"base": "cannot_connect"},
+                )
             title = (
                 f"OCEAN account ({_ocean_account_provider_id(account_id)[-8:]})"
                 if isinstance(account_id, str)
@@ -680,13 +1057,21 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self.hass.config_entries.async_update_entry(
                 entry,
                 title=title,
-                data={**entry.data, CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id},
+                data={
+                    **entry.data,
+                    CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+                    CONF_OCEAN_ACCOUNT_ID: account_id,
+                },
             )
             await self.hass.config_entries.async_reload(entry.entry_id)
             return self.async_abort(reason="reconfigure_successful")
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=self._ocean_source_schema(sources, include_account=False),
+            data_schema=self._ocean_source_schema(
+                sources,
+                default_source_id=entry.data[CONF_OCEAN_MEMPOOL_ENTRY_ID],
+                default_account_id=entry.data.get(CONF_OCEAN_ACCOUNT_ID),
+            ),
         )
 
     def _mempool_sources(self) -> list[config_entries.ConfigEntry]:
@@ -705,10 +1090,17 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         sources: list[config_entries.ConfigEntry],
         *,
         include_account: bool = True,
+        default_source_id: str | None = None,
+        default_account_id: str | None = None,
     ) -> vol.Schema:
         """Build a non-credential Mempool source selector."""
+        source_marker = (
+            vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID)
+            if default_source_id is None
+            else vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID, default=default_source_id)
+        )
         fields: dict[vol.Marker, Any] = {
-            vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID): selector.SelectSelector(
+            source_marker: selector.SelectSelector(
                 {
                     "options": [
                         {
@@ -722,14 +1114,51 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
         }
         if include_account:
-            fields[vol.Required(CONF_OCEAN_ACCOUNT_ID)] = selector.TextSelector()
+            account_marker = (
+                vol.Required(CONF_OCEAN_ACCOUNT_ID)
+                if default_account_id is None
+                else vol.Required(CONF_OCEAN_ACCOUNT_ID, default=default_account_id)
+            )
+            fields[account_marker] = selector.TextSelector()
         return vol.Schema(fields)
 
     async def _async_probe(self, host: str) -> MinerIdentity:
         """Probe the only implemented firmware family."""
+        return (await self._async_probe_snapshot(host)).identity
+
+    async def _async_validate_ocean_account(self, account_id: str) -> tuple[Any, ...]:
+        """Verify an account and return the current provider worker identities."""
+        provider = OceanWorkerProvider(async_get_clientsession(self.hass))
+        try:
+            await provider.async_get_account(account_id)
+            return await provider.async_get_workers(account_id)
+        finally:
+            await provider.async_close()
+
+    async def _async_probe_snapshot(self, host: str):
+        """Probe telemetry and identity in one real API connection."""
         return await AxeOSAdapter(
             async_get_clientsession(self.hass), host
-        ).async_probe()
+        ).async_get_snapshot()
+
+    def _miner_id_is_configured(self, result: MinerDiscoveryResult) -> bool:
+        """Return whether a discovered stable miner identity already exists."""
+        return any(
+            entry.unique_id == result.snapshot.identity.miner_id
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        )
+
+    def _configured_discovery_network(self) -> str | None:
+        """Reuse an explicitly saved private network preference."""
+        return next(
+            (
+                str(entry.options[CONF_MINER_DISCOVERY_NETWORK])
+                for entry in self.hass.config_entries.async_entries(DOMAIN)
+                if _provider_type(entry.data) == ENTRY_TYPE_MINER
+                and isinstance(entry.options.get(CONF_MINER_DISCOVERY_NETWORK), str)
+            ),
+            None,
+        )
 
     async def _async_abort_if_unique_id_configured(self) -> None:
         """Abort duplicate flows across supported Home Assistant versions."""
@@ -834,7 +1263,13 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                                 "mode": "dropdown",
                             }
                         ),
-                        vol.Optional(CONF_WORKER_ID): selector.TextSelector(),
+                        vol.Optional(CONF_WORKER_ID): selector.SelectSelector(
+                            {
+                                "options": self._worker_options(),
+                                "mode": "dropdown",
+                                "custom_value": True,
+                            }
+                        ),
                     }
                 ),
                 errors=errors,
@@ -907,9 +1342,15 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
 
         if user_input is not None:
             interval = user_input[CONF_SCAN_INTERVAL]
-            if MIN_SCAN_INTERVAL <= interval <= MAX_SCAN_INTERVAL:
+            network = user_input[CONF_MINER_DISCOVERY_NETWORK]
+            try:
+                normalize_discovery_network(network)
+            except ValueError:
+                errors[CONF_MINER_DISCOVERY_NETWORK] = "invalid_discovery_network"
+            if MIN_SCAN_INTERVAL <= interval <= MAX_SCAN_INTERVAL and not errors:
                 return self.async_create_entry(title="", data=user_input)
-            errors[CONF_SCAN_INTERVAL] = "invalid_scan_interval"
+            if not MIN_SCAN_INTERVAL <= interval <= MAX_SCAN_INTERVAL:
+                errors[CONF_SCAN_INTERVAL] = "invalid_scan_interval"
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -919,7 +1360,13 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                         default=self.config_entry.options.get(
                             CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
                         ),
-                    ): vol.Coerce(int)
+                    ): vol.Coerce(int),
+                    vol.Required(
+                        CONF_MINER_DISCOVERY_NETWORK,
+                        default=self.config_entry.options.get(
+                            CONF_MINER_DISCOVERY_NETWORK, "192.168.1.0/24"
+                        ),
+                    ): selector.TextSelector(),
                 }
             ),
             errors=errors,
@@ -936,6 +1383,21 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                 for entry in self.hass.config_entries.async_entries(DOMAIN)
                 if _provider_type(entry.data) == ENTRY_TYPE_MINER
                 and isinstance(entry.data.get(CONF_MINER_ID), str)
+            ),
+            key=lambda item: item["label"],
+        )
+
+    def _worker_options(self) -> list[dict[str, str]]:
+        """List workers from the last successful account observation."""
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        if runtime is None or getattr(runtime, "account", None) is None:
+            return []
+        if runtime.account.data is None:
+            return []
+        return sorted(
+            (
+                {"value": worker.worker_id, "label": worker.worker_id}
+                for worker in runtime.account.data.workers
             ),
             key=lambda item: item["label"],
         )

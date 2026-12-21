@@ -25,6 +25,8 @@ class WorkerMappingStatus(StrEnum):
     AMBIGUOUS = "ambiguous"
     UNMATCHED = "unmatched"
     STALE = "stale"
+    CONFLICT = "conflict"
+    DATA_SOURCE_UNAVAILABLE = "data_source_unavailable"
 
 
 @dataclass(frozen=True, slots=True)

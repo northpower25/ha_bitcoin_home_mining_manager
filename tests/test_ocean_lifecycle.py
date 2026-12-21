@@ -346,7 +346,7 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
     assert len(ocean.runtime_data.account.data.workers) == 2
     assert ocean.runtime_data.account.data.account.unpaid_sats is None
     entities = er.async_entries_for_config_entry(er.async_get(hass), ocean.entry_id)
-    assert len(entities) == 34
+    assert len(entities) == 40
     serialized_entities = json.dumps(
         [(item.unique_id, item.original_name) for item in entities]
     )
@@ -378,6 +378,13 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
         for mapping in hass.data[DOMAIN].mappings.mappings
     )
     await hass.async_block_till_done()
+    assignment_entities = [
+        entity for entity in entities if entity.unique_id.endswith(":assigned_miner")
+    ]
+    assert any(
+        hass.states.get(entity.entity_id).state == "synthetic-miner"
+        for entity in assignment_entities
+    )
 
     runtime = ocean.runtime_data
     runtime.account.async_set_updated_data(replace(runtime.account.data, workers=()))
