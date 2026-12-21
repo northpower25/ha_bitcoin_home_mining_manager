@@ -4,11 +4,11 @@ M02 adds one OCEAN pool-level Home Assistant entry backed by an existing
 Mempool config entry. Pool detail, 3-day summary, weekly history, and recent
 blocks reuse the Mempool provider's bounded asynchronous cached GET path.
 
-The release intentionally excludes OCEAN worker/account access. That public
-contract was not verified by official documentation and is marked
-`CONTRACT_UNVERIFIED` / `UNSUPPORTED`. Models and pure mapping/correlation
-services are available for future development, but no worker endpoint or HA
-entity is active.
+The release implements a strict read-only OCEAN worker/account adapter from
+attributable official MDK evidence, but does not wire it into Home Assistant.
+This preserves explicit review and future account-storage/lifecycle design as
+the production enablement gate. Models and pure mapping/correlation services
+remain dormant, and no worker endpoint or HA entity is polled automatically.
 
 ## Implemented
 
@@ -28,20 +28,23 @@ entity is active.
   intervals.
 - Synthetic offline fixtures and parser/provider/worker/matching/correlation/HA
   lifecycle tests.
+- Evidence-derived OCEAN account and worker parsing, path encoding, balance
+  conversion, timeout/rate-limit/error classification, and privacy tests.
 
 ## Verification limits
 
-The fixtures are synthetic. This milestone does not claim live Mempool capture,
-real OCEAN account or worker compatibility, control behavior, or hardware
-compatibility.
+The fixtures are synthetic. This milestone does not claim live Mempool or OCEAN
+capture, real OCEAN account or worker compatibility, API schema stability,
+control behavior, or hardware compatibility.
 
 Persisted mappings are intentionally dormant while the OCEAN worker/account
-contract remains unsupported. The persistence layer stores opaque identifiers
-only; diagnostics export aggregate status counts, not account or worker IDs.
+adapter remains unwired. The persistence layer stores opaque identifiers only;
+diagnostics export aggregate status counts, not account or worker IDs.
 
 See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
 
 The source-code analysis, gap analysis, proposed HA entities, offline test plan,
 and paste-ready addition for issue #11 are documented in
 [M02 OCEAN API issue supplement](M02_OCEAN_ISSUE_SUPPLEMENT.md). It does not
-enable OCEAN worker/account requests or change the current contract status.
+enable Home Assistant worker/account polling; its earlier status is superseded
+by the current provider contract.

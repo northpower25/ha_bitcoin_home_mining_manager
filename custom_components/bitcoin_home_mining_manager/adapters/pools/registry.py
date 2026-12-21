@@ -2,6 +2,8 @@
 
 from collections.abc import Callable
 
+from aiohttp import ClientSession
+
 from ..bitcoin.mempool import MempoolProvider
 from .base import MiningPoolProvider, MiningWorkerProvider
 from .ocean import OceanPoolProvider
@@ -10,7 +12,7 @@ from .ocean_worker import OceanWorkerProvider
 POOL_PROVIDERS: dict[str, Callable[[MempoolProvider], MiningPoolProvider]] = {
     "ocean": OceanPoolProvider,
 }
-WORKER_PROVIDERS: dict[str, Callable[[], MiningWorkerProvider]] = {
+WORKER_PROVIDERS: dict[str, Callable[[ClientSession], MiningWorkerProvider]] = {
     "ocean": OceanWorkerProvider,
 }
 
@@ -24,10 +26,12 @@ def create_pool_provider(provider: str, mempool: MempoolProvider) -> MiningPoolP
     return factory(mempool)
 
 
-def create_worker_provider(provider: str) -> MiningWorkerProvider:
+def create_worker_provider(
+    provider: str, session: ClientSession
+) -> MiningWorkerProvider:
     """Create an explicitly supported or unsupported worker boundary."""
     try:
         factory = WORKER_PROVIDERS[provider]
     except KeyError as err:
         raise ValueError(f"unsupported mining worker provider: {provider}") from err
-    return factory()
+    return factory(session)

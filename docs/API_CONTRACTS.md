@@ -7,9 +7,11 @@ already configured Mempool provider. It adds 3-day pool listing, OCEAN pool
 detail, weekly OCEAN hashrate history, and recent OCEAN blocks. There is no
 second HTTP stack. See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
 
-OCEAN worker/account access is `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; the
-adapter performs no network operation for that boundary. Synthetic OCEAN
-fixtures provide no evidence of a live contract.
+OCEAN worker/account reads are derived from attributable first-party MDK
+implementation evidence for unauthenticated account, statsnap, and full-worker
+GETs. The adapter is strict, bounded, and read-only, but its Home Assistant
+production lifecycle remains disabled pending review. Synthetic OCEAN fixtures
+provide no evidence of live compatibility.
 
 ## Mempool provider contract (M01)
 

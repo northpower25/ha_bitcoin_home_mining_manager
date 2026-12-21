@@ -2,9 +2,11 @@
 
 M02 tests use synthetic `tests/fixtures/ocean/` data. Coverage includes malformed
 and partial payloads, UTC normalization, units and satoshi rewards, cache
-reuse, unsupported worker/account calls, ambiguous mappings, stale windows,
-single-deviation non-alarm behavior, config flow, lifecycle, diagnostics, and
-unload. No tests call a live endpoint.
+reuse, evidence-derived OCEAN account/worker parsing and request policy,
+ambiguous mappings, stale windows, single-deviation non-alarm behavior, config
+flow, lifecycle, diagnostics, and unload. The account/worker fixtures are
+derived from attributable OCEAN MDK client behavior, not captured live traffic.
+No tests call a live endpoint.
 
 ## Automated checks
 

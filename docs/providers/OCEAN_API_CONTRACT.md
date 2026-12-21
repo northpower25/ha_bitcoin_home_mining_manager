@@ -1,15 +1,148 @@
-# OCEAN pool contract (M02)
+# OCEAN API contract (M02)
 
-## Status
+## Scope and status
 
-Pool-level data is implemented as read-only use of **documented Mempool REST**
-resources. It is **not** an OCEAN-operated API contract. The OCEAN
-worker/account API is `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; no account
-endpoint, credential, scraper, parser, or production call is implemented.
+Pool-level OCEAN data remains backed by the **documented Mempool REST** pool
+endpoints. OCEAN worker/account reads are based on OCEAN's attributable
+first-party MDK worker at commit `e0a4f7fc8efc35a0d00cdf77a524ee30`. The
+adapter is implemented but is not wired to a Home Assistant polling or account
+configuration path. A production account call therefore requires an explicit
+future review and lifecycle wiring; there is no automatic worker polling.
 
-## Documented public endpoints
+The implementation adds no write, control, mining-configuration, payout-change,
+or credential behavior. All calls are read-only `GET` requests.
 
-OCEAN pool statistics are obtained by reusing the selected Mempool provider:
+## Evidence
+
+The following first-party repository sources establish the implemented
+contract:
+
+- [MDK worker README](https://github.com/OCEAN-xyz/mdk-wrk-minerpool-ocean/blob/e0a4f7fc8efc35a0d00cdf77a524ee30cb226071/README.md)
+  declares `https://api.ocean.xyz`, unauthenticated Ocean reads, the 1,000 ms
+  rate limit, and the telemetry channels.
+- [`src/lib/ocean.minerpool.api.js`](https://github.com/OCEAN-xyz/mdk-wrk-minerpool-ocean/blob/e0a4f7fc8efc35a0d00cdf77a524ee30cb226071/src/lib/ocean.minerpool.api.js)
+  defines paths, `GET`, path parameters, response-envelope handling, and
+  one-second request spacing.
+- [`src/lib/utils.js`](https://github.com/OCEAN-xyz/mdk-wrk-minerpool-ocean/blob/e0a4f7fc8efc35a0d00cdf77a524ee30cb226071/src/lib/utils.js)
+  defines worker-object parsing, hashrate window selection, the online
+  heuristic, and BTC decimal-string handling.
+- [`src/client.js`](https://github.com/OCEAN-xyz/mdk-wrk-minerpool-ocean/blob/e0a4f7fc8efc35a0d00cdf77a524ee30cb226071/src/client.js)
+  maps statsnap `unpaid`, next-block earnings, account hashrate, and worker
+  identifiers to the exposed telemetry.
+
+These are attributable official implementation sources, not a published API
+specification or a captured live response. The live OCEAN host could not be
+reached from the validation environment. Exact live compatibility remains
+unverified.
+
+## Read-only worker/account requests
+
+| Purpose | Request | Parameters | Authentication |
+| --- | --- | --- | --- |
+| Account hashrate | `GET /v1/user_hashrate/{username}` | OCEAN username as one URL-encoded path segment | None |
+| Account stats | `GET /v1/statsnap/{username}` | OCEAN username as one URL-encoded path segment | None |
+| Workers | `GET /v1/user_hashrate_full/{username}` | OCEAN username as one URL-encoded path segment | None |
+
+The base is `https://api.ocean.xyz`. Query parameters, request bodies, and
+credentials are not used. The MDK worker's DATUM endpoints and
+`DATUM_USER`/`DATUM_PASSWORD` are unrelated to these OCEAN calls and are not
+supported by this integration.
+
+Successful JSON responses use an object with `result`; an API-level `error` or
+missing/non-object `result` is a protocol error. Raw responses and error details
+are not retained or logged.
+
+## Response fields and semantics
+
+### Account hashrate
+
+The result provides `hashrate_60s`, `hashrate_3600s`, and
+`hashrate_86400s`, plus `active_worker_count`. The integration uses the 60-second
+value as the account measurement, preserves 3,600 and 86,400-second semantics
+in this contract, and does not reinterpret a failed request as zero. Missing
+hashrate remains unavailable. Malformed negative, Boolean, or non-finite values
+fail the update.
+
+`active_worker_count` is a non-negative integer when present. It is not a list
+of worker identities. A total worker count is deliberately unavailable unless a
+worker response is separately obtained.
+
+### Workers
+
+The worker result contains Unix-second `snap_ts` and a `workers` object. Each
+object key is the opaque worker ID. It is preserved exactly and never treated as
+a local miner ID, normalized, or split at a dot. OCEAN's official client treats
+the first array item for each key as the worker record, and only exact IDs are
+used by the integration's conservative matching layer.
+
+Each worker hashrate field is normalized to H/s:
+
+| Field | Aggregation window |
+| --- | --- |
+| `hashrate_60s` | 60 seconds |
+| `hashrate_300s` | 300 seconds |
+| `hashrate_600s` | 600 seconds |
+| `hashrate_1800s` | 1,800 seconds |
+| `hashrate_3600s` | 3,600 seconds |
+| `hashrate_43200s` | 43,200 seconds |
+| `hashrate_86400s` | 86,400 seconds |
+
+The implementation stores the 60-second value. OCEAN's official client derives
+online state from `hashrate_600s > 0`; this is labeled as an inferred activity
+state, not a documented worker connection state. Missing activity input is
+`unknown`, not inactive.
+
+The sample identifiers in the first-party repository are mocks and do not
+establish a live naming convention or ID-stability guarantee.
+
+### Balance, payouts, and estimates
+
+The first-party client reads `statsnap.unpaid` as balance and documents that
+OCEAN returns BTC amounts as decimal strings. The adapter converts that decimal
+BTC value to whole satoshis and leaves missing values unavailable. No rounding
+or floating-point conversion is used.
+
+`estimated_total_earn_next_block` is an estimate, not a balance or paid amount,
+and is not stored as `unpaid_sats`. Payout address, paid-to-date amount, and
+transaction history are not exposed by the supported account contract. The
+adapter therefore reports `payout_address` and `paid_sats` as unavailable.
+Future payout/history support requires separate evidence for the `earnpay`
+schema and request range semantics.
+
+## Transport policy
+
+- Home Assistant's shared asynchronous `aiohttp` session is reused.
+- Requests have the project's 10-second total timeout.
+- Requests are not retried.
+- Calls are serialized with at least 1,000 ms between starts, matching the
+  first-party client's default.
+- HTTP 429 becomes a rate-limit error.
+- HTTP 401, 403, 404, and 410 become unsupported-contract errors.
+- Other HTTP and transport failures become connection errors.
+- Timeout and cancellation remain distinct; cancellation is not swallowed.
+- The provider closes no shared session. Account IDs, raw responses, and
+  upstream error details are excluded from diagnostics and error messages.
+
+This is intentionally more conservative than the first-party client's
+three-attempt default and its 30-second timeout.
+
+## Rate limits, terms, and stability
+
+The official MDK client states that OCEAN rate-limits its API and defaults to
+1,000 ms between calls. It does not establish a burst limit, enforcement scope,
+or quota.
+
+No OCEAN API-specific SLA, compatibility guarantee, deprecation policy, or
+schema-stability policy was available as attributable evidence in the
+validation environment. OCEAN's general terms were also not reachable there.
+Accordingly, the adapter treats malformed/new schemas as errors, must not add
+optimistic fallbacks, and is not enabled in Home Assistant until a reviewed
+storage/configuration/lifecycle design is added. A live sample and official
+API terms remain recommended before any production release.
+
+## Pool-level Mempool endpoints
+
+OCEAN pool statistics continue to use the selected Mempool provider:
 
 ```text
 GET /api/v1/mining/pools/3d
@@ -18,51 +151,32 @@ GET /api/v1/mining/pool/ocean/hashrate
 GET /api/v1/mining/pool/ocean/blocks
 ```
 
-These are read-only and share Mempool's 10-second timeout, 15-second TTL cache,
-in-flight deduplication, and typed errors. OCEAN does not create a second HTTP
-client or close the shared Mempool provider.
-
-Known fields are normalized to H/s, percent, Unix-second UTC times, block
-counts, block heights, and reward satoshis. History points are weekly (`7d`)
-averages as documented by Mempool. Missing optional fields remain unavailable;
-unknown fields are ignored; malformed known fields fail the update.
-
-Pool info, recent blocks, and weekly history are polled independently at 900,
-300, and 3600 seconds. The config entry is persisted as `pool_account`; older
-entries with `provider_type: ocean` remain readable.
+These share Mempool's 10-second timeout, 15-second TTL cache, in-flight
+deduplication, and typed errors. OCEAN pool info, recent blocks, and weekly
+history are polled independently. All Mempool-derived values remain subject to
+the separate Mempool contract.
 
 The Home Assistant pool hashrate sensor converts the internal H/s measurement
 to EH/s for display. The six pool sensors are hashrate, network share, blocks
 in 24 hours, blocks in 7 days, latest block height, and latest block time.
 
-All files under `tests/fixtures/ocean/` are **synthetic fixtures**, not captured
-Mempool or OCEAN responses. Tests are offline and do not verify a live OCEAN
-account or real pool behavior.
+## Fixtures and verification
 
-## Unsupported worker contract
+Files in `tests/fixtures/ocean/` are **synthetic fixtures**. The account and
+worker fixtures in this contract are derived from the official MDK response
+access patterns above; they are anonymized examples and are not claimed to be
+captured API traffic. Offline tests prove parsing, unit conversion, path
+encoding, redaction, throttling/error classification, and conservative unknown
+handling only. They do not establish live OCEAN compatibility.
 
-`OceanWorkerProvider` is an explicit refusal boundary. Account and worker
-methods raise `MiningPoolUnsupportedError`. Worker identity models, mappings,
-and conservative pure matching/correlation helpers exist for later evidence,
-but they do not issue requests or create Home Assistant worker entities.
-
-### Discovery record
-
-The supplied OCEAN stats-page reference was treated as an investigation lead,
-not as API evidence. No official endpoint contract could be established in the
-repository or validation environment: endpoint, authentication, parameters,
-response fields, worker ID, units, aggregation windows, limits, and terms of
-use remain unverified. Network access to the supplied OCEAN host was blocked in
-the validation environment, so no page traffic or response was captured.
-
-Until attributable evidence covers every item above, the contract remains
-`CONTRACT_UNVERIFIED` / `UNSUPPORTED`. The remaining discovery and verification
-work is tracked in [issue #13](https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues/13);
-enabling worker calls before that work is complete is explicitly out of scope.
+Persisted worker mappings contain only opaque identifiers and continue to be
+dormant. Existing Home Assistant storage, setup, reload, diagnostics-redaction,
+and unload tests cover this lifecycle boundary. No worker or account entity is
+created.
 
 The commit-fixed DeepSea source analysis, API matrix, provenance classification,
 gap analysis, architecture/entity proposal, test plan, and paste-ready issue
-addition are recorded in
-[M02 OCEAN API issue supplement](../M02_OCEAN_ISSUE_SUPPLEMENT.md). Source-code
-evidence there is not a live API guarantee and does not change the unsupported
-production status.
+addition are recorded as historical analysis in the
+[M02 OCEAN API issue supplement](../M02_OCEAN_ISSUE_SUPPLEMENT.md). Its earlier
+unsupported status is superseded by this contract; neither source-code analysis
+nor the adapter establishes a live API guarantee.

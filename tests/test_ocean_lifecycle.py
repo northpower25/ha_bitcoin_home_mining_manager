@@ -190,10 +190,24 @@ async def test_ocean_loads_and_reloads_after_selected_mempool_source(
     assert ocean.runtime_data.info.update_interval.total_seconds() == 120
     assert ocean.runtime_data.blocks.update_interval.total_seconds() == 90
     assert ocean.runtime_data.history.update_interval.total_seconds() == 7200
+    mapping = WorkerMapping(
+        "synthetic-miner",
+        "ocean",
+        "synthetic-account",
+        "synthetic-worker",
+        WorkerMappingSource.MANUAL,
+    )
+    await ocean.runtime_data.mappings.async_set_manual(mapping)
 
     assert await hass.config_entries.async_reload(source.entry_id)
     assert source.state.value == "loaded"
     assert ocean.state.value == "loaded"
     assert ocean.runtime_data.provider._mempool is not old_provider
+    restored = ocean.runtime_data.mappings.mappings
+    assert len(restored) == 1
+    assert restored[0].miner_id == mapping.miner_id
+    assert restored[0].account_id == mapping.account_id
+    assert restored[0].worker_id == mapping.worker_id
+    assert restored[0].validated_at is not None
     assert await hass.config_entries.async_unload(ocean.entry_id)
     assert source.state.value == "loaded"

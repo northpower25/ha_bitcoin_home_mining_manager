@@ -1,0 +1,9 @@
+{
+  "result": {
+    "hashrate_60s": "125000000000000",
+    "hashrate_3600s": "120000000000000",
+    "hashrate_86400s": "100000000000000",
+    "active_worker_count": 1
+  },
+  "error": null
+}

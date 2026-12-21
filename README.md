@@ -26,7 +26,7 @@ AxeOS-style miners through `/api/system/info`.
   pool hashrate in EH/s, network share, 24-hour/7-day block counts, and latest
   block height/time, plus independently configurable polling intervals
 - Home Assistant storage for future worker mappings while the OCEAN worker
-  contract remains explicitly unsupported
+  adapter remains unwired
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 
@@ -42,8 +42,9 @@ HTTP, and requests have a 10-second timeout.
 - Network access from Home Assistant to the miner
 
 Specific AxeOS firmware and miner-model compatibility remains unverified.
-OCEAN worker and account APIs are `CONTRACT_UNVERIFIED` / `UNSUPPORTED` and no
-worker entities or account credentials are exposed.
+The OCEAN worker/account adapter follows attributable official MDK evidence but
+is not wired into Home Assistant polling. No worker entities or account
+credentials are exposed.
 
 ## Installation
 

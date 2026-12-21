@@ -1,5 +1,10 @@
 # M02 OCEAN API-Analyse und Ergänzung zu Issue #11
 
+> Historische Analyse: Der frühere Status `CONTRACT_UNVERIFIED` / `UNSUPPORTED`
+> ist durch den [aktuellen Provider-Vertrag](providers/OCEAN_API_CONTRACT.md)
+> überholt. Der implementierte Adapter ist nicht in Home Assistant eingebunden;
+> Live-Kompatibilität bleibt ungeprüft.
+
 Dieses Dokument ist eine **konzeptionelle Ergänzung** zu
 [Issue #11](https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues/11).
 Es autorisiert keine produktive Worker-/Account-Implementierung und ändert
