@@ -328,6 +328,18 @@ async def test_complete_flow_creates_independent_component_entries(
         ENTRY_TYPE_MINER,
         ENTRY_TYPE_POOL_ACCOUNT,
     }
+    mempool = next(
+        entry
+        for entry in entries
+        if entry.data[CONF_PROVIDER_TYPE] == ENTRY_TYPE_MEMPOOL
+    )
+    ocean = next(
+        entry
+        for entry in entries
+        if entry.data[CONF_PROVIDER_TYPE] == ENTRY_TYPE_POOL_ACCOUNT
+    )
+    assert mempool.entry_id == source_id
+    assert ocean.data[CONF_OCEAN_MEMPOOL_ENTRY_ID] == mempool.entry_id
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

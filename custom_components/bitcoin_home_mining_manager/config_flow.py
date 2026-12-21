@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from hashlib import sha256
+from inspect import signature
 from types import MappingProxyType
 from typing import Any
 from urllib.parse import urlsplit
@@ -339,6 +340,12 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             added_entry_ids: list[str] = []
             try:
                 for pending in self._complete_pending[:-1]:
+                    subentries = (
+                        {"subentries_data": None}
+                        if "subentries_data"
+                        in signature(config_entries.ConfigEntry).parameters
+                        else {}
+                    )
                     entry = config_entries.ConfigEntry(
                         entry_id=pending["entry_id"],
                         domain=DOMAIN,
@@ -350,6 +357,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         source=config_entries.SOURCE_USER,
                         unique_id=pending["unique_id"],
                         discovery_keys=MappingProxyType({}),
+                        **subentries,
                     )
                     await self.hass.config_entries.async_add(entry)
                     added_entry_ids.append(entry.entry_id)
