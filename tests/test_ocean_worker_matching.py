@@ -115,7 +115,7 @@ def test_ocean_configuration_matches_exact_provider_account_and_worker() -> None
         (
             MinerPoolConfiguration(
                 0,
-                "pool.invalid",
+                "mine.ocean.xyz",
                 3333,
                 "account.worker-a",
                 True,
@@ -133,7 +133,7 @@ def test_ocean_configuration_matches_exact_provider_account_and_worker() -> None
 def test_ocean_configuration_does_not_split_another_account() -> None:
     result = match_ocean_pool_configurations(
         "miner-id",
-        (MinerPoolConfiguration(0, "pool.invalid", 3333, "other.worker-a", True),),
+        (MinerPoolConfiguration(0, "mine.ocean.xyz", 3333, "other.worker-a", True),),
         (worker("other.worker-a", "account"),),
         "account",
     )
@@ -170,3 +170,55 @@ def test_worker_storage_supports_multiple_pool_accounts_and_stale_history() -> N
         mapping for mapping in storage.mappings if mapping.account_id == "account-one"
     )
     assert stale.status.value == "stale"
+
+
+def test_non_ocean_host_does_not_create_automatic_mapping() -> None:
+    result = match_ocean_pool_configurations(
+        "miner-id",
+        (
+            MinerPoolConfiguration(
+                0, "another.pool.invalid", 3333, "account.worker-a", True
+            ),
+        ),
+        (worker("account.worker-a", "account"),),
+        "account",
+    )
+
+    assert result.classification is WorkerMatchClassification.UNMAPPED
+
+
+def test_stale_reconciliation_preserves_unloaded_miner_mapping() -> None:
+    storage = WorkerMappingStorage()
+    storage.set_automatic(
+        WorkerMapping(
+            "unloaded-miner",
+            "ocean",
+            "account",
+            "account.worker",
+            WorkerMappingSource.AUTOMATIC,
+        )
+    )
+
+    assert not storage.mark_automatic_missing("ocean", "account", {"account.worker"})
+    assert storage.mappings[0].status.value == "verified"
+
+
+def test_stale_reconciliation_marks_loaded_miner_after_pool_change() -> None:
+    storage = WorkerMappingStorage()
+    storage.set_automatic(
+        WorkerMapping(
+            "loaded-miner",
+            "ocean",
+            "account",
+            "account.worker",
+            WorkerMappingSource.AUTOMATIC,
+        )
+    )
+
+    assert storage.mark_automatic_missing(
+        "ocean",
+        "account",
+        {"account.worker"},
+        {"loaded-miner"},
+    )
+    assert storage.mappings[0].status.value == "stale"

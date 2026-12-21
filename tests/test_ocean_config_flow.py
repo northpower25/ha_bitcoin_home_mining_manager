@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bitcoin_home_mining_manager.adapters.axeos import parse_identity
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_COMPLETE_CONFIRM,
     CONF_MEMPOOL_BASE_URL,
@@ -256,6 +257,30 @@ async def test_complete_flow_creates_independent_component_entries(
         ),
     )
     aioclient_mock.get(
+        f"{base_url}/api/v1/mining/pools/3d",
+        json=json.loads((fixture_dir / "ocean" / "pools_3d.json").read_text()),
+    )
+    aioclient_mock.get(
+        f"{base_url}/api/v1/mining/pool/ocean",
+        json=json.loads((fixture_dir / "ocean" / "pool.json").read_text()),
+    )
+    aioclient_mock.get(
+        f"{base_url}/api/v1/mining/pool/ocean/hashrate",
+        json=json.loads((fixture_dir / "ocean" / "hashrate.json").read_text()),
+    )
+    aioclient_mock.get(
+        f"{base_url}/api/v1/mining/pool/ocean/blocks",
+        json=json.loads((fixture_dir / "ocean" / "blocks.json").read_text()),
+    )
+    aioclient_mock.get(
+        "https://api.ocean.xyz/v1/user_hashrate/synthetic-complete-account",
+        json=json.loads((fixture_dir / "ocean" / "account_hashrate.json").read_text()),
+    )
+    aioclient_mock.get(
+        "https://api.ocean.xyz/v1/user_hashrate_full/synthetic-complete-account",
+        json=json.loads((fixture_dir / "ocean" / "workers.json").read_text()),
+    )
+    aioclient_mock.get(
         "http://miner.complete.invalid/api/system/info", json=miner_payload
     )
 
@@ -303,3 +328,45 @@ async def test_complete_flow_creates_independent_component_entries(
         ENTRY_TYPE_MINER,
         ENTRY_TYPE_POOL_ACCOUNT,
     }
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_complete_flow_rechecks_unique_identity_at_confirmation(
+    hass, aioclient_mock
+) -> None:
+    miner_payload = json.loads(
+        (
+            Path(__file__).parent / "fixtures" / "axeos" / "system_info_valid.json"
+        ).read_text()
+    )
+    aioclient_mock.get(
+        "http://miner.duplicate.invalid/api/system/info", json=miner_payload
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_COMPLETE}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "setup_mempool": False,
+            "setup_miner": True,
+            "setup_pool": False,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "miner.duplicate.invalid"}
+    )
+    identity = parse_identity(miner_payload, "miner.duplicate.invalid")
+    MockConfigEntry(domain=DOMAIN, unique_id=identity.miner_id, data={}).add_to_hass(
+        hass
+    )
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_COMPLETE_CONFIRM: True}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"

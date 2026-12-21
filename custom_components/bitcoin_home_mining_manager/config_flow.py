@@ -323,22 +323,47 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if not user_input[CONF_COMPLETE_CONFIRM]:
                 return await self.async_step_complete()
+            existing_unique_ids = {
+                entry.unique_id
+                for entry in self.hass.config_entries.async_entries(DOMAIN)
+                if entry.unique_id is not None
+            }
+            pending_unique_ids = [
+                pending["unique_id"] for pending in self._complete_pending
+            ]
+            if len(set(pending_unique_ids)) != len(pending_unique_ids) or any(
+                unique_id in existing_unique_ids for unique_id in pending_unique_ids
+            ):
+                return self.async_abort(reason="already_configured")
             final = self._complete_pending[-1]
-            for pending in self._complete_pending[:-1]:
-                entry = config_entries.ConfigEntry(
-                    entry_id=pending["entry_id"],
-                    domain=DOMAIN,
-                    version=self.VERSION,
-                    minor_version=1,
-                    title=pending["title"],
-                    data=pending["data"],
-                    options=pending["options"],
-                    source=config_entries.SOURCE_USER,
-                    unique_id=pending["unique_id"],
-                    discovery_keys=MappingProxyType({}),
-                )
-                await self.hass.config_entries.async_add(entry)
-            await self.async_set_unique_id(final["unique_id"])
+            added_entry_ids: list[str] = []
+            try:
+                for pending in self._complete_pending[:-1]:
+                    entry = config_entries.ConfigEntry(
+                        entry_id=pending["entry_id"],
+                        domain=DOMAIN,
+                        version=self.VERSION,
+                        minor_version=1,
+                        title=pending["title"],
+                        data=pending["data"],
+                        options=pending["options"],
+                        source=config_entries.SOURCE_USER,
+                        unique_id=pending["unique_id"],
+                        discovery_keys=MappingProxyType({}),
+                    )
+                    await self.hass.config_entries.async_add(entry)
+                    added_entry_ids.append(entry.entry_id)
+            except Exception:
+                for entry_id in reversed(added_entry_ids):
+                    await self.hass.config_entries.async_remove(entry_id)
+                return self.async_abort(reason="unknown")
+            try:
+                await self.async_set_unique_id(final["unique_id"])
+                await self._async_abort_if_unique_id_configured()
+            except Exception:
+                for entry_id in reversed(added_entry_ids):
+                    await self.hass.config_entries.async_remove(entry_id)
+                raise
             return self.async_create_entry(
                 title=final["title"],
                 data=final["data"],

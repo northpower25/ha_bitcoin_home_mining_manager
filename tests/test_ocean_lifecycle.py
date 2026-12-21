@@ -243,6 +243,7 @@ async def test_ocean_automatically_maps_configured_miner_worker(
     mock_ocean_account_endpoints(aioclient_mock, "synthetic-account")
     miner_payload = fixture("axeos", "system_info_valid.json")
     assert isinstance(miner_payload, dict)
+    miner_payload["stratumURL"] = "mine.ocean.xyz:3333"
     miner_payload["stratumUser"] = "synthetic-account.worker-a"
     aioclient_mock.get("http://miner.local/api/system/info", json=miner_payload)
     source = MockConfigEntry(

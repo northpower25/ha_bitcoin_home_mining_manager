@@ -522,6 +522,8 @@ async def _async_sync_ocean_worker_mappings(
     workers = runtime.account.data.workers
     mappings = runtime.mappings.mappings
     proposals: dict[str, list[WorkerMapping]] = {}
+    loaded_miner_ids: set[str] = set()
+    matched_miner_ids: set[str] = set()
     reserved_workers = {
         mapping.worker_id
         for mapping in mappings
@@ -535,6 +537,7 @@ async def _async_sync_ocean_worker_mappings(
         snapshot = miner_runtime.coordinator.data
         if snapshot is None:
             continue
+        loaded_miner_ids.add(snapshot.identity.miner_id)
         if any(
             mapping.miner_id == snapshot.identity.miner_id
             and mapping.pool_id == "ocean"
@@ -555,15 +558,17 @@ async def _async_sync_ocean_worker_mappings(
             and result.mapping.worker_id not in reserved_workers
         ):
             proposals.setdefault(result.mapping.worker_id, []).append(result.mapping)
-    matched_worker_ids: set[str] = set()
-    for worker_id, candidates in proposals.items():
+    for candidates in proposals.values():
         if len(candidates) != 1:
             continue
         mapping = candidates[0]
         await runtime.mappings.async_set_automatic(mapping)
-        matched_worker_ids.add(worker_id)
+        matched_miner_ids.add(mapping.miner_id)
     await runtime.mappings.async_reconcile_automatic(
-        "ocean", account_id, matched_worker_ids
+        "ocean",
+        account_id,
+        {worker.worker_id for worker in workers},
+        loaded_miner_ids - matched_miner_ids,
     )
 
 

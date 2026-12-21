@@ -130,16 +130,24 @@ class WorkerMappingStorage:
         return bool(keys)
 
     def mark_automatic_missing(
-        self, pool_id: str, account_id: str, observed_worker_ids: set[str]
+        self,
+        pool_id: str,
+        account_id: str,
+        observed_worker_ids: set[str],
+        unmatched_miner_ids: set[str] | None = None,
     ) -> bool:
         """Mark disappeared automatic workers stale without deleting history."""
         changed = False
+        unmatched_miner_ids = unmatched_miner_ids or set()
         for key, mapping in self._mappings.copy().items():
             if (
                 mapping.source is WorkerMappingSource.AUTOMATIC
                 and mapping.pool_id == pool_id
                 and mapping.account_id == account_id
-                and mapping.worker_id not in observed_worker_ids
+                and (
+                    mapping.worker_id not in observed_worker_ids
+                    or mapping.miner_id in unmatched_miner_ids
+                )
                 and mapping.status is not WorkerMappingStatus.STALE
             ):
                 self._mappings[key] = WorkerMapping(
@@ -210,11 +218,15 @@ class HomeAssistantWorkerMappingStore:
         return stored
 
     async def async_reconcile_automatic(
-        self, pool_id: str, account_id: str, observed_worker_ids: set[str]
+        self,
+        pool_id: str,
+        account_id: str,
+        observed_worker_ids: set[str],
+        unmatched_miner_ids: set[str] | None = None,
     ) -> bool:
         """Retain disappeared workers as stale records."""
         changed = self._storage.mark_automatic_missing(
-            pool_id, account_id, observed_worker_ids
+            pool_id, account_id, observed_worker_ids, unmatched_miner_ids
         )
         if changed:
             await self._store.async_save(self._storage.to_dict())
@@ -377,7 +389,7 @@ def match_ocean_pool_configurations(
     """Match one OCEAN account and worker name without generic username splitting."""
     candidates: dict[str, WorkerMapping] = {}
     for configuration in pool_configurations:
-        if configuration.username is None:
+        if configuration.username is None or not _is_ocean_host(configuration.host):
             continue
         worker_name = _ocean_worker_name(configuration.username, account_id)
         if worker_name is None:
@@ -431,6 +443,11 @@ def _ocean_worker_name(username: str, account_id: str) -> str | None:
     if username.startswith(prefix) and len(username) > len(prefix):
         return username[len(prefix) :]
     return None
+
+
+def _is_ocean_host(host: str) -> bool:
+    hostname = host.casefold().rstrip(".")
+    return hostname == "ocean.xyz" or hostname.endswith(".ocean.xyz")
 
 
 def _mapping_key(mapping: WorkerMapping) -> tuple[str, str, str]:
