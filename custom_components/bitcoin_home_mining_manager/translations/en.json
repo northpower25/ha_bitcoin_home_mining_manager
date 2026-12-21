@@ -1,12 +1,12 @@
 {
   "config": {
     "abort": {
-      "already_configured": "This miner is already configured.",
-      "reconfigure_successful": "The miner host was updated.",
+      "already_configured": "This data source is already configured.",
+      "reconfigure_successful": "The data source was updated.",
       "unknown": "An unexpected error occurred."
     },
     "error": {
-      "cannot_connect": "Unable to connect to the miner.",
+      "cannot_connect": "Unable to connect to the selected data source.",
       "invalid_currency": "Select at least one supported currency.",
       "invalid_url": "Enter an absolute HTTP or HTTPS Mempool URL.",
       "identity_conflict": "The host identifies a different miner.",
@@ -20,18 +20,38 @@
           "host": "Host or IP address",
           "mempool_base_url": "Mempool base URL"
         },
-        "description": "Use an endpoint for the same miner. A fallback host identity cannot be moved to another host.",
-        "title": "Update miner host"
+        "description": "Use a valid endpoint. Miner reconfiguration must preserve the configured device identity.",
+        "title": "Update data source"
       },
       "user": {
         "data": {
-          "provider_type": "Provider type",
-          "host": "Miner host or IP address",
+          "provider_type": "Provider type"
+        },
+        "description": "Choose the type of read-only Bitcoin data source to add.",
+        "title": "Choose data source type"
+      },
+      "miner": {
+        "data": {
+          "host": "Miner host or IP address"
+        },
+        "description": "Add a read-only local AxeOS miner.",
+        "title": "Add Home Miner"
+      },
+      "mempool": {
+        "data": {
           "mempool_base_url": "Mempool base URL",
           "mempool_currencies": "BTC fiat currencies"
         },
-        "description": "Add a read-only local AxeOS miner or an independent Mempool provider.",
-        "title": "Add Bitcoin data source"
+        "description": "Add an independent Mempool provider without a miner.",
+        "title": "Add Bitcoin network provider"
+      }
+    }
+  },
+  "selector": {
+    "provider_type": {
+      "options": {
+        "miner": "Home Miner",
+        "mempool": "Bitcoin network / Mempool"
       }
     }
   },
@@ -44,6 +64,10 @@
       "init": {
         "data": {
           "mempool_currencies": "BTC fiat currencies",
+          "mempool_price_interval": "Price polling interval (seconds)",
+          "mempool_network_interval": "Network polling interval (seconds)",
+          "mempool_difficulty_interval": "Difficulty polling interval (seconds)",
+          "mempool_enable_network_metrics": "Enable network and retarget metrics",
           "scan_interval": "Polling interval (seconds)"
         },
         "title": "Data source options"

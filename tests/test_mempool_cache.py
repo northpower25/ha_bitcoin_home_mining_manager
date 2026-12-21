@@ -87,3 +87,22 @@ async def test_cancelled_waiter_does_not_cancel_shared_request(
 def test_base_url_rejects_unsafe_forms(url: str) -> None:
     with pytest.raises(ValueError):
         normalize_base_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://mempool.space",
+        "https://mempool.space/",
+        "https://mempool.space/de/",
+    ],
+)
+def test_public_base_url_ignores_known_frontend_language_path(url: str) -> None:
+    assert normalize_base_url(url) == "https://mempool.space"
+
+
+def test_local_base_url_preserves_reverse_proxy_path() -> None:
+    assert (
+        normalize_base_url("https://mempool.invalid/proxy/de/")
+        == "https://mempool.invalid/proxy/de"
+    )

@@ -32,6 +32,13 @@ async def test_successful_user_flow(hass, aioclient_mock) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
+    assert result["step_id"] == "user"
+    assert set(result["data_schema"].schema) == {CONF_PROVIDER_TYPE}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
+    )
+    assert result["step_id"] == "miner"
+    assert set(result["data_schema"].schema) == {"host"}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.local"}
     )
@@ -59,6 +66,9 @@ async def test_duplicate_device_is_aborted(hass, aioclient_mock) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
+    )
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.local"}
     )
     assert result["type"] is FlowResultType.ABORT
@@ -70,6 +80,9 @@ async def test_connection_error_is_reported(hass, aioclient_mock) -> None:
     aioclient_mock.get("http://miner.local/api/system/info", exc=TimeoutError)
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.local"}

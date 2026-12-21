@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import MempoolRuntimeData, RuntimeData
 from .const import (
+    CONF_MEMPOOL_ENABLE_NETWORK,
     CONF_PROVIDER_TYPE,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
@@ -128,12 +129,39 @@ async def async_setup_entry(
             f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_{currency.lower()}"
             for currency in runtime.prices.currencies
         }
-        price_unique_id_prefix = f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_"
-        for entity in er.async_entries_for_config_entry(
-            entity_registry, entry.entry_id
-        ):
+        network_metrics = entry.options.get(CONF_MEMPOOL_ENABLE_NETWORK, True)
+        metric_definitions = (
+            ("block_height", "block_height", "blocks", None),
+            ("network_hashrate", "network_hashrate", "H/s", None),
+            ("network_difficulty", "network_difficulty", None, None),
+        )
+        difficulty_definitions = (
+            ("difficulty_adjustment", "difficulty_adjustment", "%", None),
+            (
+                "retarget_remaining_blocks",
+                "retarget_remaining_blocks",
+                "blocks",
+                None,
+            ),
+            ("retarget_progress", "retarget_progress", "%", None),
+            (
+                "estimated_retarget",
+                "estimated_retarget",
+                None,
+                SensorDeviceClass.TIMESTAMP,
+            ),
+        )
+        if network_metrics:
+            selected_unique_ids.update(
+                f"{DOMAIN}:{runtime.provider_instance_id}:{key}"
+                for key, _translation_key, _unit, _device_class in (
+                    metric_definitions + difficulty_definitions
+                )
+            )
+        provider_unique_id_prefix = f"{DOMAIN}:{runtime.provider_instance_id}:"
+        for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
             if (
-                entity.unique_id.startswith(price_unique_id_prefix)
+                entity.unique_id.startswith(provider_unique_id_prefix)
                 and entity.unique_id not in selected_unique_ids
             ):
                 entity_registry.async_remove(entity.entity_id)
@@ -141,47 +169,31 @@ async def async_setup_entry(
             MempoolPriceSensor(runtime, currency)
             for currency in runtime.prices.currencies
         ]
-        entities.extend(
-            MempoolMetricSensor(
-                runtime.network,
-                runtime.provider_instance_id,
-                key,
-                translation_key,
-                unit,
-                device_class=device_class,
+        if network_metrics:
+            entities.extend(
+                MempoolMetricSensor(
+                    runtime.network,
+                    runtime.provider_instance_id,
+                    key,
+                    translation_key,
+                    unit,
+                    device_class=device_class,
+                )
+                for key, translation_key, unit, device_class in metric_definitions
             )
-            for key, translation_key, unit, device_class in (
-                ("block_height", "block_height", "blocks", None),
-                ("network_hashrate", "network_hashrate", "H/s", None),
-                ("network_difficulty", "network_difficulty", None, None),
+            entities.extend(
+                MempoolMetricSensor(
+                    runtime.difficulty,
+                    runtime.provider_instance_id,
+                    key,
+                    translation_key,
+                    unit,
+                    device_class=device_class,
+                )
+                for key, translation_key, unit, device_class in (
+                    difficulty_definitions
+                )
             )
-        )
-        entities.extend(
-            MempoolMetricSensor(
-                runtime.difficulty,
-                runtime.provider_instance_id,
-                key,
-                translation_key,
-                unit,
-                device_class=device_class,
-            )
-            for key, translation_key, unit, device_class in (
-                ("difficulty_adjustment", "difficulty_adjustment", "%", None),
-                (
-                    "retarget_remaining_blocks",
-                    "retarget_remaining_blocks",
-                    "blocks",
-                    None,
-                ),
-                ("retarget_progress", "retarget_progress", "%", None),
-                (
-                    "estimated_retarget",
-                    "estimated_retarget",
-                    None,
-                    SensorDeviceClass.TIMESTAMP,
-                ),
-            )
-        )
         async_add_entities(entities)
         _LOGGER.debug("Registered %d Mempool sensor entities", len(entities))
         return

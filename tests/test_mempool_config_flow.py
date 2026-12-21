@@ -26,6 +26,23 @@ PRICES = json.loads(
 )
 
 
+async def _start_mempool_flow(hass):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["step_id"] == "user"
+    assert set(result["data_schema"].schema) == {CONF_PROVIDER_TYPE}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL}
+    )
+    assert result["step_id"] == "mempool"
+    assert set(result["data_schema"].schema) == {
+        CONF_MEMPOOL_BASE_URL,
+        CONF_MEMPOOL_CURRENCIES,
+    }
+    return result
+
+
 def _mock_provider_endpoints(aioclient_mock, base_url: str) -> None:
     fixtures = Path(__file__).parent / "fixtures" / "mempool"
     aioclient_mock.get(f"{base_url}/api/v1/prices", json=PRICES)
@@ -46,13 +63,10 @@ def _mock_provider_endpoints(aioclient_mock, base_url: str) -> None:
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_mempool_user_flow_uses_normalized_url(hass, aioclient_mock) -> None:
     _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
+    result = await _start_mempool_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
             CONF_MEMPOOL_BASE_URL: "HTTPS://MEMPOOL.INVALID/",
             CONF_MEMPOOL_CURRENCIES: ["USD", "EUR"],
         },
@@ -138,13 +152,10 @@ async def test_mempool_flow_coexists_with_existing_miner(hass, aioclient_mock) -
     miner.add_to_hass(hass)
     _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
+    result = await _start_mempool_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
             CONF_MEMPOOL_BASE_URL: "https://mempool.invalid",
             CONF_MEMPOOL_CURRENCIES: ["USD"],
         },
@@ -161,13 +172,10 @@ async def test_mempool_flow_coexists_with_existing_miner(hass, aioclient_mock) -
 async def test_two_distinct_mempool_instances_are_created(hass, aioclient_mock) -> None:
     for base_url in ("https://one.invalid", "https://two.invalid"):
         _mock_provider_endpoints(aioclient_mock, base_url)
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": config_entries.SOURCE_USER}
-        )
+        result = await _start_mempool_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
             {
-                CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
                 CONF_MEMPOOL_BASE_URL: base_url,
                 CONF_MEMPOOL_CURRENCIES: ["EUR"],
             },
@@ -182,25 +190,19 @@ async def test_duplicate_normalized_mempool_instance_is_aborted(
     hass, aioclient_mock
 ) -> None:
     _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
-    first = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
+    first = await _start_mempool_flow(hass)
     await hass.config_entries.flow.async_configure(
         first["flow_id"],
         {
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
             CONF_MEMPOOL_BASE_URL: "https://mempool.invalid",
             CONF_MEMPOOL_CURRENCIES: ["USD"],
         },
     )
 
-    duplicate = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
+    duplicate = await _start_mempool_flow(hass)
     duplicate = await hass.config_entries.flow.async_configure(
         duplicate["flow_id"],
         {
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
             CONF_MEMPOOL_BASE_URL: "HTTPS://MEMPOOL.INVALID/",
             CONF_MEMPOOL_CURRENCIES: ["EUR"],
         },
@@ -227,13 +229,10 @@ async def test_duplicate_mempool_url_with_legacy_id_is_aborted(
     legacy.add_to_hass(hass)
     _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
+    result = await _start_mempool_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
             CONF_MEMPOOL_BASE_URL: "HTTPS://MEMPOOL.INVALID/",
             CONF_MEMPOOL_CURRENCIES: ["USD"],
         },
@@ -249,13 +248,10 @@ async def test_mempool_invalid_api_response_is_reported(hass, aioclient_mock) ->
     aioclient_mock.get(
         "https://mempool.invalid/api/v1/prices", json={"unexpected": True}
     )
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
+    result = await _start_mempool_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
             CONF_MEMPOOL_BASE_URL: "https://mempool.invalid",
             CONF_MEMPOOL_CURRENCIES: ["USD"],
         },

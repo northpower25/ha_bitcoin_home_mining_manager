@@ -50,3 +50,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   entities, services, or control paths.
 - Configured hosts, raw API payloads, pool data, credentials, and raw
   serial/MAC data are excluded from diagnostics.
+## Unreleased
+
+- Split the config flow into provider selection, Miner setup, and Mempool setup
+  steps with independent validation and config-entry creation.
+- Normalize the public Mempool German frontend URL and add provider-specific
+  polling and network metric options.
+
