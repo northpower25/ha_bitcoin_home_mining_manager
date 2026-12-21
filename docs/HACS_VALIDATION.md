@@ -27,6 +27,16 @@ The current HACS validation code treats `categories` as optional but emits a
 warning when it is missing. If supplied, the list must contain one to three
 unique category identifiers from Home Assistant's current category list.
 
+## Revalidation
+
+The manual validation run for commit
+`a2b80ececdecf5a643a2ae321fcfec668d2d8f3a` confirmed that branding,
+categories, description, `hacs.json`, and the integration manifest all passed
+their HACS checks. HACS still failed only because GitHub returned no valid
+repository topics. Hassfest exposed one manifest issue introduced by the
+category update: keys must remain in the order `domain`, `name`, then
+alphabetically. That ordering is corrected in this branch.
+
 ## Repository-owner settings
 
 If a future run still reports `description` or `topics`, update **GitHub
