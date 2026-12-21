@@ -1,5 +1,11 @@
 {
   "account_identifier": "redacted",
+  "assessments": {
+    "data_field_release": "NO_GO",
+    "production_activation": "BLOCKED_PENDING_ACCEPTANCE",
+    "schema_compatibility": "GO",
+    "usage_terms": "PENDING"
+  },
   "base_url": "not_contacted",
   "endpoint_decisions": {
     "account_hashrate": {
@@ -20,9 +26,14 @@
       "amount_fields": [],
       "amount_unit": "not_observed",
       "contract_shape_observed": true,
+      "data_fields_releasable": true,
       "envelope_errors": [],
       "hashrate_windows": [
+        "1800s",
+        "300s",
         "3600s",
+        "43200s",
+        "600s",
         "60s",
         "86400s"
       ],
@@ -34,7 +45,11 @@
       "null_fields": [],
       "result_fields": {
         "active_worker_count": "integer",
+        "hashrate_1800s": "string",
+        "hashrate_300s": "string",
         "hashrate_3600s": "string",
+        "hashrate_43200s": "string",
+        "hashrate_600s": "string",
         "hashrate_60s": "string",
         "hashrate_86400s": "string"
       },
@@ -42,7 +57,11 @@
         "error": "null",
         "result": {
           "active_worker_count": "integer",
+          "hashrate_1800s": "string",
+          "hashrate_300s": "string",
           "hashrate_3600s": "string",
+          "hashrate_43200s": "string",
+          "hashrate_600s": "string",
           "hashrate_60s": "string",
           "hashrate_86400s": "string"
         }
@@ -58,8 +77,9 @@
         "unpaid",
         "estimated_total_earn_next_block"
       ],
-      "amount_unit": "BTC_decimal_string",
+      "amount_unit": "unconfirmed_decimal_amount",
       "contract_shape_observed": true,
+      "data_fields_releasable": true,
       "envelope_errors": [],
       "hashrate_windows": [],
       "headers": {
@@ -89,9 +109,13 @@
       "amount_fields": [],
       "amount_unit": "not_observed",
       "contract_shape_observed": true,
+      "data_fields_releasable": true,
       "envelope_errors": [],
       "hashrate_windows": [
+        "1800s",
+        "300s",
         "3600s",
+        "43200s",
         "600s",
         "60s",
         "86400s"
@@ -108,7 +132,10 @@
           "container": "object",
           "record_shape": {
             "array_item": {
+              "hashrate_1800s": "string",
+              "hashrate_300s": "string",
               "hashrate_3600s": "string",
+              "hashrate_43200s": "string",
               "hashrate_600s": "string",
               "hashrate_60s": "string",
               "hashrate_86400s": "string"
@@ -125,7 +152,10 @@
             "container": "object",
             "record_shape": {
               "array_item": {
+                "hashrate_1800s": "string",
+                "hashrate_300s": "string",
                 "hashrate_3600s": "string",
+                "hashrate_43200s": "string",
                 "hashrate_600s": "string",
                 "hashrate_60s": "string",
                 "hashrate_86400s": "string"

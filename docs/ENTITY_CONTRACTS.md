@@ -5,9 +5,19 @@
 OCEAN entries expose `ocean_pool_hashrate` (stored internally as H/s and
 displayed as EH/s), `ocean_network_share`, `ocean_blocks_24h`,
 `ocean_blocks_7d`, `ocean_last_block_height`, `ocean_last_block_time`, and the
-availability entity `ocean_pool_available`. No OCEAN worker/account entities,
-commands, or alarm controls exist. Missing values are unavailable rather than
+availability entity `ocean_pool_available`. Account-enabled entries also expose
+the live-confirmed 60, 300, 600, 1,800, 3,600, 43,200, and 86,400-second
+hashrate windows when present, the API-provided active worker count, one set
+of worker hashrate-window sensors per exact opaque worker key, the last
+successful update time, a data-quality sensor, and `ocean_api_available`.
+No command or alarm controls exist. Missing values are unavailable rather than
 zero.
+
+Worker and account unique IDs are derived from hashes; raw wallet and worker
+identifiers are not used in unique IDs or diagnostics. Worker activity remains
+an internally labelled, explicitly derived state and has no entity claim.
+`unpaid`, payout details, shares, best-share values, and histories remain
+blocked pending independent contract and unit acceptance.
 
 Pool info, blocks, and history polling can be configured independently from
 the OCEAN entry options. Their stored mappings are aggregate-only in

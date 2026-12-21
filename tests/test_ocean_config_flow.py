@@ -8,6 +8,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_MEMPOOL_BASE_URL,
+    CONF_OCEAN_ACCOUNT_ID,
+    CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
     CONF_OCEAN_HISTORY_INTERVAL,
     CONF_OCEAN_INFO_INTERVAL,
@@ -65,12 +67,18 @@ async def test_ocean_selects_shared_mempool_source(hass) -> None:
     assert result["step_id"] == "ocean"
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_OCEAN_MEMPOOL_ENTRY_ID: second.entry_id}
+        result["flow_id"],
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: second.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-wallet-two",
+        },
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_PROVIDER_TYPE] == ENTRY_TYPE_POOL_ACCOUNT
     assert result["data"][CONF_OCEAN_MEMPOOL_ENTRY_ID] == second.entry_id
+    assert result["data"][CONF_OCEAN_ACCOUNT_ID] == "synthetic-wallet-two"
+    assert result["data"][CONF_PROVIDER_INSTANCE_ID].startswith("ocean-account:")
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -83,6 +91,7 @@ async def test_duplicate_ocean_source_is_aborted(hass) -> None:
         data={
             CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN,
             CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-wallet-one",
             CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-source",
         },
     )
@@ -93,6 +102,13 @@ async def test_duplicate_ocean_source_is_aborted(hass) -> None:
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-wallet-one",
+        },
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -107,6 +123,7 @@ async def test_ocean_options_persist_independent_intervals(hass) -> None:
         data={
             CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
             CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-wallet",
             CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-source",
         },
     )
@@ -120,6 +137,7 @@ async def test_ocean_options_persist_independent_intervals(hass) -> None:
             CONF_OCEAN_INFO_INTERVAL: 120,
             CONF_OCEAN_BLOCKS_INTERVAL: 90,
             CONF_OCEAN_HISTORY_INTERVAL: 7200,
+            CONF_OCEAN_ACCOUNT_INTERVAL: 60,
         },
     )
 
@@ -128,4 +146,72 @@ async def test_ocean_options_persist_independent_intervals(hass) -> None:
         CONF_OCEAN_INFO_INTERVAL: 120,
         CONF_OCEAN_BLOCKS_INTERVAL: 90,
         CONF_OCEAN_HISTORY_INTERVAL: 7200,
+        CONF_OCEAN_ACCOUNT_INTERVAL: 60,
     }
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_multiple_wallets_can_share_one_mempool_source(hass) -> None:
+    source = mempool_entry("source", "Source")
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-wallet-one",
+            CONF_PROVIDER_INSTANCE_ID: "ocean:one",
+        },
+    )
+    source.add_to_hass(hass)
+    existing.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-wallet-two",
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_reconfigure_preserves_ocean_account_identity(hass) -> None:
+    first = mempool_entry("first", "First")
+    second = mempool_entry("second", "Second")
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: first.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "stable-private-wallet",
+            CONF_PROVIDER_INSTANCE_ID: "ocean-account:stable",
+        },
+    )
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+    ocean.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": ocean.entry_id,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_OCEAN_MEMPOOL_ENTRY_ID: second.entry_id},
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert ocean.data[CONF_OCEAN_MEMPOOL_ENTRY_ID] == second.entry_id
+    assert ocean.data[CONF_OCEAN_ACCOUNT_ID] == "stable-private-wallet"
+    assert ocean.data[CONF_PROVIDER_INSTANCE_ID] == "ocean-account:stable"

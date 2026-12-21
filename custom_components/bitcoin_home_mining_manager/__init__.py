@@ -22,7 +22,7 @@ from .adapters.bitcoin.base import (
     BitcoinProviderTimeoutError,
     BitcoinProviderUnsupportedError,
 )
-from .adapters.pools import OceanPoolProvider
+from .adapters.pools import OceanPoolProvider, OceanWorkerProvider
 from .const import (
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
@@ -33,6 +33,8 @@ from .const import (
     CONF_MEMPOOL_NETWORK_INTERVAL,
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
+    CONF_OCEAN_ACCOUNT_ID,
+    CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
     CONF_OCEAN_HISTORY_INTERVAL,
     CONF_OCEAN_INFO_INTERVAL,
@@ -43,6 +45,7 @@ from .const import (
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_OCEAN_ACCOUNT_INTERVAL,
     DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
     DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
     DEFAULT_OCEAN_POOL_INFO_INTERVAL,
@@ -63,6 +66,7 @@ from .coordinators import (
     OceanPoolBlocksCoordinator,
     OceanPoolHistoryCoordinator,
     OceanPoolInfoCoordinator,
+    OceanWorkersCoordinator,
 )
 from .device_manager import DeviceManager
 from .models import (
@@ -112,6 +116,8 @@ class OceanRuntimeData:
     mempool_entry_id: str
     remove_update_listener: Callable[[], None]
     mappings: HomeAssistantWorkerMappingStore
+    worker_provider: OceanWorkerProvider | None
+    account: OceanWorkersCoordinator | None
 
     @property
     def pool(self) -> OceanPoolInfoCoordinator:
@@ -231,9 +237,18 @@ async def async_unload_entry(
         runtime = entry.runtime_data
         assert isinstance(runtime, OceanRuntimeData)
         integration.entries.pop(entry.entry_id, None)
-        for coordinator in (runtime.info, runtime.blocks, runtime.history):
+        for coordinator in (
+            runtime.info,
+            runtime.blocks,
+            runtime.history,
+            runtime.account,
+        ):
+            if coordinator is None:
+                continue
             await coordinator.async_shutdown()
         await runtime.provider.async_close()
+        if runtime.worker_provider is not None:
+            await runtime.worker_provider.async_close()
         runtime.remove_update_listener()
         return True
     if is_mempool:
@@ -286,13 +301,29 @@ async def _async_setup_ocean_entry(
             CONF_OCEAN_HISTORY_INTERVAL, DEFAULT_OCEAN_POOL_HISTORY_INTERVAL
         ),
     )
-    coordinators = (info, blocks, history)
+    account_id = entry.data.get(CONF_OCEAN_ACCOUNT_ID)
+    worker_provider: OceanWorkerProvider | None = None
+    account: OceanWorkersCoordinator | None = None
+    if isinstance(account_id, str) and account_id:
+        worker_provider = OceanWorkerProvider(async_get_clientsession(hass))
+        account = OceanWorkersCoordinator(
+            hass,
+            worker_provider,
+            provider_id,
+            account_id,
+            entry.options.get(
+                CONF_OCEAN_ACCOUNT_INTERVAL, DEFAULT_OCEAN_ACCOUNT_INTERVAL
+            ),
+        )
+    coordinators = (info, blocks, history, account)
     mappings = HomeAssistantWorkerMappingStore(hass)
     remove_update_listener: Callable[[], None] | None = None
     setup_complete = False
     try:
         await mappings.async_load()
         for coordinator in coordinators:
+            if coordinator is None:
+                continue
             await coordinator.async_config_entry_first_refresh()
         remove_update_listener = entry.add_update_listener(async_reload_entry)
         runtime = OceanRuntimeData(
@@ -304,6 +335,8 @@ async def _async_setup_ocean_entry(
             mempool_entry_id,
             remove_update_listener,
             mappings,
+            worker_provider,
+            account,
         )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime
@@ -313,8 +346,12 @@ async def _async_setup_ocean_entry(
         if not setup_complete:
             integration.entries.pop(entry.entry_id, None)
             for coordinator in coordinators:
+                if coordinator is None:
+                    continue
                 await coordinator.async_shutdown()
             await provider.async_close()
+            if worker_provider is not None:
+                await worker_provider.async_close()
             if remove_update_listener is not None:
                 remove_update_listener()
     return True

@@ -1,7 +1,9 @@
 """Strict parsers for OCEAN's documented read-only account endpoints."""
 
+import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 
 from ...models.measurement import DataQuality, Measurement
 from ...models.pool_account import PoolAccountSnapshot
@@ -9,11 +11,13 @@ from ...models.pool_worker import PoolWorkerSnapshot, WorkerActivityStatus
 from .base import MiningPoolProtocolError
 
 OCEAN_POOL_ID = "ocean"
-SATOSHIS_PER_BITCOIN = Decimal(100_000_000)
+_HASHRATE_FIELD = re.compile(r"^hashrate_([1-9][0-9]*)s$")
+_MIN_UNIX_SECONDS = 1_000_000_000
+_MAX_UNIX_SECONDS = 2_200_000_000
 
 
 def parse_ocean_result(payload: object) -> dict[str, object]:
-    """Unwrap OCEAN's `{error, result}` response envelope."""
+    """Unwrap an OCEAN result, accepting success envelopes without `error`."""
     if not isinstance(payload, dict):
         raise MiningPoolProtocolError("OCEAN response is not an object")
     if payload.get("error"):
@@ -26,37 +30,31 @@ def parse_ocean_result(payload: object) -> dict[str, object]:
 
 def parse_account_snapshot(
     hashrate_payload: object,
-    stats_payload: object,
+    stats_payload: object | None,
     account_id: str,
     observed_at: datetime,
 ) -> PoolAccountSnapshot:
-    """Normalize account hashrate and unpaid balance, preserving unknown fields."""
+    """Normalize all released account hashrate windows."""
     hashrate = parse_ocean_result(hashrate_payload)
-    stats = parse_ocean_result(stats_payload)
-    hashrate_60s = _optional_decimal(hashrate.get("hashrate_60s"), "hashrate_60s")
+    if stats_payload is not None:
+        parse_ocean_result(stats_payload)
+    hashrates = _parse_hashrates(
+        hashrate,
+        observed_at,
+        f"ocean:{sha256(account_id.encode()).hexdigest()[:24]}",
+    )
     active_workers = _optional_counter(
         hashrate.get("active_worker_count"), "active_worker_count"
-    )
-    unpaid_sats = _optional_btc_sats(stats.get("unpaid"), "unpaid")
-    measurement = Measurement(
-        value=hashrate_60s,
-        unit="H/s",
-        observed_at=observed_at,
-        source_id=f"ocean:{account_id}:hashrate",
-        quality=DataQuality.VALID
-        if hashrate_60s is not None
-        else DataQuality.UNAVAILABLE,
-        window_seconds=60,
     )
     return PoolAccountSnapshot(
         account_id=account_id,
         pool_id=OCEAN_POOL_ID,
         payout_address=None,
-        unpaid_sats=unpaid_sats,
+        unpaid_sats=None,
         paid_sats=None,
         worker_count=None,
         active_worker_count=active_workers,
-        hashrate=measurement,
+        hashrates=hashrates,
         observed_at=observed_at,
     )
 
@@ -67,9 +65,13 @@ def parse_worker_snapshots(
     """Normalize OCEAN worker object keys as opaque, exact identifiers."""
     result = parse_ocean_result(payload)
     snap_ts = _required_number(result.get("snap_ts"), "snap_ts")
-    if snap_ts < 0 or snap_ts != snap_ts.to_integral_value():
+    if (
+        snap_ts < _MIN_UNIX_SECONDS
+        or snap_ts > _MAX_UNIX_SECONDS
+        or snap_ts != snap_ts.to_integral_value()
+    ):
         raise MiningPoolProtocolError(
-            "OCEAN snap_ts must be a non-negative whole second"
+            "OCEAN snap_ts must be a plausible whole Unix second"
         )
     observed_at = datetime.fromtimestamp(int(snap_ts), UTC)
     workers = result.get("workers")
@@ -86,8 +88,9 @@ def parse_worker_snapshots(
         ):
             raise MiningPoolProtocolError("OCEAN worker record is invalid")
         worker = entries[0]
-        hashrate = _optional_decimal(worker.get("hashrate_60s"), "hashrate_60s")
         hashrate_600s = _optional_decimal(worker.get("hashrate_600s"), "hashrate_600s")
+        source_identity = sha256(f"{account_id}\0{worker_id}".encode()).hexdigest()[:24]
+        hashrates = _parse_hashrates(worker, observed_at, f"ocean:{source_identity}")
         activity = (
             WorkerActivityStatus.ACTIVE
             if hashrate_600s is not None and hashrate_600s > 0
@@ -100,16 +103,7 @@ def parse_worker_snapshots(
                 pool_id=OCEAN_POOL_ID,
                 account_id=account_id,
                 worker_id=worker_id,
-                hashrate=Measurement(
-                    value=hashrate,
-                    unit="H/s",
-                    observed_at=observed_at,
-                    source_id=f"ocean:{account_id}:{worker_id}:hashrate",
-                    quality=DataQuality.VALID
-                    if hashrate is not None
-                    else DataQuality.UNAVAILABLE,
-                    window_seconds=60,
-                ),
+                hashrates=hashrates,
                 observed_at=observed_at,
                 quality=DataQuality.VALID,
                 window_seconds=60,
@@ -117,6 +111,37 @@ def parse_worker_snapshots(
             )
         )
     return tuple(snapshots)
+
+
+def _parse_hashrates(
+    value: dict[str, object], observed_at: datetime, source_prefix: str
+) -> tuple[Measurement, ...]:
+    """Parse every observed hashrate window by its encoded seconds."""
+    parsed: list[Measurement] = []
+    for field, match in sorted(
+        (
+            (field, match)
+            for field in value
+            if (match := _HASHRATE_FIELD.fullmatch(field)) is not None
+        ),
+        key=lambda item: int(item[1].group(1)),
+    ):
+        number = _optional_decimal(value[field], field)
+        parsed.append(
+            Measurement(
+                value=number,
+                unit="H/s",
+                observed_at=observed_at,
+                source_id=f"{source_prefix}:{field}",
+                quality=(
+                    DataQuality.VALID if number is not None else DataQuality.UNAVAILABLE
+                ),
+                window_seconds=int(match.group(1)),
+            )
+        )
+    if not parsed:
+        raise MiningPoolProtocolError("OCEAN response has no hashrate windows")
+    return tuple(parsed)
 
 
 def _required_number(value: object, field: str) -> Decimal:
@@ -147,13 +172,3 @@ def _optional_counter(value: object, field: str) -> int | None:
     if number != number.to_integral_value():
         raise MiningPoolProtocolError(f"OCEAN {field} is invalid")
     return int(number)
-
-
-def _optional_btc_sats(value: object, field: str) -> int | None:
-    btc = _optional_decimal(value, field)
-    if btc is None:
-        return None
-    sats = btc * SATOSHIS_PER_BITCOIN
-    if sats != sats.to_integral_value():
-        raise MiningPoolProtocolError(f"OCEAN {field} is not a whole satoshi value")
-    return int(sats)

@@ -56,6 +56,7 @@ class PoolWorkerSnapshot:
     observed_at: datetime
     quality: DataQuality
     window_seconds: int | None
+    hashrates: tuple[Measurement, ...]
     activity: WorkerActivityStatus
     pool_specific: tuple[tuple[str, str], ...]
     worker: PoolWorker
@@ -77,6 +78,7 @@ class PoolWorkerSnapshot:
         pool_specific: tuple[tuple[str, str], ...] = (),
         *,
         hashrate: Measurement | None = None,
+        hashrates: tuple[Measurement, ...] = (),
         worker: PoolWorker | None = None,
     ) -> None:
         """Support the public flat contract and the original identity helper."""
@@ -104,6 +106,10 @@ class PoolWorkerSnapshot:
         ):
             raise ValueError("worker identity must match snapshot identity")
         normalized_hashrate = hashrate_hs if hashrate_hs is not None else hashrate
+        if normalized_hashrate is None and hashrates:
+            normalized_hashrate = next(
+                (item for item in hashrates if item.window_seconds == 60), None
+            )
         for name, value in (
             ("accepted_shares", accepted_shares),
             ("rejected_shares", rejected_shares),
@@ -114,12 +120,20 @@ class PoolWorkerSnapshot:
             raise ValueError("best_share must be a finite non-negative value")
         if window_seconds is not None and window_seconds <= 0:
             raise ValueError("window_seconds must be positive")
-        if normalized_hashrate is not None and (
-            normalized_hashrate.unit != "H/s"
-            or normalized_hashrate.observed_at != observed_at
-            or (normalized_hashrate.value is not None and normalized_hashrate.value < 0)
-        ):
-            raise ValueError("hashrate must be valid H/s at snapshot time")
+        measurements = hashrates or (
+            () if normalized_hashrate is None else (normalized_hashrate,)
+        )
+        windows: set[int] = set()
+        for measurement in measurements:
+            if (
+                measurement.unit != "H/s"
+                or measurement.observed_at != observed_at
+                or (measurement.value is not None and measurement.value < 0)
+                or measurement.window_seconds is None
+                or measurement.window_seconds in windows
+            ):
+                raise ValueError("hashrates must be unique valid H/s windows")
+            windows.add(measurement.window_seconds)
         object.__setattr__(self, "pool_id", pool_id)
         object.__setattr__(self, "account_id", account_id)
         object.__setattr__(self, "worker_id", worker_id)
@@ -135,6 +149,7 @@ class PoolWorkerSnapshot:
         object.__setattr__(self, "observed_at", as_utc(observed_at))
         object.__setattr__(self, "quality", DataQuality(quality))
         object.__setattr__(self, "window_seconds", window_seconds)
+        object.__setattr__(self, "hashrates", hashrates)
         object.__setattr__(self, "activity", WorkerActivityStatus(activity))
         object.__setattr__(self, "pool_specific", pool_specific)
         object.__setattr__(self, "worker", worker)
@@ -148,3 +163,16 @@ class PoolWorkerSnapshot:
     def data_quality(self) -> DataQuality:
         """Compatibility name for worker data quality."""
         return self.quality
+
+    def hashrate_for(self, window_seconds: int) -> Measurement | None:
+        """Return one exact hashrate window."""
+        return next(
+            (
+                measurement
+                for measurement in self.hashrates
+                if measurement.window_seconds == window_seconds
+            ),
+            self.hashrate_hs
+            if self.hashrate_hs and self.hashrate_hs.window_seconds == window_seconds
+            else None,
+        )

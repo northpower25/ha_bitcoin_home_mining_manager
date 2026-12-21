@@ -54,16 +54,11 @@ class OceanWorkerProvider(MiningWorkerProvider):
         self._closed = False
 
     async def async_get_account(self, account_id: str) -> PoolAccountSnapshot:
-        """Fetch documented hashrate and statsnap views for one OCEAN username."""
+        """Fetch the live-confirmed hashrate view for one OCEAN username."""
         encoded_id = _encoded_account_id(account_id)
-        hashrate, stats = await asyncio.gather(
-            self._async_get(f"/v1/user_hashrate/{encoded_id}"),
-            self._async_get(f"/v1/statsnap/{encoded_id}"),
-        )
+        hashrate = await self._async_get(f"/v1/user_hashrate/{encoded_id}")
         try:
-            return parse_account_snapshot(
-                hashrate, stats, account_id, datetime.now(UTC)
-            )
+            return parse_account_snapshot(hashrate, None, account_id, datetime.now(UTC))
         except ValueError as err:
             raise MiningPoolProtocolError("OCEAN account response is invalid") from err
 

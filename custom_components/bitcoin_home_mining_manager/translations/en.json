@@ -11,6 +11,7 @@
       "invalid_currency": "Select at least one supported currency.",
       "invalid_url": "Enter an absolute HTTP or HTTPS Mempool URL.",
       "identity_conflict": "The host identifies a different miner.",
+      "invalid_account_id": "Enter a non-empty, trimmed OCEAN account or wallet identifier.",
       "unknown_source": "Select a configured Mempool source.",
       "invalid_response": "The miner returned an invalid response.",
       "unsupported_firmware": "This firmware is not supported.",
@@ -21,7 +22,8 @@
         "data": {
           "host": "Host or IP address",
           "mempool_base_url": "Mempool base URL",
-          "ocean_mempool_entry_id": "Shared Mempool source"
+          "ocean_mempool_entry_id": "Shared Mempool source",
+          "ocean_account_id": "OCEAN account or wallet"
         },
         "description": "Use a valid endpoint. Miner reconfiguration must preserve the configured device identity.",
         "title": "Update data source"
@@ -50,10 +52,11 @@
       },
       "ocean": {
         "data": {
-          "ocean_mempool_entry_id": "Shared Mempool source"
+          "ocean_mempool_entry_id": "Shared Mempool source",
+          "ocean_account_id": "OCEAN account or wallet"
         },
-        "description": "Use an existing Mempool entry for documented public OCEAN pool data. Worker and account APIs remain CONTRACT_UNVERIFIED and unsupported.",
-        "title": "Add OCEAN pool"
+        "description": "Use an existing Mempool entry for pool data and add one explicit OCEAN account for read-only account and worker telemetry.",
+        "title": "Add OCEAN account"
       }
     }
   },
@@ -83,6 +86,7 @@
           "ocean_info_interval": "OCEAN pool polling interval (seconds)",
           "ocean_blocks_interval": "OCEAN blocks polling interval (seconds)",
           "ocean_history_interval": "OCEAN history polling interval (seconds)",
+          "ocean_account_interval": "OCEAN account polling interval (seconds)",
           "scan_interval": "Polling interval (seconds)"
         },
         "title": "Data source options"
@@ -92,7 +96,8 @@
   "entity": {
     "binary_sensor": {
       "miner_online": {"name": "Miner online"},
-      "ocean_pool_available": {"name": "OCEAN pool data available"}
+      "ocean_pool_available": {"name": "OCEAN pool data available"},
+      "ocean_api_available": {"name": "OCEAN account API available"}
     },
     "sensor": {
       "accepted_shares": {"name": "Accepted shares"},
@@ -109,6 +114,23 @@
       "ocean_blocks_24h": {"name": "Blocks in 24 hours"},
       "ocean_blocks_7d": {"name": "Blocks in 7 days"},
       "ocean_pool_hashrate": {"name": "Pool hashrate"},
+      "ocean_account_hashrate_60s": {"name": "Account hashrate (60 seconds)"},
+      "ocean_account_hashrate_300s": {"name": "Account hashrate (5 minutes)"},
+      "ocean_account_hashrate_600s": {"name": "Account hashrate (10 minutes)"},
+      "ocean_account_hashrate_1800s": {"name": "Account hashrate (30 minutes)"},
+      "ocean_account_hashrate_3600s": {"name": "Account hashrate (1 hour)"},
+      "ocean_account_hashrate_43200s": {"name": "Account hashrate (12 hours)"},
+      "ocean_account_hashrate_86400s": {"name": "Account hashrate (24 hours)"},
+      "ocean_active_worker_count": {"name": "Active workers"},
+      "ocean_account_last_update": {"name": "Last successful account update"},
+      "ocean_account_data_quality": {"name": "Account data quality"},
+      "ocean_worker_hashrate_60s": {"name": "Worker hashrate (60 seconds)"},
+      "ocean_worker_hashrate_300s": {"name": "Worker hashrate (5 minutes)"},
+      "ocean_worker_hashrate_600s": {"name": "Worker hashrate (10 minutes)"},
+      "ocean_worker_hashrate_1800s": {"name": "Worker hashrate (30 minutes)"},
+      "ocean_worker_hashrate_3600s": {"name": "Worker hashrate (1 hour)"},
+      "ocean_worker_hashrate_43200s": {"name": "Worker hashrate (12 hours)"},
+      "ocean_worker_hashrate_86400s": {"name": "Worker hashrate (24 hours)"},
       "ocean_last_block_height": {"name": "Last block height"},
       "ocean_last_block_time": {"name": "Last block time"},
       "ocean_network_share": {"name": "Network share"},

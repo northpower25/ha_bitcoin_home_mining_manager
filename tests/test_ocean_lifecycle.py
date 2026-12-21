@@ -10,6 +10,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_OCEAN_ACCOUNT_ID,
+    CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
     CONF_OCEAN_HISTORY_INTERVAL,
     CONF_OCEAN_INFO_INTERVAL,
@@ -31,6 +33,7 @@ from custom_components.bitcoin_home_mining_manager.models import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BASE_URL = "https://mempool.invalid"
+OCEAN_BASE_URL = "https://api.ocean.xyz"
 
 
 def fixture(provider: str, name: str) -> object:
@@ -65,6 +68,17 @@ def mock_ocean_endpoints(aioclient_mock) -> None:
     aioclient_mock.get(
         f"{BASE_URL}/api/v1/mining/pool/ocean/blocks",
         json=fixture("ocean", "blocks.json"),
+    )
+
+
+def mock_ocean_account_endpoints(aioclient_mock, account: str) -> None:
+    aioclient_mock.get(
+        f"{OCEAN_BASE_URL}/v1/user_hashrate/{account}",
+        json=fixture("ocean", "account_hashrate.json"),
+    )
+    aioclient_mock.get(
+        f"{OCEAN_BASE_URL}/v1/user_hashrate_full/{account}",
+        json=fixture("ocean", "workers.json"),
     )
 
 
@@ -128,9 +142,7 @@ async def test_ocean_lifecycle_entities_diagnostics_and_shared_provider(
     assert hashrate.attributes["unit_of_measurement"] == "EH/s"
 
     diagnostics = await async_get_config_entry_diagnostics(hass, ocean)
-    assert diagnostics["provider"]["worker_contract"] == (
-        "CONTRACT_UNVERIFIED/UNSUPPORTED"
-    )
+    assert diagnostics["provider"]["worker_contract"] == "NOT_CONFIGURED"
     assert BASE_URL not in json.dumps(diagnostics)
     await ocean.runtime_data.mappings.async_set_manual(
         WorkerMapping(
@@ -211,3 +223,62 @@ async def test_ocean_loads_and_reloads_after_selected_mempool_source(
     assert restored[0].validated_at is not None
     assert await hass.config_entries.async_unload(ocean.entry_id)
     assert source.state.value == "loaded"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_account_lifecycle_entities_and_privacy(
+    hass, aioclient_mock
+) -> None:
+    mock_ocean_endpoints(aioclient_mock)
+    mock_ocean_account_endpoints(aioclient_mock, "private-wallet")
+    source = MockConfigEntry(
+        domain=DOMAIN,
+        title="Mempool source",
+        unique_id="mempool-account",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: BASE_URL,
+            CONF_PROVIDER_INSTANCE_ID: "mempool-account",
+        },
+        options={CONF_MEMPOOL_CURRENCIES: ["USD"]},
+    )
+    account_id = "private-wallet"
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        title="OCEAN account",
+        unique_id="ocean-account:test",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: account_id,
+            CONF_PROVIDER_INSTANCE_ID: "ocean-account:test",
+        },
+        options={CONF_OCEAN_ACCOUNT_INTERVAL: 60},
+    )
+    source.add_to_hass(hass)
+    ocean.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(source.entry_id)
+    await hass.async_block_till_done()
+
+    assert ocean.runtime_data.account is not None
+    assert ocean.runtime_data.account.update_interval.total_seconds() == 60
+    assert len(ocean.runtime_data.account.data.workers) == 2
+    assert ocean.runtime_data.account.data.account.unpaid_sats is None
+    entities = er.async_entries_for_config_entry(er.async_get(hass), ocean.entry_id)
+    assert len(entities) == 32
+    serialized_entities = json.dumps(
+        [(item.unique_id, item.original_name) for item in entities]
+    )
+    assert account_id not in serialized_entities
+    assert "synthetic-account.worker-a" not in serialized_entities
+    assert not any(item.unique_id.endswith(":unpaid") for item in entities)
+    diagnostics = await async_get_config_entry_diagnostics(hass, ocean)
+    assert diagnostics["data"]["detected_workers"] == 2
+    assert diagnostics["provider"]["production_activation"] is False
+    assert account_id not in json.dumps(diagnostics)
+
+    worker_provider = ocean.runtime_data.worker_provider
+    assert worker_provider is not None
+    assert await hass.config_entries.async_unload(ocean.entry_id)
+    assert worker_provider._closed

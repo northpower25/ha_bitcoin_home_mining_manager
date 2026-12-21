@@ -1,6 +1,8 @@
 """OCEAN pool coordinators."""
 
-from datetime import timedelta
+import asyncio
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -8,7 +10,6 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from ..adapters.pools.base import (
     MiningPoolProvider,
     MiningPoolProviderError,
-    MiningPoolUnsupportedError,
     MiningWorkerProvider,
 )
 from ..const import (
@@ -18,6 +19,8 @@ from ..const import (
     DOMAIN,
 )
 from ..models.pool import PoolBlock, PoolHistory, PoolSnapshot
+from ..models.pool_account import PoolAccountSnapshot
+from ..models.pool_worker import PoolWorkerSnapshot
 
 
 class OceanPoolInfoCoordinator(DataUpdateCoordinator[PoolSnapshot]):
@@ -101,15 +104,29 @@ class OceanPoolBlocksCoordinator(DataUpdateCoordinator[tuple[PoolBlock, ...]]):
             raise UpdateFailed(type(err).__name__) from err
 
 
-class OceanWorkersCoordinator(DataUpdateCoordinator[object]):
-    """Expose unsupported worker status without an active production call."""
+@dataclass(frozen=True, slots=True)
+class OceanAccountData:
+    """One coherent account and worker polling result."""
+
+    account: PoolAccountSnapshot
+    workers: tuple[PoolWorkerSnapshot, ...]
+    updated_at: datetime
+
+
+DEFAULT_OCEAN_ACCOUNT_INTERVAL = 60
+MAX_OCEAN_ACCOUNT_BACKOFF = 3600
+
+
+class OceanWorkersCoordinator(DataUpdateCoordinator[OceanAccountData]):
+    """Poll one OCEAN wallet with bounded interval backoff."""
 
     def __init__(
         self,
         hass: HomeAssistant,
         provider: MiningWorkerProvider,
         provider_id: str,
-        interval: int = DEFAULT_OCEAN_POOL_INFO_INTERVAL,
+        account_id: str,
+        interval: int = DEFAULT_OCEAN_ACCOUNT_INTERVAL,
     ) -> None:
         """Initialize an unconfigured worker coordinator."""
         super().__init__(
@@ -119,13 +136,41 @@ class OceanWorkersCoordinator(DataUpdateCoordinator[object]):
             update_interval=timedelta(seconds=interval),
         )
         self.provider = provider
+        self.account_id = account_id
+        self._base_interval = interval
+        self._consecutive_failures = 0
 
-    async def _async_update_data(self) -> object:
-        """Always fail conservatively because OCEAN worker contracts are unsupported."""
-        raise UpdateFailed(
-            MiningPoolUnsupportedError(
-                "OCEAN worker/account API is CONTRACT_UNVERIFIED and UNSUPPORTED"
+    async def _async_update_data(self) -> OceanAccountData:
+        """Fetch account and worker views while retaining stale data on failure."""
+        tasks = (
+            asyncio.create_task(self.provider.async_get_account(self.account_id)),
+            asyncio.create_task(self.provider.async_get_workers(self.account_id)),
+        )
+        try:
+            account, workers = await asyncio.gather(*tasks)
+        except asyncio.CancelledError:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        except MiningPoolProviderError as err:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            self._consecutive_failures += 1
+            self.update_interval = timedelta(
+                seconds=min(
+                    self._base_interval * 2**self._consecutive_failures,
+                    MAX_OCEAN_ACCOUNT_BACKOFF,
+                )
             )
+            raise UpdateFailed(type(err).__name__) from err
+        self._consecutive_failures = 0
+        self.update_interval = timedelta(seconds=self._base_interval)
+        return OceanAccountData(
+            account=account,
+            workers=workers,
+            updated_at=datetime.now(UTC),
         )
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import ssl
 import sys
 from collections.abc import Callable, Mapping
@@ -47,17 +48,9 @@ _SCHEMA_FIELDS = frozenset(
         "workers",
     }
 )
-_HASHRATE_FIELDS = frozenset(
-    {
-        "hashrate_60s",
-        "hashrate_300s",
-        "hashrate_600s",
-        "hashrate_1800s",
-        "hashrate_3600s",
-        "hashrate_43200s",
-        "hashrate_86400s",
-    }
-)
+_HASHRATE_FIELD = re.compile(r"^hashrate_([1-9][0-9]*)s$")
+_MIN_PLAUSIBLE_UNIX_SECONDS = 1_000_000_000
+_MAX_PLAUSIBLE_UNIX_SECONDS = 2_200_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,9 +171,7 @@ def _result(payload: object) -> tuple[dict[str, Any] | None, list[str]]:
         return None, ["envelope_not_object"]
     result = payload.get("result")
     errors = []
-    if "error" not in payload:
-        errors.append("missing_error_field")
-    elif payload["error"] is not None:
+    if payload.get("error") not in (None, False, ""):
         errors.append("api_error_present")
     if not isinstance(result, dict):
         errors.append("result_not_object")
@@ -205,34 +196,39 @@ def _semantic_errors(name: str, result: dict[str, Any] | None) -> list[str]:
     errors: list[str] = []
     try:
         if name == "account_hashrate":
-            for field in ("hashrate_60s", "hashrate_3600s", "hashrate_86400s"):
-                if _decimal_value(result.get(field)) is None:
+            for field in _hashrate_fields(result):
+                if result.get(field) is not None and (
+                    _decimal_value(result.get(field)) is None
+                ):
                     errors.append(f"{field}_invalid")
             count = result.get("active_worker_count")
-            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            if count is not None and (
+                isinstance(count, bool) or not isinstance(count, int) or count < 0
+            ):
                 errors.append("active_worker_count_invalid")
         elif name == "account_stats":
-            unpaid = result.get("unpaid")
             estimate = result.get("estimated_total_earn_next_block")
             if (
-                not isinstance(unpaid, str)
-                or (
-                    (value := _decimal_value(unpaid)) is not None
-                    and (value * 100_000_000) % 1
-                )
-                or value is None
+                not isinstance(result.get("unpaid"), str)
+                or _decimal_value(result.get("unpaid")) is None
             ):
                 errors.append("unpaid_invalid")
             if not isinstance(estimate, str) or _decimal_value(estimate) is None:
                 errors.append("estimated_total_earn_next_block_invalid")
         else:
             snap_ts = _decimal_value(result.get("snap_ts"))
-            if snap_ts is None or snap_ts % 1:
+            if (
+                snap_ts is None
+                or snap_ts % 1
+                or not _MIN_PLAUSIBLE_UNIX_SECONDS
+                <= snap_ts
+                <= _MAX_PLAUSIBLE_UNIX_SECONDS
+            ):
                 errors.append("snap_ts_invalid")
             workers = result.get("workers")
-            if not isinstance(workers, dict) or not workers:
-                errors.append("workers_invalid_or_empty")
-            else:
+            if not isinstance(workers, dict):
+                errors.append("workers_invalid")
+            elif workers:
                 for worker_id, worker_records in workers.items():
                     if not isinstance(worker_id, str) or not worker_id.strip():
                         errors.append("worker_id_invalid")
@@ -243,19 +239,27 @@ def _semantic_errors(name: str, result: dict[str, Any] | None) -> list[str]:
                     ):
                         errors.append("worker_record_invalid")
                         continue
-                    if any(
-                        _decimal_value(worker_records[0].get(field)) is None
-                        for field in (
-                            "hashrate_60s",
-                            "hashrate_600s",
-                            "hashrate_3600s",
-                            "hashrate_86400s",
-                        )
+                    record = worker_records[0]
+                    fields = _hashrate_fields(record)
+                    if not fields or any(
+                        record.get(field) is not None
+                        and _decimal_value(record.get(field)) is None
+                        for field in fields
                     ):
                         errors.append("worker_record_invalid")
     except (InvalidOperation, TypeError, ValueError):
         errors.append("numeric_contract_invalid")
     return errors
+
+
+def _hashrate_fields(value: Mapping[str, object]) -> tuple[str, ...]:
+    """Return every observed, syntactically valid hashrate window."""
+    return tuple(
+        sorted(
+            (key for key in value if _HASHRATE_FIELD.fullmatch(key)),
+            key=lambda key: int(_HASHRATE_FIELD.fullmatch(key).group(1)),
+        )
+    )
 
 
 def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
@@ -289,7 +293,7 @@ def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
         sorted(
             key.removeprefix("hashrate_")
             for key in window_source
-            if key in _HASHRATE_FIELDS
+            if _HASHRATE_FIELD.fullmatch(key)
         )
         if isinstance(window_source, dict)
         else []
@@ -328,7 +332,14 @@ def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
         ),
         "timestamp": (
             "unix_seconds"
-            if result is not None and isinstance(result.get("snap_ts"), (int, float))
+            if result is not None
+            and (
+                isinstance(result.get("snap_ts"), (int, float))
+                or (
+                    isinstance(result.get("snap_ts"), str)
+                    and result["snap_ts"].isdigit()
+                )
+            )
             else "not_observed"
         ),
         "amount_fields": (
@@ -337,13 +348,26 @@ def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
             else []
         ),
         "amount_unit": (
-            "BTC_decimal_string"
+            "unconfirmed_decimal_amount"
             if name == "account_stats"
             and result is not None
             and isinstance(result.get("unpaid"), str)
             else "not_observed"
         ),
         "contract_shape_observed": observed,
+        "data_fields_releasable": (
+            observed
+            and all(
+                value is not None
+                for field, value in (window_source or {}).items()
+                if _HASHRATE_FIELD.fullmatch(field)
+            )
+            and (
+                name != "account_hashrate"
+                or result is not None
+                and result.get("active_worker_count") is not None
+            )
+        ),
     }
 
 
@@ -409,7 +433,32 @@ def build_report(
         "overall_decision": (
             "GO_FOR_PHASE_B_DESIGN_REVIEW" if production_go else "NO_GO_PHASE_B"
         ),
-        "phase_b_enabled": False,
+        "assessments": {
+            "schema_compatibility": (
+                "GO"
+                if all(
+                    endpoint["contract_shape_observed"]
+                    for endpoint in endpoints.values()
+                )
+                else "NO_GO"
+            ),
+            "data_field_release": (
+                "PARTIAL_GO"
+                if live
+                and all(
+                    endpoints[name]["data_fields_releasable"]
+                    for name in ("account_hashrate", "workers")
+                )
+                else "NO_GO"
+            ),
+            "usage_terms": "REVIEWED" if terms_reviewed else "PENDING",
+            "production_activation": "BLOCKED_PENDING_ACCEPTANCE",
+        },
+        "phase_b_enabled": live
+        and all(
+            endpoints[name]["data_fields_releasable"]
+            for name in ("account_hashrate", "workers")
+        ),
         "privacy": {
             "raw_wallet": False,
             "raw_worker_ids": False,

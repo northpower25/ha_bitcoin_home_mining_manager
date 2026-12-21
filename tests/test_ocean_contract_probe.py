@@ -24,7 +24,10 @@ def test_synthetic_report_preserves_no_go_and_redacts_identities() -> None:
     assert "synthetic-account" not in str(report)
     assert "worker-a" not in str(report)
     assert report["endpoints"]["workers"]["hashrate_windows"] == [
+        "1800s",
+        "300s",
         "3600s",
+        "43200s",
         "600s",
         "60s",
         "86400s",
@@ -124,6 +127,58 @@ def test_live_report_requires_terms_review() -> None:
 
     assert without_terms["overall_decision"] == "NO_GO_PHASE_B"
     assert with_terms["overall_decision"] == "GO_FOR_PHASE_B_DESIGN_REVIEW"
+
+
+def test_live_success_does_not_require_error_field() -> None:
+    responses = load_fixture_responses(FIXTURES)
+    for response in responses.values():
+        assert isinstance(response.payload, dict)
+        response.payload.pop("error")
+
+    report = build_report(responses, source="live", terms_reviewed=True)
+
+    assert all(
+        endpoint["contract_shape_observed"] for endpoint in report["endpoints"].values()
+    )
+    assert report["assessments"]["data_field_release"] == "PARTIAL_GO"
+    assert report["assessments"]["production_activation"] == (
+        "BLOCKED_PENDING_ACCEPTANCE"
+    )
+    assert report["phase_b_enabled"] is True
+
+
+def test_live_error_is_still_detected_without_result() -> None:
+    responses = load_fixture_responses(FIXTURES)
+    responses["workers"] = ProbeResponse(200, {}, {"error": "private API failure"})
+
+    report = build_report(responses, source="live", terms_reviewed=True)
+
+    endpoint = report["endpoints"]["workers"]
+    assert "api_error_present" in endpoint["envelope_errors"]
+    assert endpoint["contract_shape_observed"] is False
+    assert "private API failure" not in str(report)
+
+
+def test_live_numeric_string_snapshot_timestamp_and_null_worker_value() -> None:
+    responses = load_fixture_responses(FIXTURES)
+    payload = responses["workers"].payload
+    assert isinstance(payload, dict)
+    result = payload["result"]
+    assert isinstance(result, dict)
+    result["snap_ts"] = "1737936000"
+    workers = result["workers"]
+    assert isinstance(workers, dict)
+    first = next(iter(workers.values()))
+    assert isinstance(first, list)
+    first[0]["hashrate_300s"] = None
+
+    report = build_report(responses, source="live", terms_reviewed=True)
+
+    endpoint = report["endpoints"]["workers"]
+    assert endpoint["contract_shape_observed"] is True
+    assert endpoint["data_fields_releasable"] is False
+    assert endpoint["timestamp"] == "unix_seconds"
+    assert endpoint["semantic_errors"] == []
 
 
 def test_probe_rejects_wrong_types_and_redacts_unknown_keys() -> None:

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from hashlib import sha256
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -148,6 +149,54 @@ async def async_setup_entry(
                 ),
             )
         )
+        if runtime.account is not None and runtime.account.data is not None:
+            account = runtime.account.data.account
+            windows = sorted(
+                {
+                    measurement.window_seconds
+                    for measurement in account.hashrates
+                    if measurement.window_seconds is not None
+                }
+            )
+            async_add_entities(
+                OceanAccountHashrateSensor(runtime, window) for window in windows
+            )
+            async_add_entities(
+                [
+                    OceanAccountWorkerCountSensor(runtime),
+                    OceanAccountUpdatedSensor(runtime),
+                    OceanAccountQualitySensor(runtime),
+                ]
+            )
+            known_workers: set[tuple[str, int]] = set()
+
+            def add_worker_entities() -> None:
+                data = runtime.account.data
+                if data is None:
+                    return
+                entities = []
+                for worker in data.workers:
+                    for measurement in worker.hashrates:
+                        if measurement.window_seconds is None:
+                            continue
+                        identity = (worker.worker_id, measurement.window_seconds)
+                        if identity in known_workers:
+                            continue
+                        known_workers.add(identity)
+                        entities.append(
+                            OceanWorkerHashrateSensor(
+                                runtime,
+                                worker.worker_id,
+                                measurement.window_seconds,
+                            )
+                        )
+                if entities:
+                    async_add_entities(entities)
+
+            add_worker_entities()
+            entry.async_on_unload(
+                runtime.account.async_add_listener(add_worker_entities)
+            )
         return
     if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
         runtime = entry.runtime_data
@@ -431,6 +480,147 @@ class OceanPoolSensor(CoordinatorEntity, SensorEntity):
                 DataQuality.ESTIMATED,
             }
         return self.native_value is not None
+
+
+class OceanAccountHashrateSensor(CoordinatorEntity, SensorEntity):
+    """One explicitly confirmed account hashrate window."""
+
+    _attr_has_entity_name = True
+    _attr_native_unit_of_measurement = "H/s"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, runtime: OceanRuntimeData, window_seconds: int) -> None:
+        super().__init__(runtime.account)
+        self._window_seconds = window_seconds
+        self._attr_translation_key = f"ocean_account_hashrate_{window_seconds}s"
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:"
+            f"account_hashrate_{window_seconds}s"
+        )
+        self._attr_device_info = _ocean_account_device_info(runtime)
+
+    @property
+    def native_value(self) -> Decimal | None:
+        measurement = self.coordinator.data.account.hashrate_for(self._window_seconds)
+        return measurement.value if measurement is not None else None
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        measurement = self.coordinator.data.account.hashrate_for(self._window_seconds)
+        return measurement is not None and measurement.value is not None
+
+
+class OceanAccountWorkerCountSensor(CoordinatorEntity, SensorEntity):
+    """The API-provided active worker count, not an inferred count."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ocean_active_worker_count"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, runtime: OceanRuntimeData) -> None:
+        super().__init__(runtime.account)
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:active_worker_count"
+        )
+        self._attr_device_info = _ocean_account_device_info(runtime)
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.data.account.active_worker_count
+
+
+class OceanAccountUpdatedSensor(CoordinatorEntity, SensorEntity):
+    """Expose the last successful account/worker refresh."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ocean_account_last_update"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, runtime: OceanRuntimeData) -> None:
+        super().__init__(runtime.account)
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:last_successful_update"
+        )
+        self._attr_device_info = _ocean_account_device_info(runtime)
+
+    @property
+    def native_value(self) -> datetime:
+        return self.coordinator.data.updated_at
+
+
+class OceanAccountQualitySensor(CoordinatorEntity, SensorEntity):
+    """Expose whether the released account/worker data is usable."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ocean_account_data_quality"
+
+    def __init__(self, runtime: OceanRuntimeData) -> None:
+        super().__init__(runtime.account)
+        self._attr_unique_id = f"{DOMAIN}:{runtime.provider_instance_id}:data_quality"
+        self._attr_device_info = _ocean_account_device_info(runtime)
+
+    @property
+    def native_value(self) -> str:
+        data = self.coordinator.data
+        if any(
+            measurement.quality in {DataQuality.INVALID, DataQuality.UNAVAILABLE}
+            for measurement in data.account.hashrates
+        ):
+            return "unavailable"
+        return "valid"
+
+
+class OceanWorkerHashrateSensor(CoordinatorEntity, SensorEntity):
+    """One confirmed hashrate window for an exact opaque worker identity."""
+
+    _attr_has_entity_name = True
+    _attr_native_unit_of_measurement = "H/s"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self, runtime: OceanRuntimeData, worker_id: str, window_seconds: int
+    ) -> None:
+        super().__init__(runtime.account)
+        self._worker_id = worker_id
+        self._window_seconds = window_seconds
+        worker_digest = sha256(worker_id.encode()).hexdigest()[:24]
+        self._attr_translation_key = f"ocean_worker_hashrate_{window_seconds}s"
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:worker:{worker_digest}:"
+            f"hashrate_{window_seconds}s"
+        )
+        self._attr_device_info = {
+            "identifiers": {
+                (DOMAIN, f"{runtime.provider_instance_id}:worker:{worker_digest}")
+            },
+            "manufacturer": "OCEAN",
+            "model": "Mining worker",
+            "via_device": (DOMAIN, runtime.provider_instance_id),
+        }
+
+    @property
+    def native_value(self) -> Decimal | None:
+        for worker in self.coordinator.data.workers:
+            if worker.worker_id != self._worker_id:
+                continue
+            measurement = worker.hashrate_for(self._window_seconds)
+            return measurement.value if measurement is not None else None
+        return None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+
+def _ocean_account_device_info(runtime: OceanRuntimeData) -> dict[str, Any]:
+    """Build account device metadata without the wallet identifier."""
+    return {
+        "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+        "manufacturer": "OCEAN",
+        "model": "Mining account",
+    }
 
 
 def _provider_device_info(runtime: MempoolRuntimeData) -> dict[str, Any]:

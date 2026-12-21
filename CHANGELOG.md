@@ -35,13 +35,13 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OCEAN pool polling intervals are configurable, while dormant worker mappings
   can persist through Home Assistant storage without exposing account or worker
   identifiers.
-- An evidence-derived read-only OCEAN worker/account adapter now documents the
-  official MDK API paths, H/s windows, BTC-to-satoshi handling, one-second
-  spacing, strict errors, and privacy behavior; it remains dormant in Home
-  Assistant pending reviewed lifecycle wiring.
-- Added an optional isolated OCEAN Phase-A JSON contract probe with synthetic
-  offline coverage and an anonymized machine-readable NO-GO report. It remains
-  outside Home Assistant runtime polling and has no live CI dependency.
+- The read-only OCEAN worker/account adapter now supports the live-confirmed
+  account and worker H/s windows with one-second spacing, strict errors, and
+  privacy behavior. Explicitly configured wallets use one deduplicated
+  60-second coordinator and expose only confirmed read-only entities.
+- The optional OCEAN JSON contract probe now accepts errorless 200 envelopes,
+  reports dynamic windows and timestamps, and separates schema, field,
+  terms, and production decisions. It has no live CI dependency.
 
 ### Compatibility
 
@@ -53,10 +53,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   data or compatibility evidence.
 - `tests/fixtures/mempool/` contains synthetic fixtures that require real
   Mempool-instance verification; M01 tests perform no live-network calls.
-- OCEAN pool-level data uses documented Mempool endpoints. The worker/account
-  adapter is derived from OCEAN's attributable official MDK client, but live
-  API compatibility, terms, and schema stability remain unverified and its
-  Home Assistant production path is disabled. OCEAN fixtures are synthetic.
+- OCEAN pool-level data uses documented Mempool endpoints. Account and worker
+  hashrate fields have live shape evidence documented by the Phase-B issue;
+  terms review and production activation remain separately blocked. OCEAN
+  fixtures and tests are synthetic and do not verify a particular live account.
 
 ### Fixed
 
@@ -76,9 +76,8 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - M00 performs unauthenticated GET requests only and exposes no command
   entities, services, or control paths.
-- OCEAN M02 collects no account credentials, exposes no worker entities or
-  command path, and reuses the existing Mempool HTTP/cache implementation.
-  The dormant worker adapter accepts no credentials and excludes account IDs,
-  raw responses, and upstream details from diagnostics and errors.
+- OCEAN M02 collects no account credentials or command path. Account and worker
+  unique IDs are hashed, and diagnostics exclude account IDs, worker IDs, raw
+  responses, and upstream details.
 - Configured hosts, raw API payloads, pool data, credentials, and raw
   serial/MAC data are excluded from diagnostics.
