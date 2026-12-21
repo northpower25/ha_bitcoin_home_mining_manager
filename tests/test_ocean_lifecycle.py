@@ -1,15 +1,22 @@
 """OCEAN Home Assistant lifecycle and entity tests."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bitcoin_home_mining_manager.adapters.axeos import parse_identity
 from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_FIRMWARE_FAMILY,
+    CONF_HOST,
+    CONF_IDENTITY_SOURCE,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_MINER_ID,
     CONF_OCEAN_ACCOUNT_ID,
     CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
@@ -18,6 +25,9 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
+    CONF_STABLE_HARDWARE_ID,
+    CONF_WORKER_ID,
+    CONF_WORKER_MINER_ID,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_OCEAN,
@@ -226,6 +236,67 @@ async def test_ocean_loads_and_reloads_after_selected_mempool_source(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_automatically_maps_configured_miner_worker(
+    hass, aioclient_mock
+) -> None:
+    mock_ocean_endpoints(aioclient_mock)
+    mock_ocean_account_endpoints(aioclient_mock, "synthetic-account")
+    miner_payload = fixture("axeos", "system_info_valid.json")
+    assert isinstance(miner_payload, dict)
+    miner_payload["stratumUser"] = "synthetic-account.worker-a"
+    aioclient_mock.get("http://miner.local/api/system/info", json=miner_payload)
+    source = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: BASE_URL,
+            CONF_PROVIDER_INSTANCE_ID: "mempool-auto-mapping",
+        },
+        options={CONF_MEMPOOL_CURRENCIES: ["USD"]},
+    )
+    identity = parse_identity(miner_payload, "miner.local")
+    miner_id = identity.miner_id
+    miner = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=miner_id,
+        data={
+            CONF_PROVIDER_TYPE: "miner",
+            CONF_HOST: "miner.local",
+            CONF_MINER_ID: miner_id,
+            CONF_STABLE_HARDWARE_ID: identity.stable_hardware_id,
+            CONF_IDENTITY_SOURCE: identity.identity_source,
+            CONF_FIRMWARE_FAMILY: identity.firmware_family,
+        },
+    )
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-account",
+            CONF_PROVIDER_INSTANCE_ID: "ocean-account:auto",
+        },
+    )
+    source.add_to_hass(hass)
+    miner.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(miner.entry_id)
+    if source.state is not ConfigEntryState.LOADED:
+        assert await hass.config_entries.async_setup(source.entry_id)
+    ocean.add_to_hass(hass)
+    if ocean.state is not ConfigEntryState.LOADED:
+        assert await hass.config_entries.async_setup(ocean.entry_id)
+    await hass.async_block_till_done()
+
+    mappings = ocean.runtime_data.mappings.mappings
+    assert len(mappings) == 1
+    assert mappings[0].miner_id != ""
+    assert mappings[0].account_id == "synthetic-account"
+    assert mappings[0].worker_id == "synthetic-account.worker-a"
+    assert mappings[0].source.value == "automatic"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_ocean_account_lifecycle_entities_and_privacy(
     hass, aioclient_mock
 ) -> None:
@@ -257,6 +328,14 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
     )
     source.add_to_hass(hass)
     ocean.add_to_hass(hass)
+    miner = MockConfigEntry(
+        domain=DOMAIN,
+        title="Miner",
+        data={
+            CONF_PROVIDER_TYPE: "miner",
+            CONF_MINER_ID: "synthetic-miner",
+        },
+    )
 
     assert await hass.config_entries.async_setup(source.entry_id)
     await hass.async_block_till_done()
@@ -266,7 +345,7 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
     assert len(ocean.runtime_data.account.data.workers) == 2
     assert ocean.runtime_data.account.data.account.unpaid_sats is None
     entities = er.async_entries_for_config_entry(er.async_get(hass), ocean.entry_id)
-    assert len(entities) == 32
+    assert len(entities) == 34
     serialized_entities = json.dumps(
         [(item.unique_id, item.original_name) for item in entities]
     )
@@ -277,7 +356,43 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
     assert diagnostics["data"]["detected_workers"] == 2
     assert diagnostics["provider"]["production_activation"] is False
     assert account_id not in json.dumps(diagnostics)
+    miner.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(ocean.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_INFO_INTERVAL: 120,
+            CONF_OCEAN_BLOCKS_INTERVAL: 90,
+            CONF_OCEAN_HISTORY_INTERVAL: 7200,
+            CONF_OCEAN_ACCOUNT_INTERVAL: 60,
+            CONF_WORKER_MINER_ID: "synthetic-miner",
+            CONF_WORKER_ID: "synthetic-account.worker-a",
+        },
+    )
+    assert result["type"].value == "create_entry"
+    assert any(
+        mapping.miner_id == "synthetic-miner"
+        and mapping.worker_id == "synthetic-account.worker-a"
+        and mapping.source.value == "manual"
+        for mapping in hass.data[DOMAIN].mappings.mappings
+    )
+    await hass.async_block_till_done()
 
+    runtime = ocean.runtime_data
+    runtime.account.async_set_updated_data(replace(runtime.account.data, workers=()))
+    await hass.async_block_till_done()
+    activity_entities = [
+        item
+        for item in er.async_entries_for_config_entry(
+            er.async_get(hass), ocean.entry_id
+        )
+        if item.unique_id.endswith(":activity")
+    ]
+    assert activity_entities
+    assert all(
+        hass.states.get(item.entity_id).state == "inactive"
+        for item in activity_entities
+    )
     worker_provider = ocean.runtime_data.worker_provider
     assert worker_provider is not None
     assert await hass.config_entries.async_unload(ocean.entry_id)

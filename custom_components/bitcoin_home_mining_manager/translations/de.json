@@ -15,7 +15,8 @@
       "unknown_source": "Wähle eine konfigurierte Mempool-Datenquelle.",
       "invalid_response": "Der Miner hat eine ungültige Antwort geliefert.",
       "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
-      "unknown": "Ein unerwarteter Fehler ist aufgetreten."
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten.",
+      "no_components": "Wähle mindestens eine Komponente aus."
     },
     "step": {
       "reconfigure": {
@@ -57,6 +58,42 @@
         },
         "description": "Verwendet einen bestehenden Mempool-Eintrag für Pool-Daten und ein ausdrücklich ausgewähltes OCEAN-Konto für schreibgeschützte Konto- und Worker-Telemetrie.",
         "title": "OCEAN-Konto hinzufügen"
+      },
+      "complete": {
+        "data": {
+          "setup_mempool": "Mempool-Datenquelle konfigurieren",
+          "setup_miner": "Physischen Miner hinzufügen",
+          "setup_pool": "OCEAN-Pool-Konto konfigurieren"
+        },
+        "description": "Wähle die Komponenten dieser zusammenhängenden Einrichtung.",
+        "title": "Vollständige Einrichtung"
+      },
+      "complete_mempool": {
+        "data": {
+          "mempool_base_url": "Mempool-Basis-URL",
+          "mempool_currencies": "Bitcoin-Fiatwährungen"
+        },
+        "title": "Mempool konfigurieren"
+      },
+      "complete_miner": {
+        "data": {
+          "host": "Miner-Host oder IP-Adresse"
+        },
+        "title": "Physischen Miner hinzufügen"
+      },
+      "complete_ocean": {
+        "data": {
+          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle",
+          "ocean_account_id": "OCEAN-Konto oder Wallet"
+        },
+        "title": "OCEAN-Konto konfigurieren"
+      },
+      "complete_summary": {
+        "data": {
+          "complete_confirm": "Ausgewählte Komponenten anlegen"
+        },
+        "description": "Die Komponenten bleiben getrennt, damit ihre Identitäten und Geräte unabhängig änderbar sind.",
+        "title": "Vollständige Einrichtung prüfen"
       }
     }
   },
@@ -65,7 +102,8 @@
       "options": {
         "miner": "Home Miner",
         "mempool": "Bitcoin-Netzwerk / Mempool",
-        "pool_account": "OCEAN-Mining-Pool"
+        "pool_account": "OCEAN-Mining-Pool",
+        "complete": "Vollständige Einrichtung"
       }
     }
   },
@@ -73,7 +111,12 @@
     "error": {
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden.",
-      "invalid_ocean_scan_interval": "Wähle ein Intervall von 60 bis 86400 Sekunden."
+      "invalid_ocean_scan_interval": "Wähle ein Intervall von 60 bis 86400 Sekunden.",
+      "incomplete_worker_mapping": "Wähle sowohl einen Miner als auch einen Worker aus.",
+      "worker_assignment_unavailable": "Lade das Pool-Konto und aktualisiere die Worker vor der Zuordnung.",
+      "unknown_miner": "Wähle einen konfigurierten Miner.",
+      "unknown_worker": "Wähle einen vom Pool-Konto gemeldeten Worker.",
+      "worker_already_assigned": "Dieser Worker ist bereits manuell einem Miner zugeordnet."
     },
     "step": {
       "init": {
@@ -87,7 +130,9 @@
           "ocean_blocks_interval": "OCEAN-Block-Abfrageintervall (Sekunden)",
           "ocean_history_interval": "OCEAN-Historie-Abfrageintervall (Sekunden)",
           "ocean_account_interval": "OCEAN-Konto-Abfrageintervall (Sekunden)",
-          "scan_interval": "Abfrageintervall (Sekunden)"
+          "scan_interval": "Abfrageintervall (Sekunden)",
+          "worker_miner_id": "Zuzuordnender Miner",
+          "worker_id": "OCEAN-Worker-Kennung"
         },
         "title": "Datenquellen-Optionen"
       }
@@ -131,6 +176,7 @@
       "ocean_worker_hashrate_3600s": {"name": "Worker-Hashrate (1 Stunde)"},
       "ocean_worker_hashrate_43200s": {"name": "Worker-Hashrate (12 Stunden)"},
       "ocean_worker_hashrate_86400s": {"name": "Worker-Hashrate (24 Stunden)"},
+      "ocean_worker_activity": {"name": "Worker-Aktivität"},
       "ocean_last_block_height": {"name": "Höhe des letzten Blocks"},
       "ocean_last_block_time": {"name": "Zeit des letzten Blocks"},
       "ocean_network_share": {"name": "Netzwerkanteil"},

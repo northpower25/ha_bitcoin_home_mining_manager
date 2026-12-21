@@ -13,17 +13,54 @@
 | `diagnostics.py` | Export an allow-listed, privacy-preserving snapshot of state and capabilities. |
 | `models/` | Define immutable identity, measurement, capability, and error contracts. |
 | `services/aggregation.py` | Pure, internal fleet aggregation helper; currently not registered with Home Assistant. |
+| `services/worker_matching.py` | Persist conservative manual mappings and reconcile provider-specific automatic OCEAN matches. |
 
 `async_setup` stores an `IntegrationData` object in `hass.data`; each loaded
 entry stores typed runtime data in `entry.runtime_data`. Setup, reload, and
 unload are entry-scoped so one provider does not own another provider's
 lifecycle.
 
-The user flow has one provider-selection step followed by provider-specific
-miner or Mempool schemas. Miner validation only probes AxeOS identity; Mempool
-validation only reads the documented price endpoint. Config entries persist
-an explicit `provider_type`, while legacy entries with no type continue to
-resolve as miners.
+The user flow supports both a single-component path and a connected complete
+setup. The complete path selects optional Mempool, physical-miner, and pool
+account components, validates each, shows a summary, and persists them as
+separate entries. It never wraps unrelated objects in a combined entry.
+Individual component paths remain available after initial setup. Miner
+validation only probes AxeOS identity; Mempool validation only reads the
+documented price endpoint. Config entries persist an explicit `provider_type`,
+while legacy entries with no type continue to resolve as miners.
+
+The separately configured entry types are deliberate architecture boundaries:
+
+- a miner entry represents one physical device;
+- a Mempool entry represents one network data endpoint;
+- a pool-account entry represents one provider/account identity; and
+- a worker device is a logical child of that account.
+
+Worker devices and worker entities must never reuse a miner entry or miner
+device identifier. A single miner may therefore retain multiple mappings, one
+per pool and account. The pool account's polling adapter remains the authority
+for worker availability. Missing workers are retained and automatic mappings
+are marked stale only after a successful provider observation.
+
+## Miner pool observation and matching
+
+The AxeOS adapter exposes only fields present in the synthetic parser contract:
+the primary and supported fallback Stratum endpoint, port, username, and
+connection flag. These are parser hypotheses, not verified vendor contracts.
+The OCEAN matcher checks the OCEAN-specific `account.worker` convention against
+the configured account. It does not generically split arbitrary provider
+usernames.
+
+Manual mappings have priority and can be corrected from the pool-account
+options flow. An automatic mapping is created only when the configured account
+and one exact worker identity are unambiguous. Short provider outages do not
+invoke reconciliation; miners retain their last validated telemetry for up to
+two configured polling intervals.
+
+Discovery is intentionally not inferred from a model or hostname. Manual host
+entry is the fallback until a firmware family publishes a Home Assistant
+discovery contract. The integration does not perform an unrestricted subnet
+scan.
 
 Mempool entries use the same entry-scoped runtime contract but own a read-only
 provider, a cache, and three coordinators. The provider executes endpoint
@@ -67,6 +104,15 @@ plus 20 hexadecimal characters of a SHA-256 stable hardware identifier.
 
 The host fallback is intentionally weaker: a new address looks like a new
 miner, and reconfiguration enforces same-identity behavior.
+
+## Config-entry migration
+
+Schema version 2 only fills a missing `provider_type` on legacy entries. It
+does not change config-entry IDs, config-entry unique IDs, device identifiers,
+or entity unique IDs. In particular, OCEAN account and worker IDs remain bound
+to the existing provider identity, and Mempool source changes do not alter an
+account's identity. Unsupported future schema versions are rejected rather
+than migrated optimistically.
 
 ## Entity identity
 

@@ -43,6 +43,28 @@ class MinerIdentity:
 
 
 @dataclass(frozen=True, slots=True)
+class MinerPoolConfiguration:
+    """One pool connection configured by a miner."""
+
+    priority: int
+    host: str
+    port: int | None
+    username: str | None
+    connected: bool | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the conservative pool configuration contract."""
+        if self.priority < 0:
+            raise ValueError("pool priority must not be negative")
+        if not self.host.strip():
+            raise ValueError("pool host must not be empty")
+        if self.port is not None and not 1 <= self.port <= 65535:
+            raise ValueError("pool port must be valid")
+        if self.username is not None and not self.username.strip():
+            raise ValueError("pool username must not be blank")
+
+
+@dataclass(frozen=True, slots=True)
 class MinerSnapshot:
     """A point-in-time normalized miner state."""
 
@@ -58,6 +80,7 @@ class MinerSnapshot:
     uptime_seconds: int | None
     active_pool: str | None
     observed_at: datetime
+    pool_configurations: tuple[MinerPoolConfiguration, ...] = ()
 
     def __post_init__(self) -> None:
         """Validate counters and canonicalize the observation time."""

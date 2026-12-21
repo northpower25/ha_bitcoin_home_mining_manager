@@ -75,3 +75,12 @@ class MinerDataUpdateCoordinator(DataUpdateCoordinator[MinerSnapshot]):
         if self.update_interval is None:
             return DEFAULT_SCAN_INTERVAL
         return int(self.update_interval.total_seconds())
+
+    @property
+    def has_recent_data(self) -> bool:
+        """Retain validated data through two configured polling intervals."""
+        if self.data is None or self.last_successful_update is None:
+            return False
+        return datetime.now(UTC) - self.last_successful_update <= (
+            timedelta(seconds=self.configured_scan_interval * 2)
+        )

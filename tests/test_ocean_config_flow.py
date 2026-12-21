@@ -1,5 +1,8 @@
 """OCEAN Home Assistant config-flow tests."""
 
+import json
+from pathlib import Path
+
 import pytest
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
@@ -7,7 +10,9 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_COMPLETE_CONFIRM,
     CONF_MEMPOOL_BASE_URL,
+    CONF_MEMPOOL_CURRENCIES,
     CONF_OCEAN_ACCOUNT_ID,
     CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
@@ -17,7 +22,9 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     DOMAIN,
+    ENTRY_TYPE_COMPLETE,
     ENTRY_TYPE_MEMPOOL,
+    ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
     ENTRY_TYPE_POOL_ACCOUNT,
 )
@@ -36,6 +43,13 @@ def mempool_entry(entry_id: str, title: str) -> MockConfigEntry:
             CONF_PROVIDER_INSTANCE_ID: f"mempool-{entry_id}",
         },
     )
+
+
+def _selector_option(result, field: str) -> str:
+    for marker, value in result["data_schema"].schema.items():
+        if marker.schema == field:
+            return value.config["options"][0]["value"]
+    raise AssertionError(f"missing selector for {field}")
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -215,3 +229,77 @@ async def test_reconfigure_preserves_ocean_account_identity(hass) -> None:
     assert ocean.data[CONF_OCEAN_MEMPOOL_ENTRY_ID] == second.entry_id
     assert ocean.data[CONF_OCEAN_ACCOUNT_ID] == "stable-private-wallet"
     assert ocean.data[CONF_PROVIDER_INSTANCE_ID] == "ocean-account:stable"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_complete_flow_creates_independent_component_entries(
+    hass, aioclient_mock
+) -> None:
+    fixture_dir = Path(__file__).parent / "fixtures"
+    miner_payload = json.loads(
+        (fixture_dir / "axeos" / "system_info_valid.json").read_text()
+    )
+    prices = json.loads((fixture_dir / "mempool" / "prices.json").read_text())
+    base_url = "https://mempool.complete.invalid"
+    aioclient_mock.get(f"{base_url}/api/v1/prices", json=prices)
+    aioclient_mock.get(f"{base_url}/api/blocks/tip/height", text="850000")
+    aioclient_mock.get(
+        f"{base_url}/api/v1/mining/hashrate/3d",
+        json=json.loads(
+            (fixture_dir / "mempool" / "mining_hashrate_3d.json").read_text()
+        ),
+    )
+    aioclient_mock.get(
+        f"{base_url}/api/v1/difficulty-adjustment",
+        json=json.loads(
+            (fixture_dir / "mempool" / "difficulty_adjustment.json").read_text()
+        ),
+    )
+    aioclient_mock.get(
+        "http://miner.complete.invalid/api/system/info", json=miner_payload
+    )
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_COMPLETE}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "setup_mempool": True,
+            "setup_miner": True,
+            "setup_pool": True,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_MEMPOOL_BASE_URL: base_url,
+            CONF_MEMPOOL_CURRENCIES: ["USD"],
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "miner.complete.invalid"}
+    )
+    source_id = _selector_option(result, CONF_OCEAN_MEMPOOL_ENTRY_ID)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source_id,
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-complete-account",
+        },
+    )
+    assert result["step_id"] == "complete_summary"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_COMPLETE_CONFIRM: True}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entries = hass.config_entries.async_entries(DOMAIN)
+    assert {entry.data[CONF_PROVIDER_TYPE] for entry in entries} == {
+        ENTRY_TYPE_MEMPOOL,
+        ENTRY_TYPE_MINER,
+        ENTRY_TYPE_POOL_ACCOUNT,
+    }

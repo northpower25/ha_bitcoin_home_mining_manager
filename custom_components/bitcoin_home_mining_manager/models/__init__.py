@@ -12,7 +12,12 @@ from .errors import (
     MinerUnsupportedFirmwareError,
 )
 from .measurement import DataQuality, Measurement
-from .miner import MinerConnectionState, MinerIdentity, MinerSnapshot
+from .miner import (
+    MinerConnectionState,
+    MinerIdentity,
+    MinerPoolConfiguration,
+    MinerSnapshot,
+)
 from .pool import (
     PoolBlock,
     PoolCapabilitySet,
@@ -49,6 +54,7 @@ __all__ = [
     "MinerConnectionError",
     "MinerConnectionState",
     "MinerIdentity",
+    "MinerPoolConfiguration",
     "MinerIdentityConflictError",
     "MinerInvalidDataError",
     "MinerProtocolError",

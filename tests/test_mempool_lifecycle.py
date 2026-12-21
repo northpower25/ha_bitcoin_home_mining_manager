@@ -37,6 +37,9 @@ from custom_components.bitcoin_home_mining_manager.device_manager import DeviceM
 from custom_components.bitcoin_home_mining_manager.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.bitcoin_home_mining_manager.services.worker_matching import (
+    HomeAssistantWorkerMappingStore,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mempool"
 BASE_URL = "https://mempool.invalid"
@@ -182,7 +185,11 @@ async def test_cancelled_setup_closes_provider(
 ) -> None:
     entry = _entry()
     entry.add_to_hass(hass)
-    integration = IntegrationData(device_manager=DeviceManager(), entries={})
+    integration = IntegrationData(
+        device_manager=DeviceManager(),
+        entries={},
+        mappings=HomeAssistantWorkerMappingStore(hass),
+    )
     started = asyncio.Event()
     blocked = asyncio.Event()
     close = AsyncMock()

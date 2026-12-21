@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from custom_components.bitcoin_home_mining_manager.models import (
+    MinerPoolConfiguration,
     PoolAccount,
     PoolWorker,
     PoolWorkerSnapshot,
@@ -13,6 +14,7 @@ from custom_components.bitcoin_home_mining_manager.services.worker_matching impo
     HomeAssistantWorkerMappingStore,
     WorkerMappingStorage,
     WorkerMatchClassification,
+    match_ocean_pool_configurations,
     match_worker,
 )
 
@@ -105,3 +107,66 @@ async def test_home_assistant_store_persists_manual_mapping(hass) -> None:
     assert restored[0].miner_id == mapping.miner_id
     assert restored[0].worker_id == mapping.worker_id
     assert restored[0].source is WorkerMappingSource.MANUAL
+
+
+def test_ocean_configuration_matches_exact_provider_account_and_worker() -> None:
+    result = match_ocean_pool_configurations(
+        "miner-id",
+        (
+            MinerPoolConfiguration(
+                0,
+                "pool.invalid",
+                3333,
+                "account.worker-a",
+                True,
+            ),
+        ),
+        (worker("account.worker-a", "account"), worker("other", "account")),
+        "account",
+    )
+
+    assert result.classification is WorkerMatchClassification.MATCHED
+    assert result.mapping is not None
+    assert result.mapping.source is WorkerMappingSource.AUTOMATIC
+
+
+def test_ocean_configuration_does_not_split_another_account() -> None:
+    result = match_ocean_pool_configurations(
+        "miner-id",
+        (MinerPoolConfiguration(0, "pool.invalid", 3333, "other.worker-a", True),),
+        (worker("other.worker-a", "account"),),
+        "account",
+    )
+
+    assert result.classification is WorkerMatchClassification.UNMAPPED
+
+
+def test_worker_storage_supports_multiple_pool_accounts_and_stale_history() -> None:
+    storage = WorkerMappingStorage()
+    first = storage.set_automatic(
+        WorkerMapping(
+            "miner-id",
+            "ocean",
+            "account-one",
+            "one.worker",
+            WorkerMappingSource.AUTOMATIC,
+        )
+    )
+    second = storage.set_automatic(
+        WorkerMapping(
+            "miner-id",
+            "ocean",
+            "account-two",
+            "two.worker",
+            WorkerMappingSource.AUTOMATIC,
+        )
+    )
+
+    assert first is not None
+    assert second is not None
+    assert len(storage.mappings) == 2
+    assert storage.mark_automatic_missing("ocean", "account-one", set())
+    stale = next(
+        mapping for mapping in storage.mappings if mapping.account_id == "account-one"
+    )
+    assert stale.status.value == "stale"
