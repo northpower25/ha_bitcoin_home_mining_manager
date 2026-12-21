@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ha-bitcoin-home-mining-manager"
+version = "0.0.0"
+description = "Home Assistant integration for managing home Bitcoin mining equipment"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { file = "LICENSE" }
+authors = [{ name = "northpower25" }]
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = [
+  "homeassistant>=2024.12.0",
+  "pytest-homeassistant-custom-component>=0.13.190",
+  "pytest>=8.3.4",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.8.4",
+]
+
+[project.urls]
+Homepage = "https://github.com/northpower25/ha_bitcoin_home_mining_manager"
+Repository = "https://github.com/northpower25/ha_bitcoin_home_mining_manager"
+Issues = "https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues"
+Changelog = "https://github.com/northpower25/ha_bitcoin_home_mining_manager/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = [
+  "--strict-config",
+  "--strict-markers",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["custom_components/bitcoin_home_mining_manager"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "I",
+  "UP",
+  "B",
+  "SIM",
+  "ASYNC",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]
