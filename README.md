@@ -26,7 +26,7 @@ AxeOS-style miners through `/api/system/info`.
   pool hashrate in EH/s, network share, 24-hour/7-day block counts, and latest
   block height/time, plus independently configurable polling intervals
 - Home Assistant storage for future worker mappings while the OCEAN worker
-  contract remains explicitly unsupported
+  adapter remains unwired
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 
@@ -83,6 +83,7 @@ contains the corresponding field. No fleet or control entities are registered.
 
 - [M00 specification](docs/SPEC.md)
 - [M02 OCEAN implementation](docs/M02_IMPLEMENTATION.md)
+- [M02 OCEAN API issue supplement](docs/M02_OCEAN_ISSUE_SUPPLEMENT.md)
 - [OCEAN provider contract](docs/providers/OCEAN_API_CONTRACT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [API contracts](docs/API_CONTRACTS.md)

@@ -156,6 +156,10 @@ deduplication, and typed errors. OCEAN pool info, recent blocks, and weekly
 history are polled independently. All Mempool-derived values remain subject to
 the separate Mempool contract.
 
+The Home Assistant pool hashrate sensor converts the internal H/s measurement
+to EH/s for display. The six pool sensors are hashrate, network share, blocks
+in 24 hours, blocks in 7 days, latest block height, and latest block time.
+
 ## Fixtures and verification
 
 Files in `tests/fixtures/ocean/` are **synthetic fixtures**. The account and
@@ -169,3 +173,10 @@ Persisted worker mappings contain only opaque identifiers and continue to be
 dormant. Existing Home Assistant storage, setup, reload, diagnostics-redaction,
 and unload tests cover this lifecycle boundary. No worker or account entity is
 created.
+
+The commit-fixed DeepSea source analysis, API matrix, provenance classification,
+gap analysis, architecture/entity proposal, test plan, and paste-ready issue
+addition are recorded as historical analysis in the
+[M02 OCEAN API issue supplement](../M02_OCEAN_ISSUE_SUPPLEMENT.md). Its earlier
+unsupported status is superseded by this contract; neither source-code analysis
+nor the adapter establishes a live API guarantee.

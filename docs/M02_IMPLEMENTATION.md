@@ -38,7 +38,13 @@ capture, real OCEAN account or worker compatibility, API schema stability,
 control behavior, or hardware compatibility.
 
 Persisted mappings are intentionally dormant while the OCEAN worker/account
-contract remains unsupported. The persistence layer stores opaque identifiers
-only; diagnostics export aggregate status counts, not account or worker IDs.
+adapter remains unwired. The persistence layer stores opaque identifiers only;
+diagnostics export aggregate status counts, not account or worker IDs.
 
 See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
+
+The source-code analysis, gap analysis, proposed HA entities, offline test plan,
+and paste-ready addition for issue #11 are documented in
+[M02 OCEAN API issue supplement](M02_OCEAN_ISSUE_SUPPLEMENT.md). It does not
+enable Home Assistant worker/account polling; its earlier status is superseded
+by the current provider contract.
