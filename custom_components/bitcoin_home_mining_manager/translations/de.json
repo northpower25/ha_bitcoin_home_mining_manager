@@ -1,0 +1,57 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Dieser Miner ist bereits konfiguriert.",
+      "reconfigure_successful": "Der Miner-Host wurde aktualisiert.",
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten."
+    },
+    "error": {
+      "cannot_connect": "Der Miner kann nicht erreicht werden.",
+      "identity_conflict": "Der Host identifiziert einen anderen Miner.",
+      "invalid_response": "Der Miner hat eine ungültige Antwort geliefert.",
+      "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten."
+    },
+    "step": {
+      "reconfigure": {
+        "data": {"host": "Host oder IP-Adresse"},
+        "description": "Verwende einen Endpunkt desselben Miners. Eine Fallback-Identität über den Host kann nicht auf einen anderen Host übertragen werden.",
+        "title": "Miner-Host aktualisieren"
+      },
+      "user": {
+        "data": {"host": "Host oder IP-Adresse"},
+        "description": "Mit der lokalen schreibgeschützten AxeOS-API verbinden.",
+        "title": "Bitcoin-Miner hinzufügen"
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden."
+    },
+    "step": {
+      "init": {
+        "data": {"scan_interval": "Abfrageintervall (Sekunden)"},
+        "title": "Miner-Optionen"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "miner_online": {"name": "Miner online"}
+    },
+    "sensor": {
+      "accepted_shares": {"name": "Akzeptierte Shares"},
+      "chip_temperature": {"name": "Chiptemperatur"},
+      "fan_speed": {"name": "Lüfterdrehzahl"},
+      "hashrate": {"name": "Hashrate"},
+      "power": {"name": "Leistungsaufnahme"},
+      "rejected_shares": {"name": "Abgelehnte Shares"},
+      "uptime": {"name": "Betriebszeit"},
+      "vr_temperature": {"name": "VR-Temperatur"}
+    }
+  },
+  "diagnostics": {
+    "privacy": "Exporte enthalten keine Hosts, IPs, Pools, Wallets, Zugangsdaten oder rohen API-Daten."
+  }
+}

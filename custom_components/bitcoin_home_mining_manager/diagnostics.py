@@ -1,0 +1,82 @@
+"""Privacy-preserving diagnostics for one configured miner."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+
+from . import RuntimeData
+from .const import CORE_SCHEMA_VERSION, DOMAIN
+from .models import CapabilityId
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry[RuntimeData]
+) -> dict[str, Any]:
+    """Return allow-listed diagnostics without hostnames or provider payloads."""
+    coordinator = entry.runtime_data.coordinator
+    snapshot = coordinator.data
+    capabilities = await coordinator.adapter.async_get_capabilities()
+    return {
+        "integration": {
+            "domain": DOMAIN,
+            "schema_version": CORE_SCHEMA_VERSION,
+            "version": "0.1.0-dev",
+        },
+        "miner": {
+            "miner_id": snapshot.identity.miner_id,
+            "model": snapshot.identity.model,
+            "manufacturer": snapshot.identity.manufacturer,
+            "hardware_revision": snapshot.identity.hardware_revision,
+            "firmware_family": snapshot.identity.firmware_family,
+            "firmware_version": snapshot.identity.firmware_version,
+            "identity_source": snapshot.identity.identity_source,
+        },
+        "coordinator": {
+            "last_update_success": coordinator.last_update_success,
+            "last_successful_update": _isoformat(
+                coordinator.last_successful_update
+            ),
+            "last_error_class": coordinator.last_error_class,
+            "scan_interval": coordinator.configured_scan_interval,
+        },
+        "data": {
+            "connection_state": snapshot.connection_state.value,
+            "quality": {
+                key: getattr(snapshot, key).quality.value
+                if getattr(snapshot, key) is not None
+                else "unavailable"
+                for key in (
+                    "hashrate",
+                    "power",
+                    "chip_temperature",
+                    "vr_temperature",
+                    "fan_speed",
+                )
+            },
+        },
+        "capabilities": {
+            capability.id.value: {
+                "status": capability.status.value,
+                "evidence": capability.evidence,
+                "reason": capability.reason,
+            }
+            for capability in capabilities.capabilities.values()
+        }
+        | {
+            capability.value: "unknown"
+            for capability in CapabilityId
+            if capability not in capabilities.capabilities
+        },
+        "privacy": {
+            "network_and_pool_data_exported": False,
+            "raw_provider_payload_exported": False,
+        },
+    }
+
+
+def _isoformat(value: Any) -> str | None:
+    """Serialize datetime-like values without exposing unrelated objects."""
+    return value.isoformat() if value is not None else None
