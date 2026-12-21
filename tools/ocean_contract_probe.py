@@ -13,19 +13,51 @@ import ssl
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from time import sleep
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 DEFAULT_BASE_URL = "https://api.ocean.xyz"
+DEFAULT_REQUEST_SPACING_SECONDS = 1.0
 MAX_RESPONSE_BYTES = 1_000_000
 _ALLOWED_HEADERS = ("retry-after", "cache-control", "content-type")
 _ENDPOINTS = (
     ("account_hashrate", "/v1/user_hashrate/{account}"),
     ("account_stats", "/v1/statsnap/{account}"),
     ("workers", "/v1/user_hashrate_full/{account}"),
+)
+_SCHEMA_FIELDS = frozenset(
+    {
+        "error",
+        "result",
+        "hashrate_60s",
+        "hashrate_300s",
+        "hashrate_600s",
+        "hashrate_1800s",
+        "hashrate_3600s",
+        "hashrate_43200s",
+        "hashrate_86400s",
+        "active_worker_count",
+        "unpaid",
+        "estimated_total_earn_next_block",
+        "snap_ts",
+        "workers",
+    }
+)
+_HASHRATE_FIELDS = frozenset(
+    {
+        "hashrate_60s",
+        "hashrate_300s",
+        "hashrate_600s",
+        "hashrate_1800s",
+        "hashrate_3600s",
+        "hashrate_43200s",
+        "hashrate_86400s",
+    }
 )
 
 
@@ -105,15 +137,28 @@ def _shape(value: object) -> object:
             workers = value["workers"]
             worker_shapes = [_shape(record) for record in workers.values()][:1]
             shape = {
-                key: _shape(item) for key, item in value.items() if key != "workers"
+                key: _shape(item)
+                for key, item in value.items()
+                if key != "workers" and key in _SCHEMA_FIELDS
             }
+            additional = len(value) - len(shape) - 1
+            if additional:
+                shape["additional_field_count"] = additional
             shape["workers"] = {
                 "container": "object",
                 "worker_count": len(workers),
                 "record_shape": worker_shapes[0] if worker_shapes else "empty",
             }
             return shape
-        return {str(key): _shape(item) for key, item in value.items()}
+        shape = {
+            str(key): _shape(item)
+            for key, item in value.items()
+            if key in _SCHEMA_FIELDS
+        }
+        additional = len(value) - len(shape)
+        if additional:
+            shape["additional_field_count"] = additional
+        return shape
     return type(value).__name__
 
 
@@ -130,6 +175,70 @@ def _result(payload: object) -> tuple[dict[str, Any] | None, list[str]]:
         errors.append("result_not_object")
         return None, errors
     return result, errors
+
+
+def _decimal_value(value: object) -> Decimal | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError
+    number = Decimal(str(value))
+    if not number.is_finite() or number < 0:
+        raise ValueError
+    return number
+
+
+def _semantic_errors(name: str, result: dict[str, Any] | None) -> list[str]:
+    if result is None:
+        return ["result_not_object"]
+    errors: list[str] = []
+    try:
+        if name == "account_hashrate":
+            for field in ("hashrate_60s", "hashrate_3600s", "hashrate_86400s"):
+                if _decimal_value(result.get(field)) is None:
+                    errors.append(f"{field}_invalid")
+            count = result.get("active_worker_count")
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                errors.append("active_worker_count_invalid")
+        elif name == "account_stats":
+            unpaid = result.get("unpaid")
+            estimate = result.get("estimated_total_earn_next_block")
+            if not isinstance(unpaid, str) or (
+                (value := _decimal_value(unpaid)) is not None
+                and (value * 100_000_000) % 1
+            ):
+                errors.append("unpaid_invalid")
+            if not isinstance(estimate, str) or _decimal_value(estimate) is None:
+                errors.append("estimated_total_earn_next_block_invalid")
+        else:
+            snap_ts = _decimal_value(result.get("snap_ts"))
+            if snap_ts is None or snap_ts % 1:
+                errors.append("snap_ts_invalid")
+            workers = result.get("workers")
+            if not isinstance(workers, dict) or not workers:
+                errors.append("workers_invalid_or_empty")
+            else:
+                valid_records = 0
+                for worker_records in workers.values():
+                    if (
+                        isinstance(worker_records, list)
+                        and worker_records
+                        and isinstance(worker_records[0], dict)
+                    ):
+                        valid_records += all(
+                            _decimal_value(worker_records[0].get(field)) is not None
+                            for field in (
+                                "hashrate_60s",
+                                "hashrate_600s",
+                                "hashrate_3600s",
+                                "hashrate_86400s",
+                            )
+                        )
+                if valid_records == 0:
+                    errors.append("worker_records_invalid")
+    except (InvalidOperation, TypeError, ValueError):
+        errors.append("numeric_contract_invalid")
+    return errors
 
 
 def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
@@ -163,17 +272,17 @@ def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
         sorted(
             key.removeprefix("hashrate_")
             for key in window_source
-            if key.startswith("hashrate_")
-            and key.removeprefix("hashrate_").endswith("s")
+            if key in _HASHRATE_FIELDS
         )
         if isinstance(window_source, dict)
         else []
     )
     result_fields = _shape(result) if result is not None else None
+    semantic_errors = _semantic_errors(name, result)
     observed = (
         response.status == 200
         and not response.transport_error
-        and not (envelope_errors or missing)
+        and not (envelope_errors or missing or semantic_errors)
     )
     return {
         "http_status": response.status,
@@ -181,11 +290,16 @@ def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
         "transport_error": response.transport_error,
         "envelope_errors": envelope_errors,
         "missing_expected_fields": missing,
+        "semantic_errors": semantic_errors,
         "schema": schema,
         "result_fields": result_fields,
         "hashrate_windows": hashrate_windows,
         "null_fields": (
-            sorted(key for key, value in result.items() if value is None)
+            sorted(
+                key
+                for key, value in result.items()
+                if key in _SCHEMA_FIELDS and value is None
+            )
             if result is not None
             else []
         ),
@@ -294,18 +408,20 @@ def probe_live(
     timeout: float,
     terms_reviewed: bool = False,
     fetch: Callable[[str, float], ProbeResponse] = _fetch_json,
+    sleeper: Callable[[float], None] = sleep,
 ) -> dict[str, object]:
     """Probe each endpoint once with an explicitly supplied account identifier."""
     if not wallet or wallet != wallet.strip():
         raise ValueError("wallet must be non-empty and trimmed")
     encoded = quote(wallet, safe="")
-    responses = {
-        name: fetch(
+    responses = {}
+    for index, (name, path) in enumerate(_ENDPOINTS):
+        if index:
+            sleeper(DEFAULT_REQUEST_SPACING_SECONDS)
+        responses[name] = fetch(
             f"{base_url.rstrip('/')}{path.format(account=encoded)}",
             timeout,
         )
-        for name, path in _ENDPOINTS
-    }
     return build_report(
         responses,
         source="live",

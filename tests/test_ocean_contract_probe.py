@@ -38,6 +38,7 @@ def test_synthetic_report_preserves_no_go_and_redacts_identities() -> None:
 def test_live_probe_reports_schema_without_retaining_wallet_or_worker_id() -> None:
     fixtures = load_fixture_responses(FIXTURES)
     requested_urls = []
+    sleeps = []
 
     def fetch(url: str, timeout: float) -> ProbeResponse:
         requested_urls.append(url)
@@ -52,9 +53,11 @@ def test_live_probe_reports_schema_without_retaining_wallet_or_worker_id() -> No
         "private-account/identifier",
         4.0,
         fetch=fetch,
+        sleeper=sleeps.append,
     )
 
     assert all("private-account%2Fidentifier" in url for url in requested_urls)
+    assert sleeps == [1.0, 1.0]
     assert "private-account" not in str(report)
     assert "synthetic-account" not in str(report)
     assert report["endpoint_decisions"]["account_hashrate"]["decision"] == (
@@ -91,3 +94,34 @@ def test_live_report_requires_terms_review() -> None:
 
     assert without_terms["overall_decision"] == "NO_GO_PHASE_B"
     assert with_terms["overall_decision"] == "GO_FOR_PHASE_B_DESIGN_REVIEW"
+
+
+def test_probe_rejects_wrong_types_and_redacts_unknown_keys() -> None:
+    responses = load_fixture_responses(FIXTURES)
+    responses["account_hashrate"] = ProbeResponse(
+        200,
+        {},
+        {
+            "result": {
+                "hashrate_60s": {},
+                "hashrate_3600s": -1,
+                "hashrate_86400s": "invalid",
+                "active_worker_count": -1,
+                "private-wallet": "secret",
+                "hashrate_private-wallet": None,
+            },
+            "error": None,
+        },
+    )
+
+    report = build_report(
+        responses,
+        source="live",
+        terms_reviewed=True,
+    )
+
+    endpoint = report["endpoints"]["account_hashrate"]
+    assert endpoint["semantic_errors"]
+    assert endpoint["contract_shape_observed"] is False
+    assert "private-wallet" not in str(report)
+    assert report["overall_decision"] == "NO_GO_PHASE_B"

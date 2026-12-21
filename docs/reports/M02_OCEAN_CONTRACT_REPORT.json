@@ -47,6 +47,7 @@
           "hashrate_86400s": "string"
         }
       },
+      "semantic_errors": [],
       "timestamp": "not_observed",
       "transport_error": null,
       "worker_container": "not_observed",
@@ -78,6 +79,7 @@
           "unpaid": "string"
         }
       },
+      "semantic_errors": [],
       "timestamp": "not_observed",
       "transport_error": null,
       "worker_container": "not_observed",
@@ -133,6 +135,7 @@
           }
         }
       },
+      "semantic_errors": [],
       "timestamp": "unix_seconds",
       "transport_error": null,
       "worker_container": "object",
