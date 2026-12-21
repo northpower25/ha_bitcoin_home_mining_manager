@@ -86,6 +86,36 @@ def test_probe_preserves_rate_limit_and_timeout_evidence() -> None:
     assert report["overall_decision"] == "NO_GO_PHASE_B"
 
 
+def test_probe_normalizes_untrusted_headers() -> None:
+    response = ProbeResponse(
+        429,
+        {
+            "content-type": "application/json; account=private-wallet",
+            "retry-after": "private-worker",
+            "cache-control": "private-wallet",
+        },
+        None,
+        "http_error",
+    )
+
+    report = build_report(
+        {
+            "account_hashrate": response,
+            "account_stats": response,
+            "workers": response,
+        },
+        source="live",
+    )
+
+    assert "private-wallet" not in str(report)
+    assert "private-worker" not in str(report)
+    assert report["endpoints"]["account_hashrate"]["headers"] == {
+        "content-type": "application/json",
+        "retry-after": "redacted",
+        "cache-control": "present",
+    }
+
+
 def test_live_report_requires_terms_review() -> None:
     responses = load_fixture_responses(FIXTURES)
 
@@ -124,4 +154,32 @@ def test_probe_rejects_wrong_types_and_redacts_unknown_keys() -> None:
     assert endpoint["semantic_errors"]
     assert endpoint["contract_shape_observed"] is False
     assert "private-wallet" not in str(report)
+    assert report["overall_decision"] == "NO_GO_PHASE_B"
+
+
+def test_probe_requires_every_worker_record_to_match() -> None:
+    responses = load_fixture_responses(FIXTURES)
+    workers = responses["workers"].payload
+    assert isinstance(workers, dict)
+    result = workers["result"]
+    assert isinstance(result, dict)
+    worker_map = result["workers"]
+    assert isinstance(worker_map, dict)
+    worker_map["broken-worker"] = []
+    responses["account_stats"] = ProbeResponse(
+        200,
+        {},
+        {
+            "result": {
+                "unpaid": "",
+                "estimated_total_earn_next_block": "0.00001000",
+            },
+            "error": None,
+        },
+    )
+
+    report = build_report(responses, source="live", terms_reviewed=True)
+
+    assert report["endpoints"]["workers"]["contract_shape_observed"] is False
+    assert report["endpoints"]["account_stats"]["contract_shape_observed"] is False
     assert report["overall_decision"] == "NO_GO_PHASE_B"

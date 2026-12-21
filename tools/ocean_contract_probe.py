@@ -24,7 +24,6 @@ from urllib.request import Request, urlopen
 DEFAULT_BASE_URL = "https://api.ocean.xyz"
 DEFAULT_REQUEST_SPACING_SECONDS = 1.0
 MAX_RESPONSE_BYTES = 1_000_000
-_ALLOWED_HEADERS = ("retry-after", "cache-control", "content-type")
 _ENDPOINTS = (
     ("account_hashrate", "/v1/user_hashrate/{account}"),
     ("account_stats", "/v1/statsnap/{account}"),
@@ -112,11 +111,23 @@ def _fetch_json(url: str, timeout: float) -> ProbeResponse:
 
 
 def _safe_headers(headers: Mapping[str, str]) -> dict[str, str]:
-    return {
-        name: headers[name]
-        for name in _ALLOWED_HEADERS
-        if headers.get(name) is not None
-    }
+    safe = {}
+    content_type = headers.get("content-type")
+    if content_type is not None:
+        media_type = content_type.partition(";")[0].strip().lower()
+        safe["content-type"] = (
+            media_type
+            if media_type in {"application/json", "text/json"}
+            else "redacted"
+        )
+    retry_after = headers.get("retry-after")
+    if retry_after is not None:
+        safe["retry-after"] = (
+            retry_after if retry_after.strip().isdigit() else "redacted"
+        )
+    if headers.get("cache-control") is not None:
+        safe["cache-control"] = "present"
+    return safe
 
 
 def _shape(value: object) -> object:
@@ -203,9 +214,13 @@ def _semantic_errors(name: str, result: dict[str, Any] | None) -> list[str]:
         elif name == "account_stats":
             unpaid = result.get("unpaid")
             estimate = result.get("estimated_total_earn_next_block")
-            if not isinstance(unpaid, str) or (
-                (value := _decimal_value(unpaid)) is not None
-                and (value * 100_000_000) % 1
+            if (
+                not isinstance(unpaid, str)
+                or (
+                    (value := _decimal_value(unpaid)) is not None
+                    and (value * 100_000_000) % 1
+                )
+                or value is None
             ):
                 errors.append("unpaid_invalid")
             if not isinstance(estimate, str) or _decimal_value(estimate) is None:
@@ -218,24 +233,26 @@ def _semantic_errors(name: str, result: dict[str, Any] | None) -> list[str]:
             if not isinstance(workers, dict) or not workers:
                 errors.append("workers_invalid_or_empty")
             else:
-                valid_records = 0
-                for worker_records in workers.values():
+                for worker_id, worker_records in workers.items():
+                    if not isinstance(worker_id, str) or not worker_id.strip():
+                        errors.append("worker_id_invalid")
                     if (
-                        isinstance(worker_records, list)
-                        and worker_records
-                        and isinstance(worker_records[0], dict)
+                        not isinstance(worker_records, list)
+                        or not worker_records
+                        or not isinstance(worker_records[0], dict)
                     ):
-                        valid_records += all(
-                            _decimal_value(worker_records[0].get(field)) is not None
-                            for field in (
-                                "hashrate_60s",
-                                "hashrate_600s",
-                                "hashrate_3600s",
-                                "hashrate_86400s",
-                            )
+                        errors.append("worker_record_invalid")
+                        continue
+                    if any(
+                        _decimal_value(worker_records[0].get(field)) is None
+                        for field in (
+                            "hashrate_60s",
+                            "hashrate_600s",
+                            "hashrate_3600s",
+                            "hashrate_86400s",
                         )
-                if valid_records == 0:
-                    errors.append("worker_records_invalid")
+                    ):
+                        errors.append("worker_record_invalid")
     except (InvalidOperation, TypeError, ValueError):
         errors.append("numeric_contract_invalid")
     return errors
@@ -286,7 +303,7 @@ def analyze_response(name: str, response: ProbeResponse) -> dict[str, object]:
     )
     return {
         "http_status": response.status,
-        "headers": dict(response.headers),
+        "headers": _safe_headers(response.headers),
         "transport_error": response.transport_error,
         "envelope_errors": envelope_errors,
         "missing_expected_fields": missing,
