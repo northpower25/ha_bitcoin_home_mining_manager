@@ -50,8 +50,5 @@
       "uptime": {"name": "Uptime"},
       "vr_temperature": {"name": "VR temperature"}
     }
-  },
-  "diagnostics": {
-    "privacy": "Exports contain no host, IP, pool, wallet, credential, or raw API data."
   }
 }
