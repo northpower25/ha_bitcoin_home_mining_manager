@@ -18,15 +18,16 @@
 - [ ] `ruff format --check .`
 - [ ] `pytest`
 
-Describe any manual or hardware validation:
+Describe manual validation:
 
-<!-- State the exact model/firmware and evidence, or "not applicable". -->
+<!-- State the exact HA/Python versions. -->
 
 ## Protocol and fixture statement
 
-- [ ] No real API assumptions were added.
-- [ ] New fixtures are explicitly synthetic and marked for verification, if any.
+- [ ] No firmware/model compatibility claim was added without real-device evidence.
+- [ ] New fixtures are explicitly synthetic, if any.
 - [ ] Any claimed protocol behavior has attributable verification evidence.
+- [ ] Hardware/firmware remains labeled unverified where not tested.
 
 ## Safety and privacy
 
@@ -34,12 +35,13 @@ Describe any manual or hardware validation:
 - [ ] Write behavior is explicitly tested or not changed.
 - [ ] No secrets or private device data are included.
 - [ ] Diagnostics and logs were reviewed for redaction.
+- [ ] The change preserves M00 read-only behavior unless separately designed.
 
 ## Documentation
 
-- [ ] `README.md` and affected `docs/` files are updated.
+- [ ] `README.md` and affected uppercase contract docs are updated.
 - [ ] `CHANGELOG.md` is updated for user-visible or compatibility changes.
 
 ## Limitations
 
-<!-- Remaining risks, unsupported models, and compatibility not yet tested. -->
+<!-- Remaining risks, exact unverified models/firmware, and test gaps. -->

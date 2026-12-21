@@ -60,7 +60,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
             else:
                 await self.async_set_unique_id(identity.miner_id)
-                await self._abort_if_unique_id_configured()
+                self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=_entry_title(identity),
                     data=_identity_data(user_input[CONF_HOST], identity),
@@ -121,15 +121,11 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         config_entry: config_entries.ConfigEntry,
     ) -> BitcoinMiningOptionsFlow:
         """Return the options flow."""
-        return BitcoinMiningOptionsFlow(config_entry)
+        return BitcoinMiningOptionsFlow()
 
 
 class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     """Configure polling without changing the device identity."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Initialize from the config entry."""
-        self.config_entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

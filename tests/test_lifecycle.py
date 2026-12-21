@@ -1,0 +1,62 @@
+"""Home Assistant setup, entities, reload, and unload tests."""
+
+import json
+from pathlib import Path
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
+    parse_identity,
+)
+from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_FIRMWARE_FAMILY,
+    CONF_HOST,
+    CONF_IDENTITY_SOURCE,
+    CONF_MINER_ID,
+    CONF_MODEL,
+    CONF_STABLE_HARDWARE_ID,
+    DOMAIN,
+)
+
+PAYLOAD = json.loads(
+    (
+        Path(__file__).parent / "fixtures" / "axeos" / "system_info_valid.json"
+    ).read_text()
+)
+
+
+def config_entry() -> MockConfigEntry:
+    identity = parse_identity(PAYLOAD, "miner.local")
+    return MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=identity.miner_id,
+        data={
+            CONF_HOST: "miner.local",
+            CONF_FIRMWARE_FAMILY: identity.firmware_family,
+            CONF_MINER_ID: identity.miner_id,
+            CONF_STABLE_HARDWARE_ID: identity.stable_hardware_id,
+            CONF_IDENTITY_SOURCE: identity.identity_source,
+            CONF_MODEL: identity.model,
+        },
+    )
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_setup_reload_and_unload(hass, aioclient_mock) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
+    entry = config_entry()
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.mock_title_hashrate") is not None
+    assert len(hass.states.async_entity_ids("sensor")) == 8
+    assert len(hass.states.async_entity_ids("binary_sensor")) == 1
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.mock_title_hashrate").state == "unavailable"
+    assert not hass.data[DOMAIN].entries

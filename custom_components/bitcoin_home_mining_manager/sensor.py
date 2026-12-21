@@ -21,7 +21,7 @@ from . import RuntimeData
 from .models import DataQuality, MinerSnapshot
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MinerSensorDescription(SensorEntityDescription):
     """Describes a normalized miner sensor."""
 

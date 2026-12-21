@@ -72,11 +72,17 @@ async def async_setup_entry(
         identity.miner_id,
         entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
     )
-    await coordinator.async_config_entry_first_refresh()
-    runtime = RuntimeData(coordinator, integration.device_manager)
-    entry.runtime_data = runtime
-    integration.entries[entry.entry_id] = runtime
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await coordinator.async_config_entry_first_refresh()
+        runtime = RuntimeData(coordinator, integration.device_manager)
+        entry.runtime_data = runtime
+        integration.entries[entry.entry_id] = runtime
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        integration.device_manager.unregister(entry.entry_id)
+        integration.entries.pop(entry.entry_id, None)
+        await coordinator.async_shutdown()
+        raise
     return True
 
 

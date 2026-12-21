@@ -4,10 +4,10 @@
 
 - Python 3.13 or newer
 - Git
-- a supported Home Assistant test environment for compatibility work
+- Home Assistant 2024.12.0 or newer for compatibility work
 
-Home Assistant 2024.12.0 is the minimum project target. It is not yet a verified
-compatibility claim.
+The Home Assistant version is a project target; record the exact version used
+for each compatibility claim.
 
 ## Setup
 
@@ -18,12 +18,7 @@ python -m pip install --upgrade pip
 python -m pip install -e '.[test]'
 ```
 
-The test extra installs Home Assistant, the Home Assistant custom-component test
-helpers, pytest, coverage, and Ruff. Pinning only lower bounds allows a
-developer to test a chosen Home Assistant release explicitly. CI and release
-validation should record the actual resolved versions.
-
-## Checks
+## Required checks
 
 ```bash
 ruff check .
@@ -31,53 +26,38 @@ ruff format --check .
 pytest
 ```
 
-The repository currently has no runtime code or tests, and CI skips pytest until
-`tests/` is introduced. Running pytest locally before then exits with its
-standard no-tests-collected status. Once added, tests should cover:
+`python.yml` runs these checks. `validation.yml` runs HACS and hassfest.
+`release.yml` is manual-only and requires a reviewed tag.
 
-- config flow for success and each actionable error;
-- setup, unload, update, and cancellation;
-- polling intervals, timeout, and unavailable-state transitions;
-- entity unique IDs and state attributes;
-- every control path, including rejected/unknown state;
-- diagnostics redaction; and
-- migration paths for changed config entries.
+## Implementation boundaries
 
-Do not mock the Home Assistant behavior under test when its harness can exercise
-it directly.
+- Keep Home Assistant lifecycle code in the component and protocol logic in
+  `adapters/`.
+- Use asynchronous I/O and the Home Assistant shared aiohttp session.
+- Preserve distinctions among zero, missing, unavailable, stale, and invalid.
+- Catch provider errors narrowly and never include payloads or credentials in
+  exceptions.
+- Use stable config-entry and entity identity; add tested migrations before
+  changing it.
+- Add commands only after safe semantics and real-hardware behavior are
+  verified.
 
-## Code conventions
+## Tests and fixtures
 
-- Python 3.13 syntax and type hints.
-- Async network I/O only.
-- Ruff must pass without blanket suppression.
-- Keep vendor protocol handling in a dedicated client.
-- Avoid dependencies unless the standard library or Home Assistant does not
-  provide the required capability.
-- Never place real credentials, tokens, device dumps, or private hostnames in
-  fixtures.
+The current suite covers models, capabilities, AxeOS parsing, identity
+registration, and internal aggregation. It lacks complete Home Assistant
+config-flow/lifecycle/entity integration tests; contribute those before calling
+an HA release verified.
 
-## Commits and pull requests
+Fixtures in `tests/fixtures/axeos/` are synthetic. Never describe them as
+captured API responses. They contain invented values for deterministic offline
+tests and are not firmware evidence.
 
-Keep pull requests narrowly scoped. Include:
+## Documentation and pull requests
 
-- the reason for the change;
-- affected compatibility target;
-- tests run and their resolved HA/Python versions;
-- protocol evidence, when touching device behavior;
-- safety implications of any control operation; and
-- migration or documentation updates.
+Keep code, [SPEC.md](SPEC.md), contracts, and [CHANGELOG.md](../CHANGELOG.md)
+consistent. State exact Python, Home Assistant, miner, and firmware versions
+for compatibility work, and identify every unverified boundary.
 
-Do not describe fixture behavior as verified vendor behavior unless the evidence
-is recorded and reviewable.
-
-## Release verification
-
-Before marking a Home Assistant release as supported:
-
-1. run unit and integration tests on that exact release;
-2. validate the integration with Home Assistant's validation tooling;
-3. smoke-test setup, reload, unload, and update behavior;
-4. verify read-only behavior first on real hardware;
-5. verify each write operation separately with a safe abort path; and
-6. update the support statement and changelog.
+Keep pull requests narrow. User-visible behavior, identity changes, safety
+semantics, and firmware assumptions require corresponding tests and docs.

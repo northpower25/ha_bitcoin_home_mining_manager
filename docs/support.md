@@ -1,41 +1,43 @@
 # Support and limitations
 
+## Implemented but not generally verified
+
+M00 supports an AxeOS-style read-only endpoint, but no exact miner model or
+firmware release has been verified on real hardware. The synthetic fixtures
+under `tests/fixtures/axeos/` do not prove compatibility.
+
 ## Before reporting an issue
 
-Confirm the exact:
+Record:
 
-- Home Assistant Core version;
-- integration release or commit;
-- Python version;
-- miner manufacturer, model, and firmware, when known;
-- installation method; and
-- steps required to reproduce the problem.
+- exact Home Assistant, integration, and Python versions;
+- installation method;
+- miner manufacturer/model and firmware version;
+- whether setup, polling, reconfiguration, reload, or unload failed;
+- sanitized timestamps and traceback; and
+- whether the endpoint is reached directly or through a proxy.
 
-Remove passwords, tokens, cookies, IP addresses, and private hostnames from logs
-and diagnostics. Do not publish packet captures or device dumps without a
-complete review for secrets and personal data.
+Do not publish raw API payloads, hosts, IPs, pool URLs, wallets, credentials,
+serials, MAC addresses, or packet captures without a complete privacy review.
+The built-in diagnostics are allow-listed, but reporters remain responsible for
+redaction.
 
-## Expected diagnostics
+## Known limitations
 
-Reports should state whether the issue occurs during setup, polling, reload,
-unload, or a user-requested control action. Include timestamps and sanitized
-tracebacks. For a suspected protocol mismatch, identify the evidence used to
-establish the endpoint and payload.
+- Unauthenticated `/api/system/info` only.
+- No authentication, discovery, TLS policy configuration, command, service,
+  repair, or fleet entity.
+- Source hashrate is assumed to be GH/s before conversion to H/s.
+- Optional entities are selected from the first snapshot and are not added
+  dynamically later.
+- Host-derived identities cannot safely follow a host change.
+- Home Assistant config-flow/lifecycle/entity integration coverage is
+  incomplete.
+- Exact compatibility with hardware and firmware is unverified.
 
-## Not supported yet
+## Physical safety
 
-- Any specific miner, API, firmware, or control command.
-- Any Home Assistant version as experimentally verified.
-- Direct or indirect guarantees about profitability, uptime, or safety.
-- Protection against incorrect electrical installation, inadequate cooling, or
-  manufacturer safeguard failures.
-
-Synthetic fixtures and their expected behavior are for automated tests. They
-must not be submitted as evidence that a vendor supports an API.
-
-## Safety-sensitive failures
-
-Stop the affected device through its documented local mechanism when there is
-an electrical, thermal, smoke, or hardware concern. Do not use the integration
-as an emergency-stop mechanism. Report a software issue only after the
-equipment is safe.
+If there is smoke, overheating, electrical damage, or another hardware hazard,
+stop the equipment with its documented local mechanism. This integration is
+not an emergency-stop or protection system and cannot guarantee uptime,
+profitability, electrical safety, or cooling.

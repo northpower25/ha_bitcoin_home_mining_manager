@@ -1,0 +1,38 @@
+# Roadmap
+
+## M00 — implemented baseline
+
+- Read-only AxeOS-style adapter and synthetic parser fixtures.
+- Config flow, host reconfiguration, options flow, and duplicate identity
+  handling.
+- Coordinator-backed sensors, connectivity, and privacy-preserving
+  diagnostics.
+- Capability and normalized data models.
+- CI, HACS metadata, and project documentation.
+
+## Before a verified release
+
+1. Verify exact `/api/system/info` schema, units, model, firmware, and error
+   behavior on real identified hardware.
+2. Add Home Assistant config-flow, setup, reload, unload, options, entity, and
+   diagnostics tests.
+3. Test request cancellation, stale/unavailable transitions, and setup cleanup.
+4. Reconcile Python/Home Assistant dependency compatibility and run the exact
+   minimum release matrix.
+5. Define a real release version and HACS distribution validation.
+
+## Later milestones
+
+- Additional firmware adapters only when backed by attributable contracts.
+- Explicit authentication and safer endpoint/network policy.
+- Fleet entities built from the internal aggregation layer.
+- Repairs for actionable connection and compatibility errors.
+- Carefully scoped command support with proof-backed capabilities, explicit
+  user intent, bounded failure behavior, rollback, and hardware tests.
+
+## Non-goals without new evidence
+
+M00 does not imply support for all AxeOS builds, all Bitaxe models, all local
+miner firmware, profitability calculations, or autonomous power/thermal
+management. Synthetic fixtures are testing artifacts, not compatibility
+evidence.

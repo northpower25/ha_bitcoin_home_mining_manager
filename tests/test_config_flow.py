@@ -1,0 +1,88 @@
+"""Home Assistant config and options flow tests."""
+
+import json
+from pathlib import Path
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_SCAN_INTERVAL,
+    DOMAIN,
+)
+
+PAYLOAD = json.loads(
+    (
+        Path(__file__).parent / "fixtures" / "axeos" / "system_info_valid.json"
+    ).read_text()
+)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_successful_user_flow(hass, aioclient_mock) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "miner.local"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["miner_id"].startswith("axeos-")
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_duplicate_device_is_aborted(hass, aioclient_mock) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="axeos-" + "c" * 20,
+        data={"host": "miner.local"},
+    )
+    entry.add_to_hass(hass)
+
+    from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
+        parse_identity,
+    )
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=parse_identity(PAYLOAD, "miner.local").miner_id,
+        data={"host": "old.local"},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "miner.local"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_connection_error_is_reported(hass, aioclient_mock) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", exc=TimeoutError)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "miner.local"}
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_options_reject_invalid_interval(hass) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 4}
+    )
+    assert result["errors"] == {CONF_SCAN_INTERVAL: "invalid_scan_interval"}

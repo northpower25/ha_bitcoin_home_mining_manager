@@ -1,81 +1,100 @@
 # Bitcoin Home Mining Manager
 
-Bitcoin Home Mining Manager is a planned custom integration for [Home
-Assistant](https://www.home-assistant.io/) that aims to coordinate Bitcoin
-mining equipment in a home environment. The repository is currently in its
-foundation milestone: this version contains project, contribution, and
-automation metadata only. It does **not** yet contain an installable Home
-Assistant integration.
+A read-only Home Assistant custom integration for monitoring locally reachable
+AxeOS-style miners through `/api/system/info`.
 
-## Compatibility targets
+> **Compatibility status:** M00 is implemented and unit-tested with synthetic
+> fixtures, but compatibility with specific hardware and firmware versions is
+> not yet verified on a real miner. Do not interpret the fixture fields or
+> version numbers as vendor evidence.
 
-- Home Assistant **2024.12.0 or newer**
+## Features
+
+- UI setup and host reconfiguration with stable miner identity checks
+- Multiple independently polled config entries
+- Configurable 5–300 second polling interval (30 seconds by default)
+- Connectivity plus optional hashrate, power, temperature, fan, share, and
+  uptime sensors
+- Typed normalization, capability declarations, and privacy-preserving
+  diagnostics
+- English and German entity/config-flow translations
+- No command, control, restart, pool-change, firmware, or emergency-stop
+  behavior
+
+The integration currently declares only the `axeos` firmware family. The host
+must expose its data without authentication. A missing URL scheme defaults to
+HTTP, and requests have a 10-second timeout.
+
+## Requirements
+
+- Home Assistant **2024.12.0 or newer** (minimum target, not yet a
+  release-by-release compatibility guarantee)
 - Python **3.13 or newer**
+- Network access from Home Assistant to the miner
 
-These are project targets, not a compatibility guarantee. Actual Home Assistant
-support must be confirmed by tests against each supported release and by
-installing the completed integration in Home Assistant.
+Specific AxeOS firmware and miner-model compatibility remains unverified.
 
-## Scope
+## Installation
 
-The intended integration may eventually provide device discovery, monitoring,
-and managed controls for compatible miners. No vendor, endpoint, authentication
-method, response schema, or control command is assumed at this stage. Any API
-fixtures included during development are synthetic contracts for local tests;
-they do not claim to represent a real device and must be verified against real
-hardware and vendor documentation.
+Add this repository as a HACS custom repository, install **Bitcoin Home
+Mining Manager**, and restart Home Assistant. Alternatively, copy
+`custom_components/bitcoin_home_mining_manager` into the Home Assistant
+`custom_components` directory. See [installation.md](docs/installation.md).
 
-See [the architecture notes](docs/architecture.md) and
-[API contract policy](docs/api-contracts.md) for the implementation boundaries.
+Then open **Settings > Devices & services > Add integration**, search for
+**Bitcoin Home Mining Manager**, and enter the trusted local host or IP
+address. Setup probes the endpoint before saving the entry.
 
-## Status
+## Current entities
 
-- [x] Project documentation and repository policy
-- [x] Development and contribution workflow
-- [ ] Verified device protocol
-- [ ] Home Assistant config flow
-- [ ] Entities and services
-- [ ] End-to-end compatibility testing
+| Key | Type | Unit |
+| --- | --- | --- |
+| Miner online | binary sensor | — |
+| Hashrate | sensor | H/s |
+| Power | sensor | W |
+| Chip / VR temperature | sensor | °C |
+| Fan speed | sensor | RPM |
+| Accepted / rejected shares | sensor | shares |
+| Uptime | sensor | s |
 
-Until the config flow and integration package exist, there is nothing to
-install through HACS or Home Assistant.
+Optional sensor entities are added only when the initial successful response
+contains the corresponding field. No fleet or control entities are registered.
+
+## Documentation
+
+- [M00 specification](docs/SPEC.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [API contracts](docs/API_CONTRACTS.md)
+- [Entity contracts](docs/ENTITY_CONTRACTS.md)
+- [Testing](docs/TESTING.md)
+- [Security and safety](docs/SECURITY.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Installation](docs/installation.md)
+- [Development](docs/development.md)
+- [Support](docs/support.md)
 
 ## Development
 
-Python 3.13 is required. A test environment can be prepared with:
-
 ```bash
-python -m venv .venv
+python3.13 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e '.[test]'
-```
-
-Run the available checks with:
-
-```bash
 ruff check .
 ruff format --check .
 pytest
 ```
 
-In the current documentation-only milestone, no tests exist yet, so the test
-step is skipped by CI. Once `tests/` is added, pytest will exercise it. Refer to
-[docs/development.md](docs/development.md) before contributing.
+Fixtures under `tests/fixtures/axeos/` are synthetic and used only for offline
+tests. They contain invented identities and values and do not establish
+hardware/firmware compatibility.
 
 ## Safety
 
-Mining equipment can draw substantial power and produce considerable heat.
-The integration must never bypass electrical, fire, ventilation, firmware, or
-manufacturer safeguards. Control behavior needs conservative defaults,
-explicit user intent, failure handling, and hardware validation. Fail closed:
-unknown states must not be interpreted as permission to energize equipment.
-
-## Releases and compatibility
-
-Planned changes are tracked in [CHANGELOG.md](CHANGELOG.md). Home Assistant
-versions listed as supported in a release have to be backed by the corresponding
-automated and hardware validation evidence.
+The integration is informational and cannot replace electrical, fire,
+ventilation, firmware, or manufacturer safeguards. It must not be used as an
+emergency-stop mechanism. Unknown, missing, or stale values are not converted
+to permission to energize or control equipment.
 
 ## License
 
