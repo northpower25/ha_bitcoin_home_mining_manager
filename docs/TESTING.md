@@ -31,6 +31,9 @@ The tests cover:
 - Home Assistant setup, sensor/binary-sensor creation, reload, and unload.
 - Coordinator timeout classification, recovery, and invalid intervals.
 - Diagnostics exclusion of host, pool, wallet, and raw provider data.
+- Synthetic Mempool parser, cache, rate-limit, config/options, lifecycle,
+  entity, and diagnostics tests. Exact outcomes are recorded in
+  [M01_TEST_REPORT.md](M01_TEST_REPORT.md).
 
 The Home Assistant tests use a mocked aiohttp endpoint. They do not cover
 reconfiguration success/failure, every config-flow error, options persistence,
@@ -44,6 +47,9 @@ All files under `tests/fixtures/axeos/` are **synthetic fixtures** authored for
 deterministic parser tests. Their model names, versions, serials, MACs, host,
 pool, and values are invented. They prove normalization behavior only, not that
 AxeOS hardware or firmware accepts or emits the exact shape.
+
+All files under `tests/fixtures/mempool/` are also synthetic parser fixtures.
+They require real Mempool API and deployment-version verification.
 
 Tests must remain offline. A fixture change requires assertions for the
 behavior it models and should state any real-device verification still needed.

@@ -1,5 +1,30 @@
 # API contracts
 
+## Mempool provider contract (M01)
+
+Mempool entries use only these read-only endpoints:
+
+- `GET /api/v1/prices`
+- `GET /api/v1/difficulty-adjustment`
+- `GET /api/blocks/tip/height`
+- `GET /api/v1/mining/hashrate/3d`
+
+The first three contracts provide selected `USD`/`EUR` prices, retarget
+progress/remaining blocks/estimate, and the integer tip height. For network
+hashrate and difficulty, M01 reads only the known `currentHashrate` and
+`currentDifficulty` fields of the 3-day mining response. Unknown schema fields
+are ignored, and missing or malformed required values fail the coordinator
+without being converted to zero.
+
+Requests use the configured absolute HTTP(S) base URL, a 10-second timeout, a
+15-second shared TTL, in-flight deduplication, and no retries. HTTP 429, other
+HTTP failures, timeouts, invalid JSON, and malformed contracts have distinct
+typed errors. M01 does not perform live-network verification in tests.
+
+All Mempool response examples in `tests/fixtures/mempool/` are **synthetic
+fixtures** and require verification against a selected real Mempool instance.
+See [the provider contract](providers/MEMPOOL_API_CONTRACT.md).
+
 ## Implemented provider contract
 
 M00 implements one read-only adapter named `axeos`, versioned by constants

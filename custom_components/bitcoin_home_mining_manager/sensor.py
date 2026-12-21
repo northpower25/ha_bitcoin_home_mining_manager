@@ -8,16 +8,24 @@ from decimal import Decimal
 from typing import Any
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import RuntimeData
+from . import MempoolRuntimeData, RuntimeData
+from .const import (
+    CONF_ENTRY_TYPE,
+    DOMAIN,
+    ENTRY_TYPE_MEMPOOL,
+    ENTRY_TYPE_MINER,
+)
 from .models import DataQuality, MinerSnapshot
 
 
@@ -104,10 +112,74 @@ DESCRIPTIONS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData],
+    entry: ConfigEntry[RuntimeData | MempoolRuntimeData],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add only optional entities supported by the first snapshot."""
+    if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, MempoolRuntimeData)
+        entity_registry = er.async_get(hass)
+        selected_unique_ids = {
+            f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_{currency.lower()}"
+            for currency in runtime.prices.currencies
+        }
+        price_unique_id_prefix = f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_"
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, entry.entry_id
+        ):
+            if (
+                entity.unique_id.startswith(price_unique_id_prefix)
+                and entity.unique_id not in selected_unique_ids
+            ):
+                entity_registry.async_remove(entity.entity_id)
+        entities: list[SensorEntity] = [
+            MempoolPriceSensor(runtime, currency)
+            for currency in runtime.prices.currencies
+        ]
+        entities.extend(
+            MempoolMetricSensor(
+                runtime.network,
+                runtime.provider_instance_id,
+                key,
+                translation_key,
+                unit,
+                device_class=device_class,
+            )
+            for key, translation_key, unit, device_class in (
+                ("block_height", "block_height", "blocks", None),
+                ("network_hashrate", "network_hashrate", "H/s", None),
+                ("network_difficulty", "network_difficulty", None, None),
+            )
+        )
+        entities.extend(
+            MempoolMetricSensor(
+                runtime.difficulty,
+                runtime.provider_instance_id,
+                key,
+                translation_key,
+                unit,
+                device_class=device_class,
+            )
+            for key, translation_key, unit, device_class in (
+                ("difficulty_adjustment", "difficulty_adjustment", "%", None),
+                (
+                    "retarget_remaining_blocks",
+                    "retarget_remaining_blocks",
+                    "blocks",
+                    None,
+                ),
+                ("retarget_progress", "retarget_progress", "%", None),
+                (
+                    "estimated_retarget",
+                    "estimated_retarget",
+                    None,
+                    SensorDeviceClass.TIMESTAMP,
+                ),
+            )
+        )
+        async_add_entities(entities)
+        return
     snapshot = entry.runtime_data.coordinator.data
     async_add_entities(
         MinerSensor(entry.runtime_data.coordinator, description)
@@ -159,3 +231,79 @@ def _measurement_value(snapshot: MinerSnapshot, field: str) -> Decimal | None:
     """Extract a normalized measurement value."""
     measurement = getattr(snapshot, field)
     return None if measurement is None else measurement.value
+
+
+class MempoolPriceSensor(CoordinatorEntity, SensorEntity):
+    """A configured BTC fiat price."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, runtime: MempoolRuntimeData, currency: str) -> None:
+        """Initialize one stable currency entity."""
+        super().__init__(runtime.prices)
+        self._currency = currency
+        self._attr_translation_key = f"btc_price_{currency.lower()}"
+        self._attr_native_unit_of_measurement = currency
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_{currency.lower()}"
+        )
+        self._attr_device_info = _provider_device_info(runtime)
+
+    @property
+    def native_value(self) -> Decimal | None:
+        """Return the selected BTC price."""
+        return self.coordinator.data.price(self._currency)
+
+
+class MempoolMetricSensor(CoordinatorEntity, SensorEntity):
+    """A normalized Mempool network or retarget metric."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        coordinator: Any,
+        provider_id: str,
+        key: str,
+        translation_key: str,
+        unit: str | None,
+        *,
+        device_class: SensorDeviceClass | None,
+    ) -> None:
+        """Initialize one stable provider metric."""
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_translation_key = translation_key
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        if device_class is SensorDeviceClass.TIMESTAMP:
+            self._attr_state_class = None
+        self._attr_unique_id = f"{DOMAIN}:{provider_id}:{key}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, provider_id)},
+            "manufacturer": "Mempool",
+            "model": "Bitcoin network data provider",
+        }
+
+    @property
+    def native_value(self) -> Any:
+        """Return one normalized model field."""
+        field = {
+            "network_hashrate": "hashrate",
+            "network_difficulty": "difficulty",
+            "retarget_remaining_blocks": "remaining_blocks",
+            "retarget_progress": "progress",
+        }.get(self._key, self._key)
+        return getattr(self.coordinator.data, field)
+
+
+def _provider_device_info(runtime: MempoolRuntimeData) -> dict[str, Any]:
+    """Build provider device metadata without exporting its URL."""
+    return {
+        "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+        "manufacturer": "Mempool",
+        "model": "Bitcoin network data provider",
+    }

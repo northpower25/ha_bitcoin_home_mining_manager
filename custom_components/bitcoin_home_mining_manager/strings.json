@@ -7,6 +7,8 @@
     },
     "error": {
       "cannot_connect": "Unable to connect to the miner.",
+      "invalid_currency": "Select at least one supported currency.",
+      "invalid_url": "Enter an absolute HTTP or HTTPS Mempool URL.",
       "identity_conflict": "The host identifies a different miner.",
       "invalid_response": "The miner returned an invalid response.",
       "unsupported_firmware": "This firmware is not supported.",
@@ -14,25 +16,37 @@
     },
     "step": {
       "reconfigure": {
-        "data": {"host": "Host or IP address"},
+        "data": {
+          "host": "Host or IP address",
+          "mempool_base_url": "Mempool base URL"
+        },
         "description": "Use an endpoint for the same miner. A fallback host identity cannot be moved to another host.",
         "title": "Update miner host"
       },
       "user": {
-        "data": {"host": "Host or IP address"},
-        "description": "Connect to the local AxeOS read-only API.",
-        "title": "Add Bitcoin miner"
+        "data": {
+          "entry_type": "Provider type",
+          "host": "Miner host or IP address",
+          "mempool_base_url": "Mempool base URL",
+          "mempool_currencies": "BTC fiat currencies"
+        },
+        "description": "Add a read-only local AxeOS miner or an independent Mempool provider.",
+        "title": "Add Bitcoin data source"
       }
     }
   },
   "options": {
     "error": {
+      "invalid_currency": "Select at least one supported currency.",
       "invalid_scan_interval": "Choose an interval from 5 to 300 seconds."
     },
     "step": {
       "init": {
-        "data": {"scan_interval": "Polling interval (seconds)"},
-        "title": "Miner options"
+        "data": {
+          "mempool_currencies": "BTC fiat currencies",
+          "scan_interval": "Polling interval (seconds)"
+        },
+        "title": "Data source options"
       }
     }
   },
@@ -45,6 +59,15 @@
       "chip_temperature": {"name": "Chip temperature"},
       "fan_speed": {"name": "Fan speed"},
       "hashrate": {"name": "Hashrate"},
+      "block_height": {"name": "Block height"},
+      "btc_price_eur": {"name": "Bitcoin price"},
+      "btc_price_usd": {"name": "Bitcoin price"},
+      "difficulty_adjustment": {"name": "Difficulty adjustment"},
+      "estimated_retarget": {"name": "Estimated retarget"},
+      "network_difficulty": {"name": "Network difficulty"},
+      "network_hashrate": {"name": "Network hashrate"},
+      "retarget_progress": {"name": "Retarget progress"},
+      "retarget_remaining_blocks": {"name": "Blocks remaining"},
       "power": {"name": "Power"},
       "rejected_shares": {"name": "Rejected shares"},
       "uptime": {"name": "Uptime"},

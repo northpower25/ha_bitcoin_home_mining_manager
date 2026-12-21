@@ -1,0 +1,172 @@
+"""Asynchronous Mempool REST provider with a shared TTL cache."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from time import monotonic
+from urllib.parse import urlsplit, urlunsplit
+
+from aiohttp import ClientError, ClientResponseError, ClientSession, ClientTimeout
+
+from ...const import DEFAULT_MEMPOOL_CACHE_TTL, DEFAULT_REQUEST_TIMEOUT
+from ...models.bitcoin_network import (
+    BitcoinDifficultySnapshot,
+    BitcoinNetworkSnapshot,
+)
+from ...models.bitcoin_price import BitcoinPriceSnapshot
+from .base import (
+    BitcoinProvider,
+    BitcoinProviderConnectionError,
+    BitcoinProviderProtocolError,
+    BitcoinProviderRateLimitError,
+    BitcoinProviderTimeoutError,
+)
+from .parser import parse_difficulty, parse_network, parse_prices
+
+PRICES_ENDPOINT = "/api/v1/prices"
+DIFFICULTY_ENDPOINT = "/api/v1/difficulty-adjustment"
+HEIGHT_ENDPOINT = "/api/blocks/tip/height"
+HASHRATE_ENDPOINT = "/api/v1/mining/hashrate/3d"
+
+
+@dataclass(slots=True)
+class _CacheValue:
+    value: object
+    created_at: float
+
+
+class MempoolProvider(BitcoinProvider):
+    """Fetch documented Mempool endpoints without retaining raw responses."""
+
+    def __init__(
+        self,
+        session: ClientSession,
+        base_url: str,
+        request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
+        cache_ttl: float = DEFAULT_MEMPOOL_CACHE_TTL,
+    ) -> None:
+        """Initialize one independently cached provider instance."""
+        if request_timeout <= 0 or cache_ttl < 0:
+            raise ValueError("timeouts and cache TTL must be positive")
+        self._session = session
+        self.base_url = normalize_base_url(base_url)
+        self.provider_instance_id = provider_instance_id(self.base_url)
+        self._timeout = request_timeout
+        self._cache_ttl = cache_ttl
+        self._cache: dict[str, _CacheValue] = {}
+        self._in_flight: dict[str, asyncio.Task[object]] = {}
+        self._closed = False
+
+    async def async_get_prices(
+        self, currencies: tuple[str, ...]
+    ) -> BitcoinPriceSnapshot:
+        """Fetch or reuse the public price endpoint."""
+        payload = await self._async_cached_get(PRICES_ENDPOINT)
+        return parse_prices(payload, currencies, datetime.now(UTC))
+
+    async def async_get_network(self) -> BitcoinNetworkSnapshot:
+        """Fetch current height and the documented 3-day hashrate response."""
+        height, mining = await asyncio.gather(
+            self._async_cached_get(HEIGHT_ENDPOINT),
+            self._async_cached_get(HASHRATE_ENDPOINT),
+        )
+        return parse_network(height, mining, datetime.now(UTC))
+
+    async def async_get_difficulty(self) -> BitcoinDifficultySnapshot:
+        """Fetch the documented difficulty-adjustment estimate."""
+        payload = await self._async_cached_get(DIFFICULTY_ENDPOINT)
+        return parse_difficulty(payload, datetime.now(UTC))
+
+    async def async_close(self) -> None:
+        """Cancel all in-flight cache population work."""
+        self._closed = True
+        tasks = tuple(self._in_flight.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._in_flight.clear()
+        self._cache.clear()
+
+    async def _async_cached_get(self, endpoint: str) -> object:
+        """Return a fresh cached response while deduplicating concurrent GETs."""
+        if self._closed:
+            raise BitcoinProviderConnectionError("provider is closed")
+        now = monotonic()
+        cached = self._cache.get(endpoint)
+        if cached is not None and now - cached.created_at < self._cache_ttl:
+            return cached.value
+        task = self._in_flight.get(endpoint)
+        if task is None:
+            task = asyncio.create_task(self._async_request(endpoint))
+            self._in_flight[endpoint] = task
+        try:
+            value = await asyncio.shield(task)
+        finally:
+            if task.done() and self._in_flight.get(endpoint) is task:
+                self._in_flight.pop(endpoint, None)
+        if self._closed:
+            raise BitcoinProviderConnectionError("provider closed during request")
+        self._cache[endpoint] = _CacheValue(value, monotonic())
+        return value
+
+    async def _async_request(self, endpoint: str) -> object:
+        """Issue one request and apply bounded, secret-safe error translation."""
+        try:
+            async with self._session.get(
+                f"{self.base_url}{endpoint}",
+                timeout=ClientTimeout(total=self._timeout),
+            ) as response:
+                if response.status == 429:
+                    raise BitcoinProviderRateLimitError("Mempool rate limit reached")
+                response.raise_for_status()
+                try:
+                    return await response.json(content_type=None)
+                except (TypeError, ValueError) as err:
+                    raise BitcoinProviderProtocolError(
+                        "Mempool returned invalid JSON"
+                    ) from err
+        except asyncio.CancelledError:
+            raise
+        except TimeoutError as err:
+            raise BitcoinProviderTimeoutError("Mempool request timed out") from err
+        except BitcoinProviderConnectionError:
+            raise
+        except BitcoinProviderProtocolError:
+            raise
+        except ClientResponseError as err:
+            raise BitcoinProviderConnectionError(
+                f"Mempool HTTP request failed with status {err.status}"
+            ) from err
+        except ClientError as err:
+            raise BitcoinProviderConnectionError("Mempool connection failed") from err
+
+
+def normalize_base_url(value: str) -> str:
+    """Normalize a public or local Mempool base URL without credentials."""
+    raw = value.strip().rstrip("/")
+    parts = urlsplit(raw)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError("base URL must be an absolute HTTP(S) URL")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("credentials in base URL are not supported")
+    if parts.query or parts.fragment:
+        raise ValueError("base URL must not contain a query or fragment")
+    path = parts.path.rstrip("/")
+    hostname = parts.hostname
+    if hostname is None:
+        raise ValueError("base URL must contain a hostname")
+    port = f":{parts.port}" if parts.port is not None else ""
+    netloc = f"{hostname.lower()}{port}"
+    if ":" in hostname and not hostname.startswith("["):
+        netloc = f"[{hostname.lower()}]{port}"
+    return urlunsplit((parts.scheme.lower(), netloc, path, "", "")).rstrip("/")
+
+
+def provider_instance_id(base_url: str) -> str:
+    """Build a stable identifier from the normalized endpoint."""
+    digest = hashlib.sha256(normalize_base_url(base_url).encode("utf-8")).hexdigest()
+    return f"mempool-{digest[:20]}"

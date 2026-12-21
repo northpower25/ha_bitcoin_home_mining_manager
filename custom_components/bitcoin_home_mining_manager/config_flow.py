@@ -3,24 +3,35 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .adapters import AxeOSAdapter
+from .adapters.bitcoin import MempoolProvider, normalize_base_url
+from .adapters.bitcoin.base import BitcoinProviderError
 from .const import (
+    CONF_ENTRY_TYPE,
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
     CONF_IDENTITY_SOURCE,
+    CONF_MEMPOOL_BASE_URL,
+    CONF_MEMPOOL_CURRENCIES,
     CONF_MINER_ID,
     CONF_MODEL,
+    CONF_PROVIDER_INSTANCE_ID,
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ENTRY_TYPE_MEMPOOL,
+    ENTRY_TYPE_MINER,
     MAX_SCAN_INTERVAL,
+    MEMPOOL_CURRENCIES,
     MIN_SCAN_INTERVAL,
 )
 from .models import (
@@ -32,7 +43,18 @@ from .models import (
     MinerUnsupportedFirmwareError,
 )
 
-HOST_SCHEMA = vol.Schema({vol.Required(CONF_HOST): str})
+HOST_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_ENTRY_TYPE, default=ENTRY_TYPE_MINER): vol.In(
+            (ENTRY_TYPE_MINER, ENTRY_TYPE_MEMPOOL)
+        ),
+        vol.Optional(CONF_HOST): str,
+        vol.Optional(CONF_MEMPOOL_BASE_URL): str,
+        vol.Optional(
+            CONF_MEMPOOL_CURRENCIES, default=list(MEMPOOL_CURRENCIES)
+        ): vol.All(cv.multi_select(MEMPOOL_CURRENCIES), vol.Length(min=1)),
+    }
+)
 
 
 class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -46,6 +68,13 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Collect and validate an AxeOS endpoint."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            if user_input.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+                return await self._async_create_mempool_entry(user_input)
+            if not user_input.get(CONF_HOST):
+                errors[CONF_HOST] = "required"
+                return self.async_show_form(
+                    step_id="user", data_schema=HOST_SCHEMA, errors=errors
+                )
             try:
                 identity = await self._async_probe(user_input[CONF_HOST])
             except MinerTimeoutError:
@@ -69,6 +98,37 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user", data_schema=HOST_SCHEMA, errors=errors
         )
 
+    async def _async_create_mempool_entry(
+        self, user_input: dict[str, Any]
+    ) -> FlowResult:
+        """Validate and save an independent Mempool provider entry."""
+        errors: dict[str, str] = {}
+        base_url = str(user_input.get(CONF_MEMPOOL_BASE_URL, ""))
+        currencies = tuple(sorted(user_input.get(CONF_MEMPOOL_CURRENCIES, ())))
+        try:
+            normalized = normalize_base_url(base_url)
+            provider = MempoolProvider(async_get_clientsession(self.hass), normalized)
+            await provider.async_get_prices(currencies)
+        except ValueError:
+            errors[CONF_MEMPOOL_BASE_URL] = "invalid_url"
+        except BitcoinProviderError:
+            errors["base"] = "cannot_connect"
+        else:
+            await self.async_set_unique_id(provider.provider_instance_id)
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=f"Mempool ({urlsplit(normalized).netloc})",
+                data={
+                    CONF_ENTRY_TYPE: ENTRY_TYPE_MEMPOOL,
+                    CONF_MEMPOOL_BASE_URL: normalized,
+                    CONF_PROVIDER_INSTANCE_ID: provider.provider_instance_id,
+                },
+                options={CONF_MEMPOOL_CURRENCIES: list(currencies)},
+            )
+        return self.async_show_form(
+            step_id="user", data_schema=HOST_SCHEMA, errors=errors
+        )
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -77,6 +137,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if entry is None:
             return self.async_abort(reason="unknown")
+        if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+            return await self._async_reconfigure_mempool(entry, user_input)
         if user_input is not None:
             try:
                 identity = await self._async_probe(user_input[CONF_HOST])
@@ -110,6 +172,66 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def _async_reconfigure_mempool(
+        self,
+        entry: config_entries.ConfigEntry,
+        user_input: dict[str, Any] | None,
+    ) -> FlowResult:
+        """Update a Mempool URL while rejecting another configured instance."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                normalized = normalize_base_url(user_input[CONF_MEMPOOL_BASE_URL])
+                provider = MempoolProvider(
+                    async_get_clientsession(self.hass), normalized
+                )
+                await provider.async_get_prices(
+                    tuple(
+                        entry.options.get(CONF_MEMPOOL_CURRENCIES, MEMPOOL_CURRENCIES)
+                    )
+                )
+            except ValueError:
+                errors[CONF_MEMPOOL_BASE_URL] = "invalid_url"
+            except BitcoinProviderError:
+                errors["base"] = "cannot_connect"
+            else:
+                duplicate = next(
+                    (
+                        candidate
+                        for candidate in self.hass.config_entries.async_entries(DOMAIN)
+                        if candidate.entry_id != entry.entry_id
+                        and candidate.unique_id == provider.provider_instance_id
+                    ),
+                    None,
+                )
+                if duplicate is not None:
+                    return self.async_abort(reason="already_configured")
+                self.hass.config_entries.async_update_entry(
+                    entry,
+                    title=f"Mempool ({urlsplit(normalized).netloc})",
+                    data={
+                        **entry.data,
+                        CONF_MEMPOOL_BASE_URL: normalized,
+                        CONF_PROVIDER_INSTANCE_ID: entry.data[
+                            CONF_PROVIDER_INSTANCE_ID
+                        ],
+                    },
+                )
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_MEMPOOL_BASE_URL,
+                        default=entry.data[CONF_MEMPOOL_BASE_URL],
+                    ): str
+                }
+            ),
+            errors=errors,
+        )
+
     async def _async_probe(self, host: str) -> MinerIdentity:
         """Probe the only implemented firmware family."""
         return await AxeOSAdapter(
@@ -132,6 +254,34 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
+        if (
+            self.config_entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER)
+            == ENTRY_TYPE_MEMPOOL
+        ):
+            if user_input is not None:
+                currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))
+                if currencies:
+                    return self.async_create_entry(
+                        title="", data={CONF_MEMPOOL_CURRENCIES: list(currencies)}
+                    )
+                errors[CONF_MEMPOOL_CURRENCIES] = "invalid_currency"
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(
+                            CONF_MEMPOOL_CURRENCIES,
+                            default=self.config_entry.options.get(
+                                CONF_MEMPOOL_CURRENCIES, list(MEMPOOL_CURRENCIES)
+                            ),
+                        ): vol.All(
+                            cv.multi_select(MEMPOOL_CURRENCIES),
+                            vol.Length(min=1),
+                        )
+                    }
+                ),
+                errors=errors,
+            )
         if user_input is not None:
             interval = user_input[CONF_SCAN_INTERVAL]
             if MIN_SCAN_INTERVAL <= interval <= MAX_SCAN_INTERVAL:
@@ -161,6 +311,7 @@ def _entry_title(identity: MinerIdentity) -> str:
 def _identity_data(host: str, identity: MinerIdentity) -> dict[str, str]:
     """Serialize only validated, necessary config entry fields."""
     return {
+        CONF_ENTRY_TYPE: ENTRY_TYPE_MINER,
         CONF_HOST: host.strip().rstrip("/"),
         CONF_MINER_ID: identity.miner_id,
         CONF_STABLE_HARDWARE_ID: identity.stable_hardware_id,

@@ -10,6 +10,15 @@
 - Capability and normalized data models.
 - CI, HACS metadata, and project documentation.
 
+## M01 — implemented
+
+- Independent configurable Mempool providers.
+- EUR/USD BTC prices, network metrics, and retarget entities.
+- Shared cache/in-flight deduplication and separated coordinators.
+- Offline synthetic contract, flow, lifecycle, and privacy tests.
+
+Real deployment verification of the Mempool response contracts remains open.
+
 ## Before a verified release
 
 1. Verify exact `/api/system/info` schema, units, model, firmware, and error

@@ -11,14 +11,25 @@ DEFAULT_SCAN_INTERVAL: Final = 30
 MIN_SCAN_INTERVAL: Final = 5
 MAX_SCAN_INTERVAL: Final = 300
 DEFAULT_REQUEST_TIMEOUT: Final = 10
+DEFAULT_MEMPOOL_CACHE_TTL: Final = 15
+DEFAULT_MEMPOOL_PRICE_INTERVAL: Final = 60
+DEFAULT_MEMPOOL_NETWORK_INTERVAL: Final = 120
+DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL: Final = 300
 
+CONF_ENTRY_TYPE: Final = "entry_type"
+ENTRY_TYPE_MINER: Final = "miner"
+ENTRY_TYPE_MEMPOOL: Final = "mempool"
 CONF_HOST: Final = "host"
+CONF_MEMPOOL_BASE_URL: Final = "mempool_base_url"
+CONF_MEMPOOL_CURRENCIES: Final = "mempool_currencies"
+CONF_PROVIDER_INSTANCE_ID: Final = "provider_instance_id"
 CONF_FIRMWARE_FAMILY: Final = "firmware_family"
 CONF_MINER_ID: Final = "miner_id"
 CONF_STABLE_HARDWARE_ID: Final = "stable_hardware_id"
 CONF_IDENTITY_SOURCE: Final = "identity_source"
 CONF_MODEL: Final = "model"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
+MEMPOOL_CURRENCIES: Final = ("USD", "EUR")
 
 FIRMWARE_AXEOS: Final = "axeos"
 ATTR_LAST_SUCCESSFUL_UPDATE: Final = "last_successful_update"

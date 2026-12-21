@@ -8,6 +8,11 @@ embedded `@` credentials are rejected, but general network isolation, TLS
 certificate policy, SSRF-safe subnet restrictions, and authentication are not
 implemented. Configure only a host you control on a trusted network.
 
+Mempool base URLs must be absolute HTTP(S) values without embedded
+credentials, query strings, or fragments. Public and private network policy is
+user-controlled; DNS rebinding and SSRF restrictions are not implemented.
+Mempool requests remain GET-only and bounded by a 10-second timeout.
+
 The adapter intentionally has no methods for restart, mining pause, pool
 change, frequency/voltage changes, or firmware update. Capability declarations
 must not be interpreted as permission to add commands.

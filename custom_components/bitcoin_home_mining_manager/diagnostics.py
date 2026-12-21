@@ -7,15 +7,60 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import RuntimeData
-from .const import CORE_SCHEMA_VERSION, DOMAIN
+from . import MempoolRuntimeData, RuntimeData
+from .const import (
+    CONF_ENTRY_TYPE,
+    CORE_SCHEMA_VERSION,
+    DOMAIN,
+    ENTRY_TYPE_MEMPOOL,
+    ENTRY_TYPE_MINER,
+)
 from .models import CapabilityId
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry[RuntimeData]
+    hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
 ) -> dict[str, Any]:
     """Return allow-listed diagnostics without hostnames or provider payloads."""
+    if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, MempoolRuntimeData)
+        return {
+            "integration": {
+                "domain": DOMAIN,
+                "schema_version": CORE_SCHEMA_VERSION,
+                "version": "0.1.0-dev",
+            },
+            "provider": {
+                "type": ENTRY_TYPE_MEMPOOL,
+                "provider_instance_id": runtime.provider_instance_id,
+                "currencies": list(runtime.prices.currencies),
+            },
+            "coordinators": {
+                key: {
+                    "last_update_success": coordinator.last_update_success,
+                    "last_error_class": (
+                        coordinator.last_exception.__class__.__name__
+                        if coordinator.last_exception is not None
+                        else None
+                    ),
+                    "observed_at": _isoformat(
+                        coordinator.data.observed_at
+                        if coordinator.data is not None
+                        else None
+                    ),
+                }
+                for key, coordinator in (
+                    ("prices", runtime.prices),
+                    ("network", runtime.network),
+                    ("difficulty", runtime.difficulty),
+                )
+            },
+            "privacy": {
+                "base_url_exported": False,
+                "raw_provider_payload_exported": False,
+            },
+        }
     coordinator = entry.runtime_data.coordinator
     snapshot = coordinator.data
     capabilities = await coordinator.adapter.async_get_capabilities()

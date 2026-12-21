@@ -1,6 +1,7 @@
 {
   "domain": "bitcoin_home_mining_manager",
   "name": "Bitcoin Home Mining Manager",
+  "categories": ["energy.meters_monitoring", "finance"],
   "codeowners": ["@northpower25"],
   "config_flow": true,
   "documentation": "https://github.com/northpower25/ha_bitcoin_home_mining_manager",

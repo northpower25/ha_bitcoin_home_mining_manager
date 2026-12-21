@@ -17,8 +17,14 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Privacy-preserving diagnostics and explicit capability declarations.
 - English/German translations and synthetic offline parser/model tests.
 - HACS metadata and Python, validation, and manual release workflows.
+- HACS-compatible local integration branding and manifest categories.
 - Specification, architecture, API/entity contract, testing, security, and
   roadmap documentation.
+- M01 independent Mempool provider entries for EUR/USD BTC prices, network
+  height/hashrate/difficulty, and difficulty-retarget estimates.
+- Shared Mempool TTL cache, in-flight request deduplication, separate
+  coordinators, native sensors, diagnostics, options, and offline synthetic
+  contract tests.
 
 ### Compatibility
 
@@ -28,6 +34,8 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   real hardware.
 - `tests/fixtures/axeos/` contains synthetic fixtures, not captured provider
   data or compatibility evidence.
+- `tests/fixtures/mempool/` contains synthetic fixtures that require real
+  Mempool-instance verification; M01 tests perform no live-network calls.
 
 ### Security
 
