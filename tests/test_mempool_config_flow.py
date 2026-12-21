@@ -89,7 +89,7 @@ async def test_mempool_options_preserve_selected_currencies(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_mempool_reconfigure_updates_provider_identity(
+async def test_mempool_reconfigure_preserves_provider_identity(
     hass, aioclient_mock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     old_provider_id = "mempool-stable-instance"
@@ -121,10 +121,8 @@ async def test_mempool_reconfigure_updates_provider_identity(
     )
 
     assert result["type"] is FlowResultType.ABORT
-    assert entry.unique_id == provider_instance_id("https://new.invalid")
-    assert entry.data[CONF_PROVIDER_INSTANCE_ID] == provider_instance_id(
-        "https://new.invalid"
-    )
+    assert entry.unique_id == old_provider_id
+    assert entry.data[CONF_PROVIDER_INSTANCE_ID] == old_provider_id
     assert entry.data[CONF_MEMPOOL_BASE_URL] == "https://new.invalid"
     reload_entry.assert_awaited_once_with(entry.entry_id)
 
@@ -210,6 +208,39 @@ async def test_duplicate_normalized_mempool_instance_is_aborted(
 
     assert duplicate["type"] is FlowResultType.ABORT
     assert duplicate["reason"] == "already_configured"
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_duplicate_mempool_url_with_legacy_id_is_aborted(
+    hass, aioclient_mock
+) -> None:
+    legacy = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="mempool-old-instance",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: "https://mempool.invalid",
+            CONF_PROVIDER_INSTANCE_ID: "mempool-old-instance",
+        },
+    )
+    legacy.add_to_hass(hass)
+    _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: "HTTPS://MEMPOOL.INVALID/",
+            CONF_MEMPOOL_CURRENCIES: ["USD"],
+        },
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
 
 

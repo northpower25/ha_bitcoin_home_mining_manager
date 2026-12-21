@@ -138,6 +138,11 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors["base"] = "cannot_connect"
         else:
             _LOGGER.debug("Mempool provider validation succeeded")
+            if self._mempool_url_is_configured(normalized):
+                _LOGGER.debug(
+                    "Mempool config entry creation aborted: URL already configured"
+                )
+                return self.async_abort(reason="already_configured")
             await self.async_set_unique_id(provider.provider_instance_id)
             if self._unique_id_is_configured(provider.provider_instance_id):
                 _LOGGER.debug(
@@ -227,27 +232,21 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 _LOGGER.debug("Mempool reconfiguration failed: %s", type(err).__name__)
                 errors["base"] = "cannot_connect"
             else:
-                duplicate = next(
-                    (
-                        candidate
-                        for candidate in self.hass.config_entries.async_entries(DOMAIN)
-                        if candidate.entry_id != entry.entry_id
-                        and candidate.unique_id == provider.provider_instance_id
-                    ),
-                    None,
-                )
-                if duplicate is not None:
+                if self._mempool_url_is_configured(
+                    normalized, exclude_entry_id=entry.entry_id
+                ):
                     _LOGGER.debug("Mempool reconfiguration aborted: already configured")
                     return self.async_abort(reason="already_configured")
                 self.hass.config_entries.async_update_entry(
                     entry,
-                    unique_id=provider.provider_instance_id,
                     title=f"Mempool ({urlsplit(normalized).netloc})",
                     data={
                         **entry.data,
                         CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
                         CONF_MEMPOOL_BASE_URL: normalized,
-                        CONF_PROVIDER_INSTANCE_ID: provider.provider_instance_id,
+                        CONF_PROVIDER_INSTANCE_ID: entry.data[
+                            CONF_PROVIDER_INSTANCE_ID
+                        ],
                     },
                 )
                 await self.hass.config_entries.async_reload(entry.entry_id)
@@ -277,6 +276,24 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             entry.unique_id == unique_id
             for entry in self.hass.config_entries.async_entries(DOMAIN)
         )
+
+    def _mempool_url_is_configured(
+        self, base_url: str, *, exclude_entry_id: str | None = None
+    ) -> bool:
+        """Return whether a normalized Mempool endpoint is already configured."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if (
+                entry.entry_id == exclude_entry_id
+                or _provider_type(entry.data) != ENTRY_TYPE_MEMPOOL
+            ):
+                continue
+            try:
+                configured_url = normalize_base_url(entry.data[CONF_MEMPOOL_BASE_URL])
+            except (KeyError, ValueError):
+                continue
+            if configured_url == base_url:
+                return True
+        return False
 
     @staticmethod
     def async_get_options_flow(
