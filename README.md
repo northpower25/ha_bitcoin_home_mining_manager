@@ -22,6 +22,8 @@ AxeOS-style miners through `/api/system/info`.
 - Independent public or local Mempool providers with BTC/EUR and BTC/USD
   prices, block height, network hashrate/difficulty, and retarget estimates
 - Shared response cache with bounded TTL and in-flight request deduplication
+- Read-only OCEAN pool statistics using an existing Mempool provider, with
+  pool hashrate/share, 24-hour/7-day block counts, and recent-block metrics
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 
@@ -37,6 +39,8 @@ HTTP, and requests have a 10-second timeout.
 - Network access from Home Assistant to the miner
 
 Specific AxeOS firmware and miner-model compatibility remains unverified.
+OCEAN worker and account APIs are `CONTRACT_UNVERIFIED` / `UNSUPPORTED` and no
+worker entities or account credentials are exposed.
 
 ## Installation
 
@@ -47,7 +51,8 @@ Mining Manager**, and restart Home Assistant. Alternatively, copy
 
 Then open **Settings > Devices & services > Add integration**, search for
 **Bitcoin Home Mining Manager**, and select **Home Miner** or **Bitcoin network
-/ Mempool**. Miner setup only asks for and probes the trusted local host or IP
+/ Mempool**. After a Mempool source exists, select **OCEAN mining pool**.
+Miner setup only asks for and probes the trusted local host or IP
 address. Mempool setup independently validates a base URL and selected
 currencies; it does not require a miner.
 
@@ -73,6 +78,8 @@ contains the corresponding field. No fleet or control entities are registered.
 ## Documentation
 
 - [M00 specification](docs/SPEC.md)
+- [M02 OCEAN implementation](docs/M02_IMPLEMENTATION.md)
+- [OCEAN provider contract](docs/providers/OCEAN_API_CONTRACT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [API contracts](docs/API_CONTRACTS.md)
 - [Entity contracts](docs/ENTITY_CONTRACTS.md)
@@ -99,7 +106,9 @@ Fixtures under `tests/fixtures/axeos/` are synthetic and used only for offline
 tests. They contain invented identities and values and do not establish
 hardware/firmware compatibility. `tests/fixtures/mempool/` is likewise
 synthetic and requires verification against the selected real Mempool instance;
-no live network requests are made by tests.
+no live network requests are made by tests. OCEAN fixtures under
+`tests/fixtures/ocean/` are also synthetic and do not verify OCEAN worker or
+account contracts.
 
 ## Safety
 

@@ -1,0 +1,13 @@
+{
+  "pools": [
+    {
+      "poolId": 42,
+      "name": "OCEAN",
+      "slug": "ocean",
+      "blockCount": 6,
+      "rank": 4
+    }
+  ],
+  "blockCount": 120,
+  "lastEstimatedHashrate3d": "600000000000000000000"
+}

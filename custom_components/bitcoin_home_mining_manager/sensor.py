@@ -20,13 +20,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import MempoolRuntimeData, RuntimeData
+from . import MempoolRuntimeData, OceanRuntimeData, RuntimeData
 from .const import (
     CONF_MEMPOOL_ENABLE_NETWORK,
     CONF_PROVIDER_TYPE,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    ENTRY_TYPE_OCEAN,
     LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import DataQuality, MinerSnapshot
@@ -117,10 +118,24 @@ DESCRIPTIONS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData | MempoolRuntimeData],
+    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add only optional entities supported by the first snapshot."""
+    if _provider_type(entry.data) == ENTRY_TYPE_OCEAN:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, OceanRuntimeData)
+        async_add_entities(
+            OceanPoolSensor(runtime, key, translation_key, unit)
+            for key, translation_key, unit in (
+                ("hashrate", "ocean_hashrate", "H/s"),
+                ("network_share", "ocean_network_share", "%"),
+                ("block_count_24h", "ocean_blocks_24h", "blocks"),
+                ("block_count_7d", "ocean_blocks_7d", "blocks"),
+                ("recent_block_count", "ocean_recent_blocks", "blocks"),
+            )
+        )
+        return
     if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
@@ -315,6 +330,63 @@ class MempoolMetricSensor(CoordinatorEntity, SensorEntity):
             "retarget_progress": "progress",
         }.get(self._key, self._key)
         return getattr(self.coordinator.data, field)
+
+
+class OceanPoolSensor(CoordinatorEntity, SensorEntity):
+    """One documented OCEAN pool-level metric."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        runtime: OceanRuntimeData,
+        key: str,
+        translation_key: str,
+        unit: str,
+    ) -> None:
+        """Initialize a stable OCEAN metric."""
+        super().__init__(runtime.pool)
+        self._key = key
+        self._attr_translation_key = translation_key
+        self._attr_native_unit_of_measurement = unit
+        self._attr_unique_id = f"{DOMAIN}:{runtime.provider_instance_id}:{key}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+            "manufacturer": "OCEAN",
+            "model": "Public mining pool data",
+        }
+
+    @property
+    def native_value(self) -> Decimal | int | None:
+        """Return one normalized pool metric."""
+        pool_data = self.coordinator.data
+        if self._key == "hashrate":
+            return pool_data.pool.hashrate.value
+        if self._key == "network_share":
+            return pool_data.pool.network_share.value
+        if self._key == "recent_block_count":
+            return len(pool_data.recent_blocks)
+        return getattr(pool_data.pool, self._key)
+
+    @property
+    def available(self) -> bool:
+        """Keep missing and invalid pool measurements unavailable."""
+        if not super().available:
+            return False
+        if self._key == "hashrate":
+            measurement = self.coordinator.data.pool.hashrate
+            return measurement.value is not None and measurement.quality in {
+                DataQuality.VALID,
+                DataQuality.ESTIMATED,
+            }
+        if self._key == "network_share":
+            measurement = self.coordinator.data.pool.network_share
+            return measurement.value is not None and measurement.quality in {
+                DataQuality.VALID,
+                DataQuality.ESTIMATED,
+            }
+        return self.native_value is not None
 
 
 def _provider_device_info(runtime: MempoolRuntimeData) -> dict[str, Any]:

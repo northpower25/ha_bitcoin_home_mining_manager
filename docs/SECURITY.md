@@ -1,5 +1,10 @@
 # Security and safety
 
+M02 OCEAN configuration stores only the identifier of an existing Mempool
+config entry. It does not collect OCEAN account or worker credentials. Worker
+API calls are explicitly unsupported, diagnostics do not export mappings or raw
+pool payloads, and correlation never authorizes control. and safety
+
 ## Supported trust boundary
 
 M00 trusts a user-supplied local endpoint sufficiently to probe

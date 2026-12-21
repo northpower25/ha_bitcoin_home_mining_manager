@@ -7,22 +7,64 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import MempoolRuntimeData, RuntimeData
+from . import MempoolRuntimeData, OceanRuntimeData, RuntimeData
 from .const import (
     CONF_PROVIDER_TYPE,
     CORE_SCHEMA_VERSION,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    ENTRY_TYPE_OCEAN,
     LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import CapabilityId
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
+    hass: HomeAssistant,
+    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
 ) -> dict[str, Any]:
     """Return allow-listed diagnostics without hostnames or provider payloads."""
+    if (
+        entry.data.get(
+            CONF_PROVIDER_TYPE,
+            entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+        )
+        == ENTRY_TYPE_OCEAN
+    ):
+        runtime = entry.runtime_data
+        assert isinstance(runtime, OceanRuntimeData)
+        return {
+            "integration": {
+                "domain": DOMAIN,
+                "schema_version": CORE_SCHEMA_VERSION,
+                "version": "0.1.0-dev",
+            },
+            "provider": {
+                "type": ENTRY_TYPE_OCEAN,
+                "provider_instance_id": runtime.provider_instance_id,
+                "shared_mempool_entry": True,
+                "pool_contract": "documented_mempool",
+                "worker_contract": "CONTRACT_UNVERIFIED/UNSUPPORTED",
+            },
+            "coordinator": {
+                "last_update_success": runtime.pool.last_update_success,
+                "last_error_class": (
+                    runtime.pool.last_exception.__class__.__name__
+                    if runtime.pool.last_exception is not None
+                    else None
+                ),
+                "observed_at": _isoformat(
+                    runtime.pool.data.pool.observed_at
+                    if runtime.pool.data is not None
+                    else None
+                ),
+            },
+            "privacy": {
+                "account_or_worker_data_exported": False,
+                "raw_provider_payload_exported": False,
+            },
+        }
     if (
         entry.data.get(
             CONF_PROVIDER_TYPE,

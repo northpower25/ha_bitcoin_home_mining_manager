@@ -1,5 +1,12 @@
 # Entity contracts
 
+## M02 OCEAN pool entities
+
+OCEAN entries expose read-only pool hashrate (H/s), network share (%), 24-hour
+and 7-day block counts, and the recent documented block-list count. No OCEAN
+worker/account entities, commands, or alarm controls exist. Missing values are
+unavailable rather than zero.
+
 ## Mempool entities (M01)
 
 Mempool entity unique IDs are:

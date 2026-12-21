@@ -84,6 +84,19 @@ class MempoolProvider(BitcoinProvider):
         payload = await self._async_cached_get(DIFFICULTY_ENDPOINT)
         return parse_difficulty(payload, datetime.now(UTC))
 
+    async def async_get_json(self, endpoint: str) -> object:
+        """Fetch a relative Mempool JSON endpoint through the shared cache."""
+        if (
+            not endpoint.startswith("/")
+            or endpoint.startswith("//")
+            or "?" in endpoint
+            or "#" in endpoint
+            or "\\" in endpoint
+            or any(segment in {".", ".."} for segment in endpoint.split("/"))
+        ):
+            raise ValueError("endpoint must be an absolute relative API path")
+        return await self._async_cached_get(endpoint)
+
     async def async_close(self) -> None:
         """Cancel all in-flight cache population work."""
         self._closed = True

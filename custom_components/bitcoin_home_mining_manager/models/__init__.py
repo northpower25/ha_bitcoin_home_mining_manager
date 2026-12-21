@@ -13,7 +13,23 @@ from .errors import (
 )
 from .measurement import DataQuality, Measurement
 from .miner import MinerConnectionState, MinerIdentity, MinerSnapshot
+from .pool import (
+    PoolBlock,
+    PoolCapabilitySet,
+    PoolContractStatus,
+    PoolHashratePoint,
+    PoolHistory,
+    PoolSnapshot,
+)
+from .pool_account import PoolAccount, PoolAccountSnapshot
+from .pool_correlation import (
+    PoolCorrelation,
+    PoolCorrelationClassification,
+    PoolCorrelationStatus,
+)
+from .pool_worker import PoolWorker, PoolWorkerSnapshot
 from .provider_status import ProviderStatus
+from .worker_mapping import PoolWorkerMapping, WorkerMapping, WorkerMappingSource
 
 __all__ = [
     "Capability",
@@ -36,4 +52,20 @@ __all__ = [
     "MinerUnsupportedFirmwareError",
     "SupportStatus",
     "ProviderStatus",
+    "PoolAccount",
+    "PoolAccountSnapshot",
+    "PoolBlock",
+    "PoolCapabilitySet",
+    "PoolContractStatus",
+    "PoolCorrelation",
+    "PoolCorrelationClassification",
+    "PoolCorrelationStatus",
+    "PoolHashratePoint",
+    "PoolHistory",
+    "PoolSnapshot",
+    "PoolWorker",
+    "PoolWorkerMapping",
+    "PoolWorkerSnapshot",
+    "WorkerMapping",
+    "WorkerMappingSource",
 ]

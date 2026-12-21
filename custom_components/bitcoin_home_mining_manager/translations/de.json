@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "Diese Datenquelle ist bereits konfiguriert.",
+      "mempool_required": "Konfiguriere vor OCEAN eine Mempool-Datenquelle.",
       "reconfigure_successful": "Die Datenquelle wurde aktualisiert.",
       "unknown": "Ein unerwarteter Fehler ist aufgetreten."
     },
@@ -10,6 +11,7 @@
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_url": "Gib eine absolute HTTP- oder HTTPS-Mempool-URL ein.",
       "identity_conflict": "Der Host identifiziert einen anderen Miner.",
+      "unknown_source": "Wähle eine konfigurierte Mempool-Datenquelle.",
       "invalid_response": "Der Miner hat eine ungültige Antwort geliefert.",
       "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
       "unknown": "Ein unerwarteter Fehler ist aufgetreten."
@@ -18,7 +20,8 @@
       "reconfigure": {
         "data": {
           "host": "Host oder IP-Adresse",
-          "mempool_base_url": "Mempool-Basis-URL"
+          "mempool_base_url": "Mempool-Basis-URL",
+          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle"
         },
         "description": "Verwende einen gültigen Endpunkt. Bei Miner-Rekonfiguration muss die konfigurierte Geräteidentität erhalten bleiben.",
         "title": "Datenquelle aktualisieren"
@@ -44,6 +47,13 @@
         },
         "description": "Einen unabhängigen Mempool-Anbieter ohne Miner hinzufügen.",
         "title": "Bitcoin-Netzwerkanbieter hinzufügen"
+      },
+      "ocean": {
+        "data": {
+          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle"
+        },
+        "description": "Verwendet einen bestehenden Mempool-Eintrag für dokumentierte öffentliche OCEAN-Pool-Daten. Worker- und Konto-APIs bleiben CONTRACT_UNVERIFIED und nicht unterstützt.",
+        "title": "OCEAN-Pool hinzufügen"
       }
     }
   },
@@ -51,7 +61,8 @@
     "provider_type": {
       "options": {
         "miner": "Home Miner",
-        "mempool": "Bitcoin-Netzwerk / Mempool"
+        "mempool": "Bitcoin-Netzwerk / Mempool",
+        "ocean": "OCEAN-Mining-Pool"
       }
     }
   },
@@ -68,6 +79,7 @@
           "mempool_network_interval": "Netzwerk-Abfrageintervall (Sekunden)",
           "mempool_difficulty_interval": "Difficulty-Abfrageintervall (Sekunden)",
           "mempool_enable_network_metrics": "Netzwerk- und Retarget-Metriken aktivieren",
+          "ocean_pool_interval": "OCEAN-Pool-Abfrageintervall (Sekunden)",
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
         "title": "Datenquellen-Optionen"
@@ -90,6 +102,11 @@
       "estimated_retarget": {"name": "Geschätzte Neufestlegung"},
       "network_difficulty": {"name": "Netzwerk-Schwierigkeit"},
       "network_hashrate": {"name": "Netzwerk-Hashrate"},
+      "ocean_blocks_24h": {"name": "Blöcke in 24 Stunden"},
+      "ocean_blocks_7d": {"name": "Blöcke in 7 Tagen"},
+      "ocean_hashrate": {"name": "Pool-Hashrate"},
+      "ocean_network_share": {"name": "Netzwerkanteil"},
+      "ocean_recent_blocks": {"name": "Aktuelle Blöcke"},
       "retarget_progress": {"name": "Fortschritt Neufestlegung"},
       "retarget_remaining_blocks": {"name": "Verbleibende Blöcke"},
       "power": {"name": "Leistungsaufnahme"},
