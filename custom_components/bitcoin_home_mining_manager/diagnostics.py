@@ -23,10 +23,13 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
 ) -> dict[str, Any]:
     """Return allow-listed diagnostics without hostnames or provider payloads."""
-    if entry.data.get(
-        CONF_PROVIDER_TYPE,
-        entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
-    ) == ENTRY_TYPE_MEMPOOL:
+    if (
+        entry.data.get(
+            CONF_PROVIDER_TYPE,
+            entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+        )
+        == ENTRY_TYPE_MEMPOOL
+    ):
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
         return {

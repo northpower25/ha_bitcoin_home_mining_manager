@@ -23,8 +23,8 @@ from .const import (
     CONF_MEMPOOL_CURRENCIES,
     CONF_MINER_ID,
     CONF_MODEL,
-    CONF_PROVIDER_TYPE,
     CONF_PROVIDER_INSTANCE_ID,
+    CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
     DEFAULT_SCAN_INTERVAL,
@@ -134,9 +134,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Mempool validation failed: invalid URL")
             errors[CONF_MEMPOOL_BASE_URL] = "invalid_url"
         except BitcoinProviderError as err:
-            _LOGGER.debug(
-                "Mempool validation failed: %s", type(err).__name__
-            )
+            _LOGGER.debug("Mempool validation failed: %s", type(err).__name__)
             errors["base"] = "cannot_connect"
         else:
             _LOGGER.debug("Mempool provider validation succeeded")
@@ -226,9 +224,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 _LOGGER.debug("Mempool reconfiguration failed: invalid URL")
                 errors[CONF_MEMPOOL_BASE_URL] = "invalid_url"
             except BitcoinProviderError as err:
-                _LOGGER.debug(
-                    "Mempool reconfiguration failed: %s", type(err).__name__
-                )
+                _LOGGER.debug("Mempool reconfiguration failed: %s", type(err).__name__)
                 errors["base"] = "cannot_connect"
             else:
                 duplicate = next(
@@ -241,9 +237,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     None,
                 )
                 if duplicate is not None:
-                    _LOGGER.debug(
-                        "Mempool reconfiguration aborted: already configured"
-                    )
+                    _LOGGER.debug("Mempool reconfiguration aborted: already configured")
                     return self.async_abort(reason="already_configured")
                 self.hass.config_entries.async_update_entry(
                     entry,
@@ -300,9 +294,7 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
-        if (
-            _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL
-        ):
+        if _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL:
             if user_input is not None:
                 currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))
                 if currencies:

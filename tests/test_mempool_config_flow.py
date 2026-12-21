@@ -15,8 +15,8 @@ from custom_components.bitcoin_home_mining_manager.adapters.bitcoin.mempool impo
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
-    CONF_PROVIDER_TYPE,
     CONF_PROVIDER_INSTANCE_ID,
+    CONF_PROVIDER_TYPE,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
 )
@@ -26,9 +26,26 @@ PRICES = json.loads(
 )
 
 
+def _mock_provider_endpoints(aioclient_mock, base_url: str) -> None:
+    fixtures = Path(__file__).parent / "fixtures" / "mempool"
+    aioclient_mock.get(f"{base_url}/api/v1/prices", json=PRICES)
+    aioclient_mock.get(
+        f"{base_url}/api/blocks/tip/height",
+        json=json.loads((fixtures / "height.json").read_text()),
+    )
+    aioclient_mock.get(
+        f"{base_url}/api/v1/mining/hashrate/3d",
+        json=json.loads((fixtures / "mining_hashrate_3d.json").read_text()),
+    )
+    aioclient_mock.get(
+        f"{base_url}/api/v1/difficulty-adjustment",
+        json=json.loads((fixtures / "difficulty_adjustment.json").read_text()),
+    )
+
+
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_mempool_user_flow_uses_normalized_url(hass, aioclient_mock) -> None:
-    aioclient_mock.get("https://mempool.invalid/api/v1/prices", json=PRICES)
+    _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -121,7 +138,7 @@ async def test_mempool_flow_coexists_with_existing_miner(hass, aioclient_mock) -
         unique_id="axeos-existing",
     )
     miner.add_to_hass(hass)
-    aioclient_mock.get("https://mempool.invalid/api/v1/prices", json=PRICES)
+    _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -143,11 +160,9 @@ async def test_mempool_flow_coexists_with_existing_miner(hass, aioclient_mock) -
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_two_distinct_mempool_instances_are_created(
-    hass, aioclient_mock
-) -> None:
+async def test_two_distinct_mempool_instances_are_created(hass, aioclient_mock) -> None:
     for base_url in ("https://one.invalid", "https://two.invalid"):
-        aioclient_mock.get(f"{base_url}/api/v1/prices", json=PRICES)
+        _mock_provider_endpoints(aioclient_mock, base_url)
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
@@ -168,7 +183,7 @@ async def test_two_distinct_mempool_instances_are_created(
 async def test_duplicate_normalized_mempool_instance_is_aborted(
     hass, aioclient_mock
 ) -> None:
-    aioclient_mock.get("https://mempool.invalid/api/v1/prices", json=PRICES)
+    _mock_provider_endpoints(aioclient_mock, "https://mempool.invalid")
     first = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
