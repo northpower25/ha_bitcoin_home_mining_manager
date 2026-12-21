@@ -1,0 +1,18 @@
+{
+  "boardVersion": "1.2",
+  "deviceModel": "Bitaxe Gamma",
+  "fanspeed": 4200,
+  "firmwareFamily": "axeos",
+  "hostname": "miner-private-host",
+  "macAddress": "02:00:00:00:00:01",
+  "power": 17.5,
+  "serialNumber": "SYNTHETIC-DEVICE-001",
+  "sharesAccepted": 125,
+  "sharesRejected": 2,
+  "stratumURL": "private.pool.invalid:3333",
+  "temp": 55.4,
+  "uptimeSeconds": 86400,
+  "version": "2.5.0",
+  "vrTemp": 62.1,
+  "hashRate": 1200.5
+}

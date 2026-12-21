@@ -1,0 +1,11 @@
+{
+  "domain": "bitcoin_home_mining_manager",
+  "name": "Bitcoin Home Mining Manager",
+  "codeowners": ["@northpower25"],
+  "config_flow": true,
+  "documentation": "https://github.com/northpower25/ha_bitcoin_home_mining_manager",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues",
+  "version": "0.1.0-dev"
+}

@@ -1,0 +1,54 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This miner is already configured.",
+      "reconfigure_successful": "The miner host was updated.",
+      "unknown": "An unexpected error occurred."
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to the miner.",
+      "identity_conflict": "The host identifies a different miner.",
+      "invalid_response": "The miner returned an invalid response.",
+      "unsupported_firmware": "This firmware is not supported.",
+      "unknown": "An unexpected error occurred."
+    },
+    "step": {
+      "reconfigure": {
+        "data": {"host": "Host or IP address"},
+        "description": "Use an endpoint for the same miner. A fallback host identity cannot be moved to another host.",
+        "title": "Update miner host"
+      },
+      "user": {
+        "data": {"host": "Host or IP address"},
+        "description": "Connect to the local AxeOS read-only API.",
+        "title": "Add Bitcoin miner"
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds."
+    },
+    "step": {
+      "init": {
+        "data": {"scan_interval": "Polling interval (seconds)"},
+        "title": "Miner options"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "miner_online": {"name": "Miner online"}
+    },
+    "sensor": {
+      "accepted_shares": {"name": "Accepted shares"},
+      "chip_temperature": {"name": "Chip temperature"},
+      "fan_speed": {"name": "Fan speed"},
+      "hashrate": {"name": "Hashrate"},
+      "power": {"name": "Power"},
+      "rejected_shares": {"name": "Rejected shares"},
+      "uptime": {"name": "Uptime"},
+      "vr_temperature": {"name": "VR temperature"}
+    }
+  }
+}

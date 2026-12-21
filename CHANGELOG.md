@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); released versions
+intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- M00 read-only Home Assistant integration with UI setup and host
+  reconfiguration.
+- AxeOS-style `/api/system/info` adapter with typed identity and telemetry
+  normalization.
+- Per-miner coordinators, stable-identity registration, optional telemetry
+  sensors, connectivity binary sensor, and options for 5–300 second polling.
+- Privacy-preserving diagnostics and explicit capability declarations.
+- English/German translations and synthetic offline parser/model tests.
+- HACS metadata and Python, validation, and manual release workflows.
+- Specification, architecture, API/entity contract, testing, security, and
+  roadmap documentation.
+
+### Compatibility
+
+- Home Assistant 2024.12.0 or newer is the minimum target.
+- Python 3.13 or newer is the project target.
+- No particular miner model or AxeOS firmware version is currently verified on
+  real hardware.
+- `tests/fixtures/axeos/` contains synthetic fixtures, not captured provider
+  data or compatibility evidence.
+
+### Security
+
+- M00 performs unauthenticated GET requests only and exposes no command
+  entities, services, or control paths.
+- Configured hosts, raw API payloads, pool data, credentials, and raw
+  serial/MAC data are excluded from diagnostics.

@@ -1,0 +1,57 @@
+# Entity contracts
+
+## Device model
+
+One Home Assistant config entry represents one miner. The device registry uses
+the stable `miner_id`; manufacturer is currently normalized as `Open-source
+Bitcoin miner`, while model and firmware version come from the probe.
+
+## Connectivity
+
+| Entity key | Platform | Device class | Meaning |
+| --- | --- | --- | --- |
+| `miner_online` | binary sensor | connectivity | `on` for normalized `online`, `off` for `offline`, unavailable for `unknown` or coordinator failure. |
+
+## Sensors
+
+All optional sensors are created only if their first snapshot contains that
+field. The entities then remain registered and become unavailable when a value
+is missing, invalid, or unavailable.
+
+| Entity key | Unit | Device class | State class | Source |
+| --- | --- | --- | --- | --- |
+| `hashrate` | H/s | — | measurement | `hashRate` converted from assumed GH/s |
+| `power` | W | power | measurement | `power` |
+| `chip_temperature` | °C | temperature | measurement | `temp` |
+| `vr_temperature` | °C | temperature | measurement | `vrTemp` |
+| `fan_speed` | RPM | — | measurement | `fanspeed`, then `fanrpm` |
+| `accepted_shares` | shares | — | total increasing | `sharesAccepted` |
+| `rejected_shares` | shares | — | total increasing | `sharesRejected` |
+| `uptime` | s | duration | measurement | `uptimeSeconds` |
+
+## Unique IDs and translations
+
+Unique IDs are:
+
+```text
+<miner_id>:online
+<miner_id>:<sensor-key>
+```
+
+Entity names use Home Assistant translation keys provided in English and
+German. A persisted identity change or unique-ID convention change requires a
+tested migration; M00 contains no migration for an old release.
+
+## Availability
+
+Coordinator failure marks coordinator-backed entities unavailable. A
+connectivity entity separately preserves the normalized connection state and
+is unavailable for unknown state. Entities do not convert stale or missing
+values into zero. No control entities are exposed in M00.
+
+## Diagnostics
+
+Diagnostics include identity metadata, coordinator health, per-field quality,
+and capability evidence. They do not include host, pool, raw provider payload,
+credential, or network data. An allowed identity identifier is a pseudonymous
+hash-derived ID, not a raw serial/MAC value.
