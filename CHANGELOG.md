@@ -17,6 +17,7 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Privacy-preserving diagnostics and explicit capability declarations.
 - English/German translations and synthetic offline parser/model tests.
 - HACS metadata and Python, validation, and manual release workflows.
+- HACS-compatible local integration branding and manifest categories.
 - Specification, architecture, API/entity contract, testing, security, and
   roadmap documentation.
 - M01 independent Mempool provider entries for EUR/USD BTC prices, network

@@ -1,4 +1,5 @@
 {
+  "categories": ["energy.meters_monitoring", "finance"],
   "domain": "bitcoin_home_mining_manager",
   "name": "Bitcoin Home Mining Manager",
   "codeowners": ["@northpower25"],
