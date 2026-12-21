@@ -412,11 +412,15 @@ class MinerPoolDiagnosticSensor(CoordinatorEntity, SensorEntity):
             return None
         configuration = min(configurations, key=lambda item: item.priority)
         identity = parse_ocean_pool_username(configuration.host, configuration.username)
-        mappings = [
+        mappings = tuple(
             mapping
             for mapping in self._mappings.mappings
             if mapping.miner_id == self.coordinator.data.identity.miner_id
-        ]
+            and mapping.pool_id == "ocean"
+            and identity is not None
+            and mapping.account_id == identity[0]
+            and mapping.worker_id == identity[1]
+        )
         if self._key == "primary_pool":
             return configuration.host
         if self._key == "stratum_port":
@@ -434,6 +438,11 @@ class MinerPoolDiagnosticSensor(CoordinatorEntity, SensorEntity):
         if self._key == "assignment_status":
             if any(
                 mapping.status.value in {"conflict", "ambiguous"}
+                for mapping in mappings
+            ):
+                return "conflict"
+            if identity is not None and any(
+                mapping.account_id != identity[0] or mapping.worker_id != identity[1]
                 for mapping in mappings
             ):
                 return "conflict"
@@ -822,7 +831,9 @@ class OceanWorkerAssignmentSensor(CoordinatorEntity, SensorEntity):
             (
                 item
                 for item in self._runtime.mappings.mappings
-                if item.pool_id == "ocean" and item.worker_id == self._worker_id
+                if item.pool_id == "ocean"
+                and item.account_id == self.coordinator.account_id
+                and item.worker_id == self._worker_id
             ),
             None,
         )

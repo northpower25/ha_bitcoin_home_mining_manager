@@ -147,10 +147,7 @@ class WorkerMappingStorage:
                 and mapping.account_id == account_id
                 and (
                     mapping.worker_id not in observed_worker_ids
-                    or (
-                        mapping.miner_id in unmatched_miner_ids
-                        and mapping.status is not WorkerMappingStatus.CONFLICT
-                    )
+                    or mapping.miner_id in unmatched_miner_ids
                 )
                 and mapping.status is not WorkerMappingStatus.STALE
             ):

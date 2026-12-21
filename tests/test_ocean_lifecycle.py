@@ -379,9 +379,7 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
     )
     await hass.async_block_till_done()
     assignment_entities = [
-        entity
-        for entity in entities
-        if entity.unique_id.endswith(":assigned_miner")
+        entity for entity in entities if entity.unique_id.endswith(":assigned_miner")
     ]
     assert any(
         hass.states.get(entity.entity_id).state == "synthetic-miner"

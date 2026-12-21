@@ -526,6 +526,7 @@ async def _async_sync_ocean_worker_mappings(
     proposals: dict[str, list[WorkerMapping]] = {}
     loaded_miner_ids: set[str] = set()
     matched_miner_ids: set[str] = set()
+    conflict_miner_ids: set[str] = set()
     reserved_workers = {
         mapping.worker_id
         for mapping in mappings
@@ -575,6 +576,7 @@ async def _async_sync_ocean_worker_mappings(
                     conflict_reason="multiple miners identify the same worker",
                 )
                 await runtime.mappings.async_set_automatic(conflict)
+                conflict_miner_ids.add(conflict.miner_id)
             continue
         mapping = candidates[0]
         await runtime.mappings.async_set_automatic(mapping)
@@ -583,7 +585,7 @@ async def _async_sync_ocean_worker_mappings(
         "ocean",
         account_id,
         {worker.worker_id for worker in workers},
-        loaded_miner_ids - matched_miner_ids,
+        loaded_miner_ids - matched_miner_ids - conflict_miner_ids,
     )
 
 

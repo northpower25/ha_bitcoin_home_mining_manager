@@ -55,6 +55,11 @@
         "description": "Nur ein begrenztes privates Subnetz wird durchsucht. Antworten werden gegen eine unterstützte Firmware-API validiert.",
         "title": "Miner suchen"
       },
+      "miner_no_results": {
+        "data": {"miner_method": "Weiter mit"},
+        "description": "Es wurde kein unterstützter Miner gefunden. Wiederhole die begrenzte lokale Suche oder gib einen Host manuell ein.",
+        "title": "Keine Miner gefunden"
+      },
       "miner_select": {
         "data": {"host": "Gefundener Miner"},
         "description": "Prüfe die validierten Gerätedetails und wähle einen Miner. Bereits konfigurierte Geräte werden gekennzeichnet.",
@@ -103,7 +108,8 @@
           "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle",
           "ocean_account_id": "OCEAN-Konto oder Wallet"
         },
-        "title": "OCEAN-Konto konfigurieren"
+        "title": "OCEAN-Konto konfigurieren",
+        "description": "Vorschlag aus der Miner-Firmware: {detected_account}. Er kann vor der Verbindungsprüfung korrigiert werden."
       },
       "complete_workers": {
         "data": {
@@ -140,6 +146,7 @@
   },
   "options": {
     "error": {
+      "invalid_discovery_network": "Gib ein privates IPv4-Netz mit höchstens 254 Hosts ein.",
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden.",
       "invalid_ocean_scan_interval": "Wähle ein Intervall von 60 bis 86400 Sekunden.",
@@ -162,6 +169,7 @@
           "ocean_history_interval": "OCEAN-Historie-Abfrageintervall (Sekunden)",
           "ocean_account_interval": "OCEAN-Konto-Abfrageintervall (Sekunden)",
           "scan_interval": "Abfrageintervall (Sekunden)",
+          "miner_discovery_network": "Bevorzugtes privates Discovery-Netz",
           "worker_miner_id": "Zuzuordnender Miner",
           "worker_id": "OCEAN-Worker-Kennung"
         },

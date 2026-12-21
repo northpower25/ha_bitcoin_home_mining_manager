@@ -34,7 +34,8 @@ PAYLOAD = json.loads(
 
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_successful_user_flow(hass, aioclient_mock) -> None:
-    aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
+    host = "127.0.0.1"
+    aioclient_mock.get(f"http://{host}/api/system/info", json=PAYLOAD)
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -50,13 +51,13 @@ async def test_successful_user_flow(hass, aioclient_mock) -> None:
         result["flow_id"], {CONF_MINER_METHOD: "manual"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "miner.local"}
+        result["flow_id"], {"host": host}
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["miner_id"].startswith("axeos-")
     assert result["data"][CONF_PROVIDER_TYPE] == ENTRY_TYPE_MINER
-    assert result["result"].unique_id == parse_identity(PAYLOAD, "miner.local").miner_id
+    assert result["result"].unique_id == parse_identity(PAYLOAD, host).miner_id
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -163,3 +164,41 @@ async def test_discovery_marks_existing_and_validates_before_adoption(
         if marker.schema == "host"
     )
     assert "configured" in selector_config["options"][0]["label"]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_discovery_without_results_keeps_manual_fallback(
+    hass, monkeypatch
+) -> None:
+    async def discover(_session, _network):
+        return ()
+
+    async def suggest_network():
+        return "10.0.0.0/24"
+
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow.async_discover_miners",
+        discover,
+    )
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow.async_suggest_local_network",
+        suggest_network,
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: MINER_METHOD_DISCOVERY}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_DISCOVERY_NETWORK: "10.0.0.0/24"}
+    )
+
+    assert result["step_id"] == "miner_no_results"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: "manual"}
+    )
+    assert result["step_id"] == "miner_manual"

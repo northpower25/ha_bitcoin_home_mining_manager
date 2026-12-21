@@ -16,6 +16,7 @@ from custom_components.bitcoin_home_mining_manager.services.worker_matching impo
     WorkerMatchClassification,
     match_ocean_pool_configurations,
     match_worker,
+    parse_ocean_pool_username,
 )
 
 NOW = datetime(2025, 1, 1, tzinfo=UTC)
@@ -125,12 +126,13 @@ def test_duplicate_worker_candidates_are_retained_as_conflict() -> None:
         )
 
     assert {mapping.status.value for mapping in storage.mappings} == {"conflict"}
-    assert not storage.mark_automatic_missing(
+    assert storage.mark_automatic_missing(
         "ocean",
         "account",
         {"account.worker"},
         {"miner-a", "miner-b"},
     )
+    assert {mapping.status.value for mapping in storage.mappings} == {"stale"}
 
 
 def test_ocean_configuration_matches_exact_provider_account_and_worker() -> None:
@@ -209,6 +211,15 @@ def test_non_ocean_host_does_not_create_automatic_mapping() -> None:
     )
 
     assert result.classification is WorkerMatchClassification.UNMAPPED
+
+
+def test_ocean_username_is_split_only_for_ocean_host() -> None:
+    assert parse_ocean_pool_username("mine.ocean.xyz", "account.worker-a") == (
+        "account",
+        "worker-a",
+    )
+    assert parse_ocean_pool_username("another.pool.invalid", "account.worker-a") is None
+    assert parse_ocean_pool_username("mine.ocean.xyz", "account-without-worker") is None
 
 
 def test_stale_reconciliation_preserves_unloaded_miner_mapping() -> None:
