@@ -19,6 +19,7 @@ from ..models import (
     MinerConnectionState,
     MinerIdentity,
     MinerInvalidDataError,
+    MinerPoolConfiguration,
     MinerProtocolError,
     MinerSnapshot,
     MinerTimeoutError,
@@ -221,7 +222,50 @@ def parse_snapshot(
         uptime_seconds=_counter(payload.get("uptimeSeconds"), "uptimeSeconds"),
         active_pool=_optional_text(payload, "stratumURL"),
         observed_at=now,
+        pool_configurations=parse_pool_configurations(payload),
     )
+
+
+def parse_pool_configurations(
+    payload: dict[str, Any],
+) -> tuple[MinerPoolConfiguration, ...]:
+    """Read supported AxeOS-style primary and secondary pool fields."""
+    configurations: list[MinerPoolConfiguration] = []
+    field_sets = (
+        (0, "stratumURL", "stratumPort", "stratumUser", "isStratumConnected"),
+        (
+            1,
+            "fallbackStratumURL",
+            "fallbackStratumPort",
+            "fallbackStratumUser",
+            "isFallbackStratumConnected",
+        ),
+        (
+            1,
+            "stratumURL2",
+            "stratumPort2",
+            "stratumUser2",
+            "isStratumConnected2",
+        ),
+    )
+    for priority, host_field, port_field, user_field, connection_field in field_sets:
+        host = _optional_text(payload, host_field)
+        if host is None or any(
+            configuration.priority == priority and configuration.host == host
+            for configuration in configurations
+        ):
+            continue
+        port = _optional_port(payload, port_field, host)
+        configurations.append(
+            MinerPoolConfiguration(
+                priority=priority,
+                host=_without_port(host),
+                port=port,
+                username=_optional_text(payload, user_field),
+                connected=_optional_bool(payload, connection_field),
+            )
+        )
+    return tuple(configurations)
 
 
 def _numeric_measurement(
@@ -279,3 +323,32 @@ def _optional_text(payload: dict[str, Any], field: str) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _optional_port(payload: dict[str, Any], field: str, host: str) -> int | None:
+    value = payload.get(field)
+    if value is not None and value != "":
+        if isinstance(value, bool):
+            return None
+        try:
+            port = int(value)
+        except (TypeError, ValueError):
+            return None
+        return port if 1 <= port <= 65535 else None
+    if ":" not in host.rsplit("/", 1)[-1]:
+        return None
+    raw_port = host.rsplit(":", 1)[-1]
+    return int(raw_port) if raw_port.isdigit() and 1 <= int(raw_port) <= 65535 else None
+
+
+def _without_port(host: str) -> str:
+    if host.count(":") == 1:
+        candidate, raw_port = host.rsplit(":", 1)
+        if raw_port.isdigit():
+            return candidate
+    return host
+
+
+def _optional_bool(payload: dict[str, Any], field: str) -> bool | None:
+    value = payload.get(field)
+    return value if isinstance(value, bool) else None

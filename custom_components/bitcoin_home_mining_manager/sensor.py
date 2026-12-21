@@ -168,7 +168,8 @@ async def async_setup_entry(
                     OceanAccountQualitySensor(runtime),
                 ]
             )
-            known_workers: set[tuple[str, int]] = set()
+            known_worker_windows: set[tuple[str, int]] = set()
+            known_workers: set[str] = set()
 
             def add_worker_entities() -> None:
                 data = runtime.account.data
@@ -176,13 +177,18 @@ async def async_setup_entry(
                     return
                 entities = []
                 for worker in data.workers:
+                    if worker.worker_id not in known_workers:
+                        known_workers.add(worker.worker_id)
+                        entities.append(
+                            OceanWorkerActivitySensor(runtime, worker.worker_id)
+                        )
                     for measurement in worker.hashrates:
                         if measurement.window_seconds is None:
                             continue
                         identity = (worker.worker_id, measurement.window_seconds)
-                        if identity in known_workers:
+                        if identity in known_worker_windows:
                             continue
-                        known_workers.add(identity)
+                        known_worker_windows.add(identity)
                         entities.append(
                             OceanWorkerHashrateSensor(
                                 runtime,
@@ -309,7 +315,7 @@ class MinerSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Hide unavailable and invalid values while retaining the entity."""
-        if not super().available:
+        if not super().available and not self.coordinator.has_recent_data:
             return False
         snapshot = self.coordinator.data
         measurement = getattr(snapshot, self.entity_description.key, None)
@@ -619,6 +625,36 @@ class OceanWorkerHashrateSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self) -> bool:
         return super().available and self.native_value is not None
+
+
+class OceanWorkerActivitySensor(CoordinatorEntity, SensorEntity):
+    """Retain a logical worker and expose inactivity after successful removal."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ocean_worker_activity"
+
+    def __init__(self, runtime: OceanRuntimeData, worker_id: str) -> None:
+        super().__init__(runtime.account)
+        self._worker_id = worker_id
+        worker_digest = sha256(worker_id.encode()).hexdigest()[:24]
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:worker:{worker_digest}:activity"
+        )
+        self._attr_device_info = {
+            "identifiers": {
+                (DOMAIN, f"{runtime.provider_instance_id}:worker:{worker_digest}")
+            },
+            "manufacturer": "OCEAN",
+            "model": "Mining worker",
+            "via_device": (DOMAIN, runtime.provider_instance_id),
+        }
+
+    @property
+    def native_value(self) -> str:
+        for worker in self.coordinator.data.workers:
+            if worker.worker_id == self._worker_id:
+                return worker.activity.value
+        return "inactive"
 
 
 def _ocean_account_device_info(runtime: OceanRuntimeData) -> dict[str, Any]:

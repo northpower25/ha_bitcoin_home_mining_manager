@@ -15,7 +15,8 @@
       "unknown_source": "Select a configured Mempool source.",
       "invalid_response": "The miner returned an invalid response.",
       "unsupported_firmware": "This firmware is not supported.",
-      "unknown": "An unexpected error occurred."
+      "unknown": "An unexpected error occurred.",
+      "no_components": "Select at least one component."
     },
     "step": {
       "reconfigure": {
@@ -57,6 +58,42 @@
         },
         "description": "Use an existing Mempool entry for pool data and add one explicit OCEAN account for read-only account and worker telemetry.",
         "title": "Add OCEAN account"
+      },
+      "complete": {
+        "data": {
+          "setup_mempool": "Configure a Mempool data source",
+          "setup_miner": "Add a physical miner",
+          "setup_pool": "Configure an OCEAN pool account"
+        },
+        "description": "Choose the components to configure in this connected setup.",
+        "title": "Complete setup"
+      },
+      "complete_mempool": {
+        "data": {
+          "mempool_base_url": "Mempool base URL",
+          "mempool_currencies": "BTC fiat currencies"
+        },
+        "title": "Configure Mempool"
+      },
+      "complete_miner": {
+        "data": {
+          "host": "Miner host or IP address"
+        },
+        "title": "Add physical miner"
+      },
+      "complete_ocean": {
+        "data": {
+          "ocean_mempool_entry_id": "Shared Mempool source",
+          "ocean_account_id": "OCEAN account or wallet"
+        },
+        "title": "Configure OCEAN account"
+      },
+      "complete_summary": {
+        "data": {
+          "complete_confirm": "Create the selected components"
+        },
+        "description": "Components are stored separately so their identities and devices can be changed independently.",
+        "title": "Review complete setup"
       }
     }
   },
@@ -65,7 +102,8 @@
       "options": {
         "miner": "Home Miner",
         "mempool": "Bitcoin network / Mempool",
-        "pool_account": "OCEAN mining pool"
+        "pool_account": "OCEAN mining pool",
+        "complete": "Complete setup"
       }
     }
   },
@@ -73,7 +111,12 @@
     "error": {
       "invalid_currency": "Select at least one supported currency.",
       "invalid_scan_interval": "Choose an interval from 5 to 300 seconds.",
-      "invalid_ocean_scan_interval": "Choose an interval from 60 to 86400 seconds."
+      "invalid_ocean_scan_interval": "Choose an interval from 60 to 86400 seconds.",
+      "incomplete_worker_mapping": "Select both a miner and a worker.",
+      "worker_assignment_unavailable": "Load the pool account and refresh its workers before assigning one.",
+      "unknown_miner": "Select a configured miner.",
+      "unknown_worker": "Select a worker returned by the pool account.",
+      "worker_already_assigned": "This worker already has a manual miner assignment."
     },
     "step": {
       "init": {
@@ -87,7 +130,9 @@
           "ocean_blocks_interval": "OCEAN blocks polling interval (seconds)",
           "ocean_history_interval": "OCEAN history polling interval (seconds)",
           "ocean_account_interval": "OCEAN account polling interval (seconds)",
-          "scan_interval": "Polling interval (seconds)"
+          "scan_interval": "Polling interval (seconds)",
+          "worker_miner_id": "Miner to associate",
+          "worker_id": "OCEAN worker identifier"
         },
         "title": "Data source options"
       }
@@ -131,6 +176,7 @@
       "ocean_worker_hashrate_3600s": {"name": "Worker hashrate (1 hour)"},
       "ocean_worker_hashrate_43200s": {"name": "Worker hashrate (12 hours)"},
       "ocean_worker_hashrate_86400s": {"name": "Worker hashrate (24 hours)"},
+      "ocean_worker_activity": {"name": "Worker activity"},
       "ocean_last_block_height": {"name": "Last block height"},
       "ocean_last_block_time": {"name": "Last block time"},
       "ocean_network_share": {"name": "Network share"},

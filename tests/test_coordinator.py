@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,10 @@ from custom_components.bitcoin_home_mining_manager.coordinator import (
     MinerDataUpdateCoordinator,
 )
 from custom_components.bitcoin_home_mining_manager.models import MinerTimeoutError
+from custom_components.bitcoin_home_mining_manager.sensor import (
+    DESCRIPTIONS,
+    MinerSensor,
+)
 
 PAYLOAD = json.loads(
     (
@@ -63,6 +68,20 @@ async def test_coordinator_rejects_endpoint_identity_change(hass) -> None:
     )
     with pytest.raises(UpdateFailed, match="MinerIdentityConflictError"):
         await coordinator._async_update_data()
+
+
+async def test_recent_snapshot_survives_short_provider_outage(hass) -> None:
+    coordinator = MinerDataUpdateCoordinator(
+        hass, StubAdapter(), SNAPSHOT.identity.miner_id, 5
+    )
+    coordinator.async_set_updated_data(SNAPSHOT)
+    coordinator.last_update_success = False
+    coordinator.last_successful_update = datetime.now(UTC) - timedelta(seconds=4)
+
+    assert coordinator.has_recent_data
+    assert MinerSensor(coordinator, DESCRIPTIONS[0]).available
+    coordinator.last_successful_update = datetime.now(UTC) - timedelta(seconds=11)
+    assert not coordinator.has_recent_data
 
 
 @pytest.mark.parametrize("interval", [0, 4, 301])

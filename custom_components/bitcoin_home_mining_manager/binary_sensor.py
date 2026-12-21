@@ -61,12 +61,10 @@ class MinerConnectivity(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        """Require a successful poll and a known connection state."""
+        """Retain recent known connectivity through a short provider outage."""
         return (
-            super().available
-            and self.coordinator.data.connection_state
-            is not MinerConnectionState.UNKNOWN
-        )
+            super().available or self.coordinator.has_recent_data
+        ) and self.coordinator.data.connection_state is not MinerConnectionState.UNKNOWN
 
     @property
     def is_on(self) -> bool | None:

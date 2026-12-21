@@ -63,3 +63,30 @@ def test_realistic_mac_addr_survives_host_change() -> None:
     second = parse_identity(payload, "10.0.0.11")
     assert first.miner_id == second.miner_id
     assert first.identity_source == "axeos-macAddr"
+
+
+def test_pool_configuration_is_normalized_from_synthetic_fields() -> None:
+    payload = load_fixture("system_info_valid.json")
+    payload.update(
+        {
+            "stratumUser": "bc1qsynthetic.worker-a",
+            "isStratumConnected": True,
+            "fallbackStratumURL": "backup.pool.invalid",
+            "fallbackStratumPort": 4333,
+            "fallbackStratumUser": "account.worker-b",
+        }
+    )
+
+    snapshot = parse_snapshot(payload, parse_identity(payload, "miner.local"))
+
+    assert len(snapshot.pool_configurations) == 2
+    primary, fallback = snapshot.pool_configurations
+    assert (primary.host, primary.port, primary.priority) == (
+        "private.pool.invalid",
+        3333,
+        0,
+    )
+    assert primary.username == "bc1qsynthetic.worker-a"
+    assert primary.connected is True
+    assert fallback.port == 4333
+    assert fallback.username == "account.worker-b"

@@ -7,6 +7,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bitcoin_home_mining_manager import async_migrate_entry
 from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
     parse_identity,
 )
@@ -19,6 +20,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
     DOMAIN,
+    LEGACY_CONF_ENTRY_TYPE,
 )
 
 PAYLOAD = json.loads(
@@ -88,3 +90,22 @@ async def test_option_change_reloads_coordinator_interval(hass, aioclient_mock) 
     await hass.async_block_till_done()
 
     assert entry.runtime_data.coordinator.configured_scan_interval == 60
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_legacy_entry_migrates_without_changing_identity(hass) -> None:
+    entry = config_entry()
+    data = dict(entry.data)
+    data[LEGACY_CONF_ENTRY_TYPE] = "miner"
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        unique_id=entry.unique_id,
+        data=data,
+    )
+    entry.add_to_hass(hass)
+
+    assert await async_migrate_entry(hass, entry)
+    assert entry.version == 2
+    assert entry.data["provider_type"] == "miner"
+    assert entry.unique_id == entry.data[CONF_MINER_ID]

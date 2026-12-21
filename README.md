@@ -10,7 +10,8 @@ AxeOS-style miners through `/api/system/info`.
 
 ## Features
 
-- Multi-step UI setup with independent Home Miner and Mempool provider paths
+- Multi-step UI setup with independent components or one connected complete
+  Mempool, Home Miner, and pool-account path
 - Provider-specific host/URL validation and stable duplicate checks
 - Multiple independently polled config entries
 - Configurable 5–300 second polling interval (30 seconds by default)
@@ -25,8 +26,11 @@ AxeOS-style miners through `/api/system/info`.
 - Read-only OCEAN pool statistics using an existing Mempool provider, with
   pool hashrate in EH/s, network share, 24-hour/7-day block counts, and latest
   block height/time, plus independently configurable polling intervals
-- Home Assistant storage for future worker mappings while the OCEAN worker
-  adapter remains unwired
+- Read-only dynamic OCEAN account and worker telemetry for explicitly
+  configured accounts, with Home Assistant storage for relationships
+- Conservative automatic and manual association of OCEAN workers with known
+  miners when the local Stratum username uniquely matches the configured
+  account; mappings remain stored when workers temporarily disappear
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 
@@ -42,9 +46,10 @@ HTTP, and requests have a 10-second timeout.
 - Network access from Home Assistant to the miner
 
 Specific AxeOS firmware and miner-model compatibility remains unverified.
-The OCEAN worker/account adapter follows attributable official MDK evidence but
-is not wired into Home Assistant polling. No worker entities or account
-credentials are exposed.
+The OCEAN worker/account adapter is limited to its documented read-only
+endpoints. Account data is public by identifier, and worker entities do not
+expose account or raw worker identifiers in their entity IDs. No account
+credentials are accepted.
 
 ## Installation
 

@@ -42,6 +42,12 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The optional OCEAN JSON contract probe now accepts errorless 200 envelopes,
   reports dynamic windows and timestamps, and separates schema, field,
   terms, and production decisions. It has no live CI dependency.
+- AxeOS snapshots now retain available primary/secondary Stratum configuration.
+  Exact, OCEAN-account-scoped matches automatically create worker mappings;
+  operators can override mappings from pool-account options while historical
+  automatic mappings become stale instead of being deleted.
+- Config-entry version 2 migration normalizes legacy provider types without
+  changing existing entry, device, or entity identities.
 
 ### Compatibility
 
@@ -71,6 +77,8 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Fixed Mempool initialization by normalizing the difficulty endpoint's
   millisecond retarget timestamp, accepting the documented text block-height
   response, and isolating optional network metrics.
+- Miner telemetry remains available with a recent validated snapshot during a
+  brief outage instead of immediately marking every sensor unavailable.
 
 ### Security
 

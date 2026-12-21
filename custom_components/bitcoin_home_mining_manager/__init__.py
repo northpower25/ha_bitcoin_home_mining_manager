@@ -74,8 +74,14 @@ from .models import (
     MinerIdentityConflictError,
     MinerProtocolError,
     MinerTimeoutError,
+    WorkerMapping,
+    WorkerMappingSource,
 )
-from .services.worker_matching import HomeAssistantWorkerMappingStore
+from .services.worker_matching import (
+    HomeAssistantWorkerMappingStore,
+    WorkerMatchClassification,
+    match_ocean_pool_configurations,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -146,13 +152,33 @@ class IntegrationData:
 
     device_manager: DeviceManager
     entries: dict[str, RuntimeData | MempoolRuntimeData | OceanRuntimeData]
+    mappings: HomeAssistantWorkerMappingStore
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Initialize integration-wide, instance-local storage."""
-    hass.data.setdefault(
-        DOMAIN, IntegrationData(device_manager=DeviceManager(), entries={})
-    )
+    if DOMAIN not in hass.data:
+        mappings = HomeAssistantWorkerMappingStore(hass)
+        await mappings.async_load()
+        hass.data[DOMAIN] = IntegrationData(
+            device_manager=DeviceManager(), entries={}, mappings=mappings
+        )
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Normalize legacy provider data without changing durable identities."""
+    if entry.version > 2:
+        return False
+    if entry.version < 2:
+        data = dict(entry.data)
+        data.setdefault(
+            CONF_PROVIDER_TYPE,
+            data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+        )
+        hass.config_entries.async_update_entry(
+            entry, data=data, version=2, minor_version=1
+        )
     return True
 
 
@@ -316,11 +342,9 @@ async def _async_setup_ocean_entry(
             ),
         )
     coordinators = (info, blocks, history, account)
-    mappings = HomeAssistantWorkerMappingStore(hass)
     remove_update_listener: Callable[[], None] | None = None
     setup_complete = False
     try:
-        await mappings.async_load()
         for coordinator in coordinators:
             if coordinator is None:
                 continue
@@ -334,13 +358,25 @@ async def _async_setup_ocean_entry(
             provider_id,
             mempool_entry_id,
             remove_update_listener,
-            mappings,
+            integration.mappings,
             worker_provider,
             account,
         )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        if account is not None:
+            await _async_sync_ocean_worker_mappings(hass, integration, runtime, entry)
+            entry.async_on_unload(
+                account.async_add_listener(
+                    lambda: hass.async_create_task(
+                        _async_sync_ocean_worker_mappings(
+                            hass, integration, runtime, entry
+                        ),
+                        f"{DOMAIN} worker mapping {entry.entry_id}",
+                    )
+                )
+            )
         setup_complete = True
     finally:
         if not setup_complete:
@@ -469,6 +505,71 @@ async def _async_initialize_mempool_coordinator(
         coordinator.logger.debug(
             "Provider coordinator remains unavailable until a later refresh"
         )
+
+
+async def _async_sync_ocean_worker_mappings(
+    hass: HomeAssistant,
+    integration: IntegrationData,
+    runtime: OceanRuntimeData,
+    entry: ConfigEntry,
+) -> None:
+    """Reconcile configured miner pool users with one successful OCEAN update."""
+    if runtime.account is None or runtime.account.data is None:
+        return
+    account_id = entry.data.get(CONF_OCEAN_ACCOUNT_ID)
+    if not isinstance(account_id, str) or not account_id:
+        return
+    workers = runtime.account.data.workers
+    mappings = runtime.mappings.mappings
+    proposals: dict[str, list[WorkerMapping]] = {}
+    loaded_miner_ids: set[str] = set()
+    matched_miner_ids: set[str] = set()
+    reserved_workers = {
+        mapping.worker_id
+        for mapping in mappings
+        if mapping.pool_id == "ocean"
+        and mapping.account_id == account_id
+        and mapping.source is WorkerMappingSource.MANUAL
+    }
+    for miner_runtime in integration.entries.values():
+        if not isinstance(miner_runtime, RuntimeData):
+            continue
+        snapshot = miner_runtime.coordinator.data
+        if snapshot is None:
+            continue
+        loaded_miner_ids.add(snapshot.identity.miner_id)
+        if any(
+            mapping.miner_id == snapshot.identity.miner_id
+            and mapping.pool_id == "ocean"
+            and mapping.account_id == account_id
+            and mapping.mapping_source is WorkerMappingSource.MANUAL
+            for mapping in mappings
+        ):
+            continue
+        result = match_ocean_pool_configurations(
+            snapshot.identity.miner_id,
+            snapshot.pool_configurations,
+            workers,
+            account_id,
+        )
+        if (
+            result.classification is WorkerMatchClassification.MATCHED
+            and result.mapping is not None
+            and result.mapping.worker_id not in reserved_workers
+        ):
+            proposals.setdefault(result.mapping.worker_id, []).append(result.mapping)
+    for candidates in proposals.values():
+        if len(candidates) != 1:
+            continue
+        mapping = candidates[0]
+        await runtime.mappings.async_set_automatic(mapping)
+        matched_miner_ids.add(mapping.miner_id)
+    await runtime.mappings.async_reconcile_automatic(
+        "ocean",
+        account_id,
+        {worker.worker_id for worker in workers},
+        loaded_miner_ids - matched_miner_ids,
+    )
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
