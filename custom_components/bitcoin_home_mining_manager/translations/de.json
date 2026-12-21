@@ -7,6 +7,8 @@
     },
     "error": {
       "cannot_connect": "Der Miner kann nicht erreicht werden.",
+      "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
+      "invalid_url": "Gib eine absolute HTTP- oder HTTPS-Mempool-URL ein.",
       "identity_conflict": "Der Host identifiziert einen anderen Miner.",
       "invalid_response": "Der Miner hat eine ungültige Antwort geliefert.",
       "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
@@ -19,20 +21,29 @@
         "title": "Miner-Host aktualisieren"
       },
       "user": {
-        "data": {"host": "Host oder IP-Adresse"},
-        "description": "Mit der lokalen schreibgeschützten AxeOS-API verbinden.",
-        "title": "Bitcoin-Miner hinzufügen"
+        "data": {
+          "entry_type": "Anbietertyp",
+          "host": "Miner-Host oder IP-Adresse",
+          "mempool_base_url": "Mempool-Basis-URL",
+          "mempool_currencies": "BTC-Fiatwährungen"
+        },
+        "description": "Einen lokalen schreibgeschützten AxeOS-Miner oder einen unabhängigen Mempool-Anbieter hinzufügen.",
+        "title": "Bitcoin-Datenquelle hinzufügen"
       }
     }
   },
   "options": {
     "error": {
+      "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden."
     },
     "step": {
       "init": {
-        "data": {"scan_interval": "Abfrageintervall (Sekunden)"},
-        "title": "Miner-Optionen"
+        "data": {
+          "mempool_currencies": "BTC-Fiatwährungen",
+          "scan_interval": "Abfrageintervall (Sekunden)"
+        },
+        "title": "Datenquellen-Optionen"
       }
     }
   },
@@ -45,6 +56,15 @@
       "chip_temperature": {"name": "Chiptemperatur"},
       "fan_speed": {"name": "Lüfterdrehzahl"},
       "hashrate": {"name": "Hashrate"},
+      "block_height": {"name": "Blockhöhe"},
+      "btc_price_eur": {"name": "Bitcoin-Preis"},
+      "btc_price_usd": {"name": "Bitcoin-Preis"},
+      "difficulty_adjustment": {"name": "Schwierigkeitspassung"},
+      "estimated_retarget": {"name": "Geschätzte Neufestlegung"},
+      "network_difficulty": {"name": "Netzwerk-Schwierigkeit"},
+      "network_hashrate": {"name": "Netzwerk-Hashrate"},
+      "retarget_progress": {"name": "Fortschritt Neufestlegung"},
+      "retarget_remaining_blocks": {"name": "Verbleibende Blöcke"},
       "power": {"name": "Leistungsaufnahme"},
       "rejected_shares": {"name": "Abgelehnte Shares"},
       "uptime": {"name": "Betriebszeit"},

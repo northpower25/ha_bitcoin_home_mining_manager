@@ -1,5 +1,20 @@
 # Entity contracts
 
+## Mempool entities (M01)
+
+Mempool entity unique IDs are:
+
+```text
+bitcoin_home_mining_manager:{provider_instance_id}:{metric_key}
+```
+
+The provider ID is derived from a normalized base URL. Mempool entities are
+independent of miner identities and include `btc_price_eur`, `btc_price_usd`,
+`block_height`, `network_hashrate`, `network_difficulty`,
+`difficulty_adjustment`, `retarget_remaining_blocks`, `retarget_progress`, and
+`estimated_retarget`. EUR and USD are fetched by one shared request and exposed
+in parallel when selected. Home Assistant determines final entity IDs.
+
 ## Device model
 
 One Home Assistant config entry represents one miner. The device registry uses

@@ -13,15 +13,28 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .adapters import create_adapter
+from .adapters.bitcoin import MempoolProvider
 from .const import (
+    CONF_ENTRY_TYPE,
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
+    CONF_MEMPOOL_BASE_URL,
+    CONF_MEMPOOL_CURRENCIES,
     CONF_MINER_ID,
+    CONF_PROVIDER_INSTANCE_ID,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ENTRY_TYPE_MEMPOOL,
+    ENTRY_TYPE_MINER,
+    MEMPOOL_CURRENCIES,
 )
 from .coordinator import MinerDataUpdateCoordinator
+from .coordinators import (
+    MempoolDifficultyCoordinator,
+    MempoolNetworkCoordinator,
+    MempoolPricesCoordinator,
+)
 from .device_manager import DeviceManager
 from .models import (
     MinerConnectionError,
@@ -43,11 +56,24 @@ class RuntimeData:
 
 
 @dataclass(slots=True)
+class MempoolRuntimeData:
+    """Typed runtime state for one Mempool config entry."""
+
+    provider: MempoolProvider
+    prices: MempoolPricesCoordinator
+    network: MempoolNetworkCoordinator
+    difficulty: MempoolDifficultyCoordinator
+    provider_instance_id: str
+    base_url: str
+    remove_update_listener: Callable[[], None]
+
+
+@dataclass(slots=True)
 class IntegrationData:
     """Mutable runtime state scoped to one Home Assistant instance."""
 
     device_manager: DeviceManager
-    entries: dict[str, RuntimeData]
+    entries: dict[str, RuntimeData | MempoolRuntimeData]
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -59,10 +85,12 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry[RuntimeData]
+    hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
 ) -> bool:
-    """Set up one miner and its entities."""
+    """Set up one miner or independent Mempool provider and its entities."""
     integration: IntegrationData = hass.data[DOMAIN]
+    if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+        return await _async_setup_mempool_entry(hass, entry, integration)
     adapter = create_adapter(
         entry.data[CONF_FIRMWARE_FAMILY],
         async_get_clientsession(hass),
@@ -102,16 +130,68 @@ async def async_setup_entry(
 
 
 async def async_unload_entry(
-    hass: HomeAssistant, entry: ConfigEntry[RuntimeData]
+    hass: HomeAssistant, entry: ConfigEntry[RuntimeData | MempoolRuntimeData]
 ) -> bool:
-    """Unload one miner without affecting other config entries."""
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+    """Unload one provider without affecting other config entries."""
+    is_mempool = entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL
+    platforms = (Platform.SENSOR,) if is_mempool else PLATFORMS
+    if not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
     integration: IntegrationData = hass.data[DOMAIN]
+    if is_mempool:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, MempoolRuntimeData)
+        integration.entries.pop(entry.entry_id, None)
+        for coordinator in (runtime.prices, runtime.network, runtime.difficulty):
+            await coordinator.async_shutdown()
+        await runtime.provider.async_close()
+        runtime.remove_update_listener()
+        return True
     integration.device_manager.unregister(entry.entry_id)
     integration.entries.pop(entry.entry_id, None)
     await entry.runtime_data.coordinator.async_shutdown()
     entry.runtime_data.remove_update_listener()
+    return True
+
+
+async def _async_setup_mempool_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    integration: IntegrationData,
+) -> bool:
+    """Set up independently polled coordinators sharing one cache."""
+    provider = MempoolProvider(
+        async_get_clientsession(hass), entry.data[CONF_MEMPOOL_BASE_URL]
+    )
+    provider_id = entry.data[CONF_PROVIDER_INSTANCE_ID]
+    if provider.provider_instance_id != provider_id:
+        await provider.async_close()
+        raise ConfigEntryNotReady("Mempool provider identity changed")
+    currencies = tuple(entry.options.get(CONF_MEMPOOL_CURRENCIES, MEMPOOL_CURRENCIES))
+    prices = MempoolPricesCoordinator(hass, provider, currencies, provider_id)
+    network = MempoolNetworkCoordinator(hass, provider, provider_id)
+    difficulty = MempoolDifficultyCoordinator(hass, provider, provider_id)
+    try:
+        for coordinator in (prices, network, difficulty):
+            await coordinator.async_config_entry_first_refresh()
+        runtime = MempoolRuntimeData(
+            provider,
+            prices,
+            network,
+            difficulty,
+            provider_id,
+            entry.data[CONF_MEMPOOL_BASE_URL],
+            entry.add_update_listener(async_reload_entry),
+        )
+        entry.runtime_data = runtime
+        integration.entries[entry.entry_id] = runtime
+        await hass.config_entries.async_forward_entry_setups(entry, (Platform.SENSOR,))
+    except Exception:
+        integration.entries.pop(entry.entry_id, None)
+        for coordinator in (prices, network, difficulty):
+            await coordinator.async_shutdown()
+        await provider.async_close()
+        raise
     return True
 
 

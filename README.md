@@ -18,6 +18,9 @@ AxeOS-style miners through `/api/system/info`.
 - Typed normalization, capability declarations, and privacy-preserving
   diagnostics
 - English and German entity/config-flow translations
+- Independent public or local Mempool providers with BTC/EUR and BTC/USD
+  prices, block height, network hashrate/difficulty, and retarget estimates
+- Shared response cache with bounded TTL and in-flight request deduplication
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 
@@ -87,7 +90,9 @@ pytest
 
 Fixtures under `tests/fixtures/axeos/` are synthetic and used only for offline
 tests. They contain invented identities and values and do not establish
-hardware/firmware compatibility.
+hardware/firmware compatibility. `tests/fixtures/mempool/` is likewise
+synthetic and requires verification against the selected real Mempool instance;
+no live network requests are made by tests.
 
 ## Safety
 

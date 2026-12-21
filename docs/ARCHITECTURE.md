@@ -18,6 +18,11 @@
 entry stores typed runtime data in `entry.runtime_data`. Setup and unload are
 entry-scoped so one miner does not own another miner's lifecycle.
 
+Mempool entries use the same entry-scoped runtime contract but own a read-only
+provider, a cache, and three coordinators. The provider executes endpoint
+requests; price, network, and difficulty coordinators translate errors
+independently. Mempool state has no dependency on miner runtime state.
+
 ## Request path
 
 1. The config flow or coordinator invokes an `AxeOSAdapter` operation.
