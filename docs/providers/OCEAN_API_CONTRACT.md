@@ -59,3 +59,10 @@ Until attributable evidence covers every item above, the contract remains
 `CONTRACT_UNVERIFIED` / `UNSUPPORTED`. The remaining discovery and verification
 work is tracked in [issue #13](https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues/13);
 enabling worker calls before that work is complete is explicitly out of scope.
+
+The commit-fixed DeepSea source analysis, API matrix, provenance classification,
+gap analysis, architecture/entity proposal, test plan, and paste-ready issue
+addition are recorded in
+[M02 OCEAN API issue supplement](../M02_OCEAN_ISSUE_SUPPLEMENT.md). Source-code
+evidence there is not a live API guarantee and does not change the unsupported
+production status.

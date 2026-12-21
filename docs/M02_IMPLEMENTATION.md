@@ -40,3 +40,8 @@ contract remains unsupported. The persistence layer stores opaque identifiers
 only; diagnostics export aggregate status counts, not account or worker IDs.
 
 See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
+
+The source-code analysis, gap analysis, proposed HA entities, offline test plan,
+and paste-ready addition for issue #11 are documented in
+[M02 OCEAN API issue supplement](M02_OCEAN_ISSUE_SUPPLEMENT.md). It does not
+enable OCEAN worker/account requests or change the current contract status.
