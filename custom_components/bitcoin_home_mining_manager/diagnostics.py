@@ -7,11 +7,12 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import MempoolRuntimeData, OceanRuntimeData, RuntimeData
+from . import EnergyRuntimeData, MempoolRuntimeData, OceanRuntimeData, RuntimeData
 from .const import (
     CONF_PROVIDER_TYPE,
     CORE_SCHEMA_VERSION,
     DOMAIN,
+    ENTRY_TYPE_ENERGY,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
@@ -23,9 +24,76 @@ from .models import CapabilityId
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
+    entry: ConfigEntry[
+        RuntimeData | MempoolRuntimeData | OceanRuntimeData | EnergyRuntimeData
+    ],
 ) -> dict[str, Any]:
     """Return allow-listed diagnostics without hostnames or provider payloads."""
+    if (
+        entry.data.get(
+            CONF_PROVIDER_TYPE,
+            entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+        )
+        == ENTRY_TYPE_ENERGY
+    ):
+        runtime = entry.runtime_data
+        assert isinstance(runtime, EnergyRuntimeData)
+        snapshot = runtime.coordinator.data
+        return {
+            "integration": {
+                "domain": DOMAIN,
+                "schema_version": CORE_SCHEMA_VERSION,
+                "version": "0.1.0-dev",
+            },
+            "provider": {
+                "type": ENTRY_TYPE_ENERGY,
+                "provider_instance_id": runtime.provider_instance_id,
+                "tariff_type": runtime.profile.tariff_type.value,
+                "assignment_scope": runtime.assignment.scope.value,
+                "assignment_status": (
+                    "conflict"
+                    if runtime.assignment.scope.value == "group"
+                    and runtime.assignment.priority is None
+                    else "configured"
+                ),
+                "enabled": runtime.profile.enabled,
+                "fallback_enabled": runtime.profile.fallback_enabled,
+                "currency": runtime.profile.currency,
+                "persistence_version": 1,
+            },
+            "sites": {
+                "count": 1 if runtime.assignment.scope.value == "site" else 0,
+                "site_id_exported": False,
+            },
+            "miners": {
+                "assigned_count": len(runtime.miner_ids),
+                "miner_ids_exported": False,
+                "measurement_source": "not_configured",
+            },
+            "data": {
+                "quality": (
+                    snapshot.quality.value if snapshot is not None else "unavailable"
+                ),
+                "interval_count": (
+                    len(snapshot.intervals) if snapshot is not None else 0
+                ),
+                "missing_intervals_exported": False,
+                "last_update": _isoformat(
+                    snapshot.observed_at if snapshot is not None else None
+                ),
+                "last_error_class": (
+                    runtime.coordinator.last_exception.__class__.__name__
+                    if runtime.coordinator.last_exception is not None
+                    else None
+                ),
+            },
+            "privacy": {
+                "entity_ids_exported": False,
+                "raw_attributes_exported": False,
+                "prices_exported": False,
+                "read_only": True,
+            },
+        }
     if entry.data.get(
         CONF_PROVIDER_TYPE,
         entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),

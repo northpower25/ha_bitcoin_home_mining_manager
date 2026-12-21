@@ -3,6 +3,21 @@
 from .bitcoin_network import BitcoinDifficultySnapshot, BitcoinNetworkSnapshot
 from .bitcoin_price import BitcoinPrice, BitcoinPriceSnapshot
 from .capabilities import Capability, CapabilityId, CapabilitySet, SupportStatus
+from .energy import (
+    CALIBRATED_ENERGY_METER,
+    EXTERNAL_POWER_METER,
+    MINER_INTERNAL_POWER,
+    MODEL_ESTIMATE,
+    EnergyAccountingInterval,
+    EnergyCostSnapshot,
+    EnergyMeasurement,
+    EnergySnapshot,
+    MeterSourceType,
+    MinerEnergyAssignment,
+    PowerMeasurement,
+)
+from .energy_quality import EnergyQuality, TariffCoverage
+from .energy_site import EnergySite
 from .errors import (
     MinerConnectionError,
     MinerIdentityConflictError,
@@ -34,6 +49,14 @@ from .pool_correlation import (
 )
 from .pool_worker import PoolWorker, PoolWorkerSnapshot, WorkerActivityStatus
 from .provider_status import ProviderStatus
+from .tariff import (
+    EffectiveTariff,
+    TariffInterval,
+    TariffProfile,
+    TariffSnapshot,
+    TariffType,
+)
+from .tariff_assignment import AssignmentScope, TariffAssignment
 from .worker_mapping import (
     PoolWorkerMapping,
     WorkerMapping,
@@ -50,6 +73,18 @@ __all__ = [
     "BitcoinPrice",
     "BitcoinPriceSnapshot",
     "DataQuality",
+    "EnergyAccountingInterval",
+    "EnergyCostSnapshot",
+    "EnergyMeasurement",
+    "EnergyQuality",
+    "EnergySite",
+    "EnergySnapshot",
+    "EffectiveTariff",
+    "CALIBRATED_ENERGY_METER",
+    "EXTERNAL_POWER_METER",
+    "MINER_INTERNAL_POWER",
+    "MODEL_ESTIMATE",
+    "MeterSourceType",
     "Measurement",
     "MinerConnectionError",
     "MinerConnectionState",
@@ -59,6 +94,7 @@ __all__ = [
     "MinerInvalidDataError",
     "MinerProtocolError",
     "MinerSnapshot",
+    "MinerEnergyAssignment",
     "MinerTimeoutError",
     "MinerUnsupportedFirmwareError",
     "SupportStatus",
@@ -77,8 +113,16 @@ __all__ = [
     "PoolWorker",
     "PoolWorkerMapping",
     "PoolWorkerSnapshot",
+    "PowerMeasurement",
     "WorkerActivityStatus",
     "WorkerMapping",
     "WorkerMappingSource",
     "WorkerMappingStatus",
+    "AssignmentScope",
+    "TariffAssignment",
+    "TariffCoverage",
+    "TariffInterval",
+    "TariffProfile",
+    "TariffSnapshot",
+    "TariffType",
 ]

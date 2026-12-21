@@ -35,6 +35,7 @@ ENTRY_TYPE_MEMPOOL: Final = "mempool"
 ENTRY_TYPE_OCEAN: Final = "ocean"
 ENTRY_TYPE_POOL_ACCOUNT: Final = "pool_account"
 ENTRY_TYPE_COMPLETE: Final = "complete"
+ENTRY_TYPE_ENERGY: Final = "energy"
 CONF_SETUP_MEMPOOL: Final = "setup_mempool"
 CONF_SETUP_MINER: Final = "setup_miner"
 CONF_SETUP_POOL: Final = "setup_pool"
@@ -66,6 +67,35 @@ CONF_MODEL: Final = "model"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_WORKER_MINER_ID: Final = "worker_miner_id"
 CONF_WORKER_ID: Final = "worker_id"
+CONF_TARIFF_ID: Final = "tariff_id"
+CONF_TARIFF_NAME: Final = "tariff_name"
+CONF_TARIFF_TYPE: Final = "tariff_type"
+CONF_TARIFF_CURRENCY: Final = "tariff_currency"
+CONF_TARIFF_FIXED_PRICE: Final = "fixed_price_per_kwh"
+CONF_TARIFF_PRICE_ENTITY: Final = "price_entity_id"
+CONF_TARIFF_FORECAST_ENTITY: Final = "forecast_entity_id"
+CONF_TARIFF_FALLBACK_PRICE: Final = "fallback_price_per_kwh"
+CONF_TARIFF_FALLBACK_ENABLED: Final = "fallback_enabled"
+CONF_TARIFF_ENABLED: Final = "tariff_enabled"
+CONF_ASSIGNMENT_SCOPE: Final = "assignment_scope"
+CONF_ASSIGNMENT_TARGET_ID: Final = "assignment_target_id"
+CONF_ASSIGNMENT_PRIORITY: Final = "assignment_priority"
+CONF_ENERGY_SITE_ID: Final = "energy_site_id"
+CONF_ENERGY_MINER_IDS: Final = "energy_miner_ids"
+CONF_POWER_ENTITY_ID: Final = "power_entity_id"
+CONF_ENERGY_MAX_DATA_AGE: Final = "energy_max_data_age"
+
+TARIFF_TYPE_FIXED: Final = "fixed"
+TARIFF_TYPE_DYNAMIC_ENTITY: Final = "dynamic_entity"
+TARIFF_TYPE_DYNAMIC_INTERVALS: Final = "dynamic_intervals"
+TARIFF_TYPE_ISLAND_FIXED: Final = "island_fixed"
+ENERGY_TARIFF_TYPES: Final = (
+    TARIFF_TYPE_FIXED,
+    TARIFF_TYPE_DYNAMIC_ENTITY,
+    TARIFF_TYPE_DYNAMIC_INTERVALS,
+    TARIFF_TYPE_ISLAND_FIXED,
+)
+DEFAULT_ENERGY_MAX_DATA_AGE: Final = 900
 MEMPOOL_CURRENCIES: Final = ("USD", "EUR")
 
 FIRMWARE_AXEOS: Final = "axeos"

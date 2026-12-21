@@ -19,6 +19,12 @@
       "no_components": "Wähle mindestens eine Komponente aus."
       ,"invalid_discovery_network": "Gib ein privates IPv4-Netz mit höchstens 254 Hosts ein."
       ,"no_miners_found": "Kein unterstützter Miner hat geantwortet. Korrigiere das Netz oder verwende die manuelle Eingabe."
+      ,"invalid_tariff_name": "Gib einen Tarifnamen ein."
+      ,"invalid_price": "Gib einen endlichen numerischen Preis ein."
+      ,"energy_entity_unavailable": "Die ausgewählte Preisentität ist nicht verfügbar."
+      ,"invalid_interval_entity": "Die Entität liefert keine validierte Intervallliste."
+      ,"missing_assignment_target": "Gib ein Ziel für diese Zuordnung ein."
+      ,"fallback_price_required": "Aktiviere den Fallback nur mit einem expliziten Preis."
     },
     "step": {
       "reconfigure": {
@@ -72,6 +78,41 @@
         },
         "description": "Einen unabhängigen Mempool-Anbieter ohne Miner hinzufügen.",
         "title": "Bitcoin-Netzwerkanbieter hinzufügen"
+      },
+      "energy": {
+        "data": {
+          "tariff_name": "Tarifname",
+          "tariff_type": "Tarifart",
+          "tariff_currency": "Währung"
+        },
+        "description": "Lege einen schreibgeschützten Stromtarif ohne externe Anbieter-API an.",
+        "title": "Stromtarif und Energieverwaltung hinzufügen"
+      },
+      "energy_source": {
+        "data": {
+          "fixed_price_per_kwh": "Preis pro kWh",
+          "price_entity_id": "Entität mit aktuellem Preis",
+          "forecast_entity_id": "Optionale Prognoseentität",
+          "fallback_enabled": "Expliziten Fallback verwenden",
+          "fallback_price_per_kwh": "Fallback-Preis pro kWh",
+          "energy_max_data_age": "Maximales Datenalter (Sekunden)"
+        },
+        "title": "Tarifquelle konfigurieren"
+      },
+      "energy_assignment": {
+        "data": {
+          "assignment_scope": "Geltungsbereich",
+          "assignment_target_id": "Standort-, Gruppen- oder Miner-ID",
+          "energy_miner_ids": "Zugeordnete Miner",
+          "energy_site_id": "Standort-ID",
+          "assignment_priority": "Gruppenpriorität"
+        },
+        "title": "Tarif zuordnen"
+      },
+      "energy_review": {
+        "data": {"complete_confirm": "Tarifprofil erstellen"},
+        "description": "Tarif: {tariff}. Art: {tariff_type}. Währung: {currency}. Geltungsbereich: {scope}. Ziel: {target}.",
+        "title": "Tarif und Zuordnung prüfen"
       },
       "ocean": {
         "data": {
@@ -140,7 +181,24 @@
         "miner": "Home Miner",
         "mempool": "Bitcoin-Netzwerk / Mempool",
         "pool_account": "OCEAN-Mining-Pool",
+        "energy": "Stromtarif und Energieverwaltung",
         "complete": "Vollständige Einrichtung"
+      }
+    },
+    "tariff_type": {
+      "options": {
+        "fixed": "Festpreis",
+        "dynamic_entity": "Aktuelle HA-Preisentität",
+        "dynamic_intervals": "Validierte HA-Tarifintervalle",
+        "island_fixed": "Feste Inselstromkosten"
+      }
+    },
+    "assignment_scope": {
+      "options": {
+        "global": "Globaler Standard",
+        "site": "Standort",
+        "group": "Miner-Gruppe",
+        "miner": "Einzelner Miner"
       }
     }
   },
@@ -155,6 +213,9 @@
       "unknown_miner": "Wähle einen konfigurierten Miner.",
       "unknown_worker": "Wähle einen vom Pool-Konto gemeldeten Worker.",
       "worker_already_assigned": "Dieser Worker ist bereits manuell einem Miner zugeordnet."
+      ,"invalid_price": "Gib einen endlichen numerischen Preis ein."
+      ,"energy_entity_unavailable": "Die ausgewählte Preisentität ist nicht verfügbar."
+      ,"fallback_price_required": "Aktiviere den Fallback nur mit einem expliziten Preis."
     },
     "step": {
       "init": {
@@ -172,6 +233,17 @@
           "miner_discovery_network": "Bevorzugtes privates Discovery-Netz",
           "worker_miner_id": "Zuzuordnender Miner",
           "worker_id": "OCEAN-Worker-Kennung"
+          ,"tariff_name": "Tarifname"
+          ,"tariff_enabled": "Tarif aktiviert"
+          ,"fixed_price_per_kwh": "Preis pro kWh"
+          ,"price_entity_id": "Entität mit aktuellem Preis"
+          ,"forecast_entity_id": "Optionale Prognoseentität"
+          ,"fallback_enabled": "Expliziten Fallback verwenden"
+          ,"fallback_price_per_kwh": "Fallback-Preis pro kWh"
+          ,"energy_max_data_age": "Maximales Datenalter (Sekunden)"
+          ,"assignment_scope": "Geltungsbereich"
+          ,"assignment_target_id": "Zuordnungsziel"
+          ,"energy_miner_ids": "Zugeordnete Miner"
         },
         "title": "Datenquellen-Optionen"
       }
@@ -235,6 +307,22 @@
       "rejected_shares": {"name": "Abgelehnte Shares"},
       "uptime": {"name": "Betriebszeit"},
       "vr_temperature": {"name": "VR-Temperatur"}
+      ,"electricity_price_current": {"name": "Aktueller Strompreis"}
+      ,"electricity_price_next": {"name": "Nächster Strompreis"}
+      ,"electricity_price_next_change": {"name": "Nächster Tarifwechsel"}
+      ,"effective_miner_tariff": {"name": "Effektiver Minertarif"}
+      ,"miner_power": {"name": "Minerleistung"}
+      ,"miner_energy_total": {"name": "Minerenergie gesamt"}
+      ,"miner_energy_today": {"name": "Minerenergie heute"}
+      ,"miner_energy_cost_today": {"name": "Minerkosten heute"}
+      ,"miner_energy_cost_month": {"name": "Minerkosten im Monat"}
+      ,"site_energy_total": {"name": "Standortenergie gesamt"}
+      ,"site_energy_cost_today": {"name": "Standortkosten heute"}
+      ,"fleet_power_total": {"name": "Flottenleistung gesamt"}
+      ,"fleet_energy_total": {"name": "Flottenenergie gesamt"}
+      ,"fleet_energy_cost_today": {"name": "Flottenkosten heute"}
+      ,"fleet_energy_cost_month": {"name": "Flottenkosten im Monat"}
+      ,"energy_data_quality": {"name": "Energiedatenqualität"}
     }
   }
 }
