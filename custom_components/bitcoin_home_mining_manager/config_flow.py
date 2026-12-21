@@ -32,10 +32,10 @@ from .const import (
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
-    DEFAULT_SCAN_INTERVAL,
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
@@ -57,7 +57,9 @@ _LOGGER = logging.getLogger(__name__)
 
 PROVIDER_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER): selector.SelectSelector(
+        vol.Required(
+            CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER
+        ): selector.SelectSelector(
             {
                 "options": [ENTRY_TYPE_MINER, ENTRY_TYPE_MEMPOOL],
                 "mode": "dropdown",
@@ -143,9 +145,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Validate and save an independent Mempool provider entry."""
         errors: dict[str, str] = {}
         if user_input is None:
-            return self.async_show_form(
-                step_id="mempool", data_schema=MEMPOOL_SCHEMA
-            )
+            return self.async_show_form(step_id="mempool", data_schema=MEMPOOL_SCHEMA)
         base_url = str(user_input[CONF_MEMPOOL_BASE_URL])
         currencies = tuple(sorted(user_input[CONF_MEMPOOL_CURRENCIES]))
         try:

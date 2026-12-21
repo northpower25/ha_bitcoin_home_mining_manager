@@ -27,10 +27,10 @@ from .const import (
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
-    DEFAULT_SCAN_INTERVAL,
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
@@ -185,9 +185,7 @@ async def _async_setup_mempool_entry(
         provider,
         currencies,
         provider_id,
-        entry.options.get(
-            CONF_MEMPOOL_PRICE_INTERVAL, DEFAULT_MEMPOOL_PRICE_INTERVAL
-        ),
+        entry.options.get(CONF_MEMPOOL_PRICE_INTERVAL, DEFAULT_MEMPOOL_PRICE_INTERVAL),
     )
     network = MempoolNetworkCoordinator(
         hass,
