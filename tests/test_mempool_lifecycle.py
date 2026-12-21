@@ -21,6 +21,10 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_ENTRY_TYPE,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+    CONF_MEMPOOL_ENABLE_NETWORK,
+    CONF_MEMPOOL_NETWORK_INTERVAL,
+    CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_PROVIDER_INSTANCE_ID,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
@@ -131,6 +135,36 @@ async def test_deselected_currency_entity_is_removed(hass, aioclient_mock) -> No
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
     assert len(entities) == 8
     assert all(not entity.unique_id.endswith("btc_price_eur") for entity in entities)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_mempool_options_control_intervals_and_network_entities(
+    hass, aioclient_mock
+) -> None:
+    _mock_endpoints(aioclient_mock)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_MEMPOOL_CURRENCIES: ["USD"],
+            CONF_MEMPOOL_PRICE_INTERVAL: 45,
+            CONF_MEMPOOL_NETWORK_INTERVAL: 90,
+            CONF_MEMPOOL_DIFFICULTY_INTERVAL: 180,
+            CONF_MEMPOOL_ENABLE_NETWORK: False,
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.prices.update_interval.total_seconds() == 45
+    assert entry.runtime_data.network.update_interval.total_seconds() == 90
+    assert entry.runtime_data.difficulty.update_interval.total_seconds() == 180
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert len(entities) == 1
+    assert entities[0].unique_id.endswith("btc_price_usd")
 
 
 async def test_cancelled_setup_closes_provider(

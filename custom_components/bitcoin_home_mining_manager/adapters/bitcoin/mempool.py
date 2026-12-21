@@ -163,6 +163,12 @@ def normalize_base_url(value: str) -> str:
     netloc = f"{hostname.lower()}{port}"
     if ":" in hostname and not hostname.startswith("["):
         netloc = f"[{hostname.lower()}]{port}"
+    if (
+        hostname.lower() == "mempool.space"
+        and parts.port in (None, 443)
+        and path.lower() == "/de"
+    ):
+        path = ""
     return urlunsplit((parts.scheme.lower(), netloc, path, "", "")).rstrip("/")
 
 

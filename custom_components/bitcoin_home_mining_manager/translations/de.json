@@ -1,12 +1,12 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Dieser Miner ist bereits konfiguriert.",
-      "reconfigure_successful": "Der Miner-Host wurde aktualisiert.",
+      "already_configured": "Diese Datenquelle ist bereits konfiguriert.",
+      "reconfigure_successful": "Die Datenquelle wurde aktualisiert.",
       "unknown": "Ein unerwarteter Fehler ist aufgetreten."
     },
     "error": {
-      "cannot_connect": "Der Miner kann nicht erreicht werden.",
+      "cannot_connect": "Die ausgewählte Datenquelle kann nicht erreicht werden.",
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_url": "Gib eine absolute HTTP- oder HTTPS-Mempool-URL ein.",
       "identity_conflict": "Der Host identifiziert einen anderen Miner.",
@@ -20,18 +20,38 @@
           "host": "Host oder IP-Adresse",
           "mempool_base_url": "Mempool-Basis-URL"
         },
-        "description": "Verwende einen Endpunkt desselben Miners. Eine Fallback-Identität über den Host kann nicht auf einen anderen Host übertragen werden.",
-        "title": "Miner-Host aktualisieren"
+        "description": "Verwende einen gültigen Endpunkt. Bei Miner-Rekonfiguration muss die konfigurierte Geräteidentität erhalten bleiben.",
+        "title": "Datenquelle aktualisieren"
       },
       "user": {
         "data": {
-          "provider_type": "Anbietertyp",
-          "host": "Miner-Host oder IP-Adresse",
+          "provider_type": "Anbietertyp"
+        },
+        "description": "Wähle den Typ der hinzuzufügenden schreibgeschützten Bitcoin-Datenquelle.",
+        "title": "Datenquellentyp wählen"
+      },
+      "miner": {
+        "data": {
+          "host": "Miner-Host oder IP-Adresse"
+        },
+        "description": "Einen lokalen schreibgeschützten AxeOS-Miner hinzufügen.",
+        "title": "Home Miner hinzufügen"
+      },
+      "mempool": {
+        "data": {
           "mempool_base_url": "Mempool-Basis-URL",
           "mempool_currencies": "BTC-Fiatwährungen"
         },
-        "description": "Einen lokalen schreibgeschützten AxeOS-Miner oder einen unabhängigen Mempool-Anbieter hinzufügen.",
-        "title": "Bitcoin-Datenquelle hinzufügen"
+        "description": "Einen unabhängigen Mempool-Anbieter ohne Miner hinzufügen.",
+        "title": "Bitcoin-Netzwerkanbieter hinzufügen"
+      }
+    }
+  },
+  "selector": {
+    "provider_type": {
+      "options": {
+        "miner": "Home Miner",
+        "mempool": "Bitcoin-Netzwerk / Mempool"
       }
     }
   },
@@ -44,6 +64,10 @@
       "init": {
         "data": {
           "mempool_currencies": "BTC-Fiatwährungen",
+          "mempool_price_interval": "Preis-Abfrageintervall (Sekunden)",
+          "mempool_network_interval": "Netzwerk-Abfrageintervall (Sekunden)",
+          "mempool_difficulty_interval": "Difficulty-Abfrageintervall (Sekunden)",
+          "mempool_enable_network_metrics": "Netzwerk- und Retarget-Metriken aktivieren",
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
         "title": "Datenquellen-Optionen"

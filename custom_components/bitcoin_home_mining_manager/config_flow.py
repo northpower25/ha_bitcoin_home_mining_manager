@@ -10,6 +10,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .adapters import AxeOSAdapter
@@ -21,12 +22,19 @@ from .const import (
     CONF_IDENTITY_SOURCE,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+    CONF_MEMPOOL_ENABLE_NETWORK,
+    CONF_MEMPOOL_NETWORK_INTERVAL,
+    CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
     CONF_MODEL,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
+    DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
+    DEFAULT_MEMPOOL_NETWORK_INTERVAL,
+    DEFAULT_MEMPOOL_PRICE_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
@@ -47,14 +55,28 @@ from .models import (
 
 _LOGGER = logging.getLogger(__name__)
 
-HOST_SCHEMA = vol.Schema(
+PROVIDER_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER): vol.In(
-            (ENTRY_TYPE_MINER, ENTRY_TYPE_MEMPOOL)
-        ),
-        vol.Optional(CONF_HOST): str,
-        vol.Optional(CONF_MEMPOOL_BASE_URL): str,
-        vol.Optional(
+        vol.Required(
+            CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER
+        ): selector.SelectSelector(
+            {
+                "options": [ENTRY_TYPE_MINER, ENTRY_TYPE_MEMPOOL],
+                "mode": "dropdown",
+                "translation_key": "provider_type",
+            }
+        )
+    }
+)
+
+MINER_SCHEMA = vol.Schema({vol.Required(CONF_HOST): selector.TextSelector()})
+
+MEMPOOL_SCHEMA = vol.Schema(
+    {
+        vol.Required(
+            CONF_MEMPOOL_BASE_URL, default="https://mempool.space"
+        ): selector.TextSelector(),
+        vol.Required(
             CONF_MEMPOOL_CURRENCIES, default=list(MEMPOOL_CURRENCIES)
         ): vol.All(cv.multi_select(MEMPOOL_CURRENCIES), vol.Length(min=1)),
     }
@@ -69,19 +91,21 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Collect and validate an AxeOS endpoint."""
-        errors: dict[str, str] = {}
+        """Select which independent provider type to configure."""
         if user_input is not None:
             provider_type = _provider_type(user_input)
             _LOGGER.debug("Selected setup path: %s", provider_type)
             if provider_type == ENTRY_TYPE_MEMPOOL:
-                return await self._async_create_mempool_entry(user_input)
-            if not user_input.get(CONF_HOST):
-                _LOGGER.debug("Miner setup aborted: host is missing")
-                errors[CONF_HOST] = "required"
-                return self.async_show_form(
-                    step_id="user", data_schema=HOST_SCHEMA, errors=errors
-                )
+                return await self.async_step_mempool()
+            return await self.async_step_miner()
+        return self.async_show_form(step_id="user", data_schema=PROVIDER_SCHEMA)
+
+    async def async_step_miner(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Validate and save one AxeOS miner."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
             try:
                 identity = await self._async_probe(user_input[CONF_HOST])
             except MinerTimeoutError:
@@ -105,27 +129,25 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 _LOGGER.debug("Miner provider validation succeeded")
                 await self.async_set_unique_id(identity.miner_id)
-                if self._unique_id_is_configured(identity.miner_id):
-                    _LOGGER.debug(
-                        "Miner config entry creation aborted: already configured"
-                    )
-                self._abort_if_unique_id_configured()
-                _LOGGER.debug("Creating %s config entry", provider_type)
+                await self._async_abort_if_unique_id_configured()
+                _LOGGER.debug("Creating %s config entry", ENTRY_TYPE_MINER)
                 return self.async_create_entry(
                     title=_entry_title(identity),
                     data=_identity_data(user_input[CONF_HOST], identity),
                 )
         return self.async_show_form(
-            step_id="user", data_schema=HOST_SCHEMA, errors=errors
+            step_id="miner", data_schema=MINER_SCHEMA, errors=errors
         )
 
-    async def _async_create_mempool_entry(
-        self, user_input: dict[str, Any]
+    async def async_step_mempool(
+        self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Validate and save an independent Mempool provider entry."""
         errors: dict[str, str] = {}
-        base_url = str(user_input.get(CONF_MEMPOOL_BASE_URL, ""))
-        currencies = tuple(sorted(user_input.get(CONF_MEMPOOL_CURRENCIES, ())))
+        if user_input is None:
+            return self.async_show_form(step_id="mempool", data_schema=MEMPOOL_SCHEMA)
+        base_url = str(user_input[CONF_MEMPOOL_BASE_URL])
+        currencies = tuple(sorted(user_input[CONF_MEMPOOL_CURRENCIES]))
         try:
             normalized = normalize_base_url(base_url)
             provider = MempoolProvider(async_get_clientsession(self.hass), normalized)
@@ -144,11 +166,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
                 return self.async_abort(reason="already_configured")
             await self.async_set_unique_id(provider.provider_instance_id)
-            if self._unique_id_is_configured(provider.provider_instance_id):
-                _LOGGER.debug(
-                    "Mempool config entry creation aborted: already configured"
-                )
-            self._abort_if_unique_id_configured()
+            await self._async_abort_if_unique_id_configured()
             _LOGGER.debug("Creating %s config entry", ENTRY_TYPE_MEMPOOL)
             return self.async_create_entry(
                 title=f"Mempool ({urlsplit(normalized).netloc})",
@@ -160,7 +178,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 options={CONF_MEMPOOL_CURRENCIES: list(currencies)},
             )
         return self.async_show_form(
-            step_id="user", data_schema=HOST_SCHEMA, errors=errors
+            step_id="mempool", data_schema=MEMPOOL_SCHEMA, errors=errors
         )
 
     async def async_step_reconfigure(
@@ -270,12 +288,13 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             async_get_clientsession(self.hass), host
         ).async_probe()
 
-    def _unique_id_is_configured(self, unique_id: str) -> bool:
-        """Return whether this flow would duplicate a domain config entry."""
-        return any(
-            entry.unique_id == unique_id
-            for entry in self.hass.config_entries.async_entries(DOMAIN)
-        )
+    async def _async_abort_if_unique_id_configured(self) -> None:
+        """Abort duplicate flows across supported Home Assistant versions."""
+        abort = getattr(self, "async_abort_if_unique_id_configured", None)
+        if abort is not None:
+            await abort()
+            return
+        self._abort_if_unique_id_configured()
 
     def _mempool_url_is_configured(
         self, base_url: str, *, exclude_entry_id: str | None = None
@@ -314,11 +333,24 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
         if _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL:
             if user_input is not None:
                 currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))
-                if currencies:
+                if not currencies:
+                    errors[CONF_MEMPOOL_CURRENCIES] = "invalid_currency"
+                for field in (
+                    CONF_MEMPOOL_PRICE_INTERVAL,
+                    CONF_MEMPOOL_NETWORK_INTERVAL,
+                    CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+                ):
+                    interval = user_input[field]
+                    if not MIN_SCAN_INTERVAL <= interval <= MAX_SCAN_INTERVAL:
+                        errors[field] = "invalid_scan_interval"
+                if not errors:
                     return self.async_create_entry(
-                        title="", data={CONF_MEMPOOL_CURRENCIES: list(currencies)}
+                        title="",
+                        data={
+                            **user_input,
+                            CONF_MEMPOOL_CURRENCIES: list(currencies),
+                        },
                     )
-                errors[CONF_MEMPOOL_CURRENCIES] = "invalid_currency"
             return self.async_show_form(
                 step_id="init",
                 data_schema=vol.Schema(
@@ -331,7 +363,34 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                         ): vol.All(
                             cv.multi_select(MEMPOOL_CURRENCIES),
                             vol.Length(min=1),
-                        )
+                        ),
+                        vol.Required(
+                            CONF_MEMPOOL_PRICE_INTERVAL,
+                            default=self.config_entry.options.get(
+                                CONF_MEMPOOL_PRICE_INTERVAL,
+                                DEFAULT_MEMPOOL_PRICE_INTERVAL,
+                            ),
+                        ): vol.Coerce(int),
+                        vol.Required(
+                            CONF_MEMPOOL_NETWORK_INTERVAL,
+                            default=self.config_entry.options.get(
+                                CONF_MEMPOOL_NETWORK_INTERVAL,
+                                DEFAULT_MEMPOOL_NETWORK_INTERVAL,
+                            ),
+                        ): vol.Coerce(int),
+                        vol.Required(
+                            CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+                            default=self.config_entry.options.get(
+                                CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+                                DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
+                            ),
+                        ): vol.Coerce(int),
+                        vol.Required(
+                            CONF_MEMPOOL_ENABLE_NETWORK,
+                            default=self.config_entry.options.get(
+                                CONF_MEMPOOL_ENABLE_NETWORK, True
+                            ),
+                        ): selector.BooleanSelector(),
                     }
                 ),
                 errors=errors,

@@ -20,10 +20,16 @@ from .const import (
     CONF_HOST,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+    CONF_MEMPOOL_NETWORK_INTERVAL,
+    CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
+    DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
+    DEFAULT_MEMPOOL_NETWORK_INTERVAL,
+    DEFAULT_MEMPOOL_PRICE_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
@@ -174,9 +180,29 @@ async def _async_setup_mempool_entry(
     )
     provider_id = entry.data[CONF_PROVIDER_INSTANCE_ID]
     currencies = tuple(entry.options.get(CONF_MEMPOOL_CURRENCIES, MEMPOOL_CURRENCIES))
-    prices = MempoolPricesCoordinator(hass, provider, currencies, provider_id)
-    network = MempoolNetworkCoordinator(hass, provider, provider_id)
-    difficulty = MempoolDifficultyCoordinator(hass, provider, provider_id)
+    prices = MempoolPricesCoordinator(
+        hass,
+        provider,
+        currencies,
+        provider_id,
+        entry.options.get(CONF_MEMPOOL_PRICE_INTERVAL, DEFAULT_MEMPOOL_PRICE_INTERVAL),
+    )
+    network = MempoolNetworkCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_MEMPOOL_NETWORK_INTERVAL, DEFAULT_MEMPOOL_NETWORK_INTERVAL
+        ),
+    )
+    difficulty = MempoolDifficultyCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_MEMPOOL_DIFFICULTY_INTERVAL, DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL
+        ),
+    )
     setup_complete = False
     remove_update_listener: Callable[[], None] | None = None
     try:

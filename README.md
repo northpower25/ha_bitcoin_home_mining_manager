@@ -10,7 +10,8 @@ AxeOS-style miners through `/api/system/info`.
 
 ## Features
 
-- UI setup and host reconfiguration with stable miner identity checks
+- Multi-step UI setup with independent Home Miner and Mempool provider paths
+- Provider-specific host/URL validation and stable duplicate checks
 - Multiple independently polled config entries
 - Configurable 5–300 second polling interval (30 seconds by default)
 - Connectivity plus optional hashrate, power, temperature, fan, share, and
@@ -45,8 +46,14 @@ Mining Manager**, and restart Home Assistant. Alternatively, copy
 `custom_components` directory. See [installation.md](docs/installation.md).
 
 Then open **Settings > Devices & services > Add integration**, search for
-**Bitcoin Home Mining Manager**, and enter the trusted local host or IP
-address. Setup probes the endpoint before saving the entry.
+**Bitcoin Home Mining Manager**, and select **Home Miner** or **Bitcoin network
+/ Mempool**. Miner setup only asks for and probes the trusted local host or IP
+address. Mempool setup independently validates a base URL and selected
+currencies; it does not require a miner.
+
+For the public Mempool frontend, `https://mempool.space`,
+`https://mempool.space/`, and `https://mempool.space/de/` use the same API base.
+Self-hosted reverse-proxy paths are preserved.
 
 ## Current entities
 

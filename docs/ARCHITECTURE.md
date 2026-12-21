@@ -4,7 +4,7 @@
 
 | Component | Responsibility |
 | --- | --- |
-| `config_flow.py` | Probe a host, detect duplicate entries, persist validated identity data, reconfigure a host, and edit polling options. |
+| `config_flow.py` | Select a provider first, then validate and persist either miner identity data or an independent Mempool endpoint. |
 | `adapters/axeos.py` | Perform the only implemented protocol call and normalize identity and telemetry. |
 | `coordinator.py` | Serialize polling, bound the interval, translate provider errors, and retain update health. |
 | `device_manager.py` | Register unique stable identities for the lifetime of one Home Assistant instance. |
@@ -15,8 +15,15 @@
 | `services/aggregation.py` | Pure, internal fleet aggregation helper; currently not registered with Home Assistant. |
 
 `async_setup` stores an `IntegrationData` object in `hass.data`; each loaded
-entry stores typed runtime data in `entry.runtime_data`. Setup and unload are
-entry-scoped so one miner does not own another miner's lifecycle.
+entry stores typed runtime data in `entry.runtime_data`. Setup, reload, and
+unload are entry-scoped so one provider does not own another provider's
+lifecycle.
+
+The user flow has one provider-selection step followed by provider-specific
+miner or Mempool schemas. Miner validation only probes AxeOS identity; Mempool
+validation only reads the documented price endpoint. Config entries persist
+an explicit `provider_type`, while legacy entries with no type continue to
+resolve as miners.
 
 Mempool entries use the same entry-scoped runtime contract but own a read-only
 provider, a cache, and three coordinators. The provider executes endpoint
