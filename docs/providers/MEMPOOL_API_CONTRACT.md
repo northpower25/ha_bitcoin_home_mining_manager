@@ -10,14 +10,18 @@ provider instance.
 | Endpoint | Required response contract |
 | --- | --- |
 | `/api/v1/prices` | Object containing selected `EUR` and/or `USD` finite prices and optional Unix `time`. |
-| `/api/v1/difficulty-adjustment` | Object with `difficultyChange`, `progressPercent`, `remainingBlocks`, and Unix `estimatedRetargetDate`. |
-| `/api/blocks/tip/height` | Non-negative integer block height. |
-| `/api/v1/mining/hashrate/3d` | Object with finite `currentHashrate` in H/s and `currentDifficulty`. |
+| `/api/v1/difficulty-adjustment` | Object with `difficultyChange` and `remainingBlocks`; `progressPercent` and the millisecond Unix `estimatedRetargetDate` are optional. |
+| `/api/blocks/tip/height` | Non-negative integer block height returned as a `text/plain` response. |
+| `/api/v1/mining/hashrate/3d` | Object; finite `currentHashrate` in H/s and `currentDifficulty` are optional. |
 
 The network hashrate/difficulty endpoint is used only for these explicitly
 named, known fields; M01 does not infer pool data or other undocumented shapes.
 All parsing is immutable and retains `None`/failure semantics rather than
-fabricating zero.
+fabricating zero. A failure or unsupported response for an optional network
+metric does not prevent price entities from loading. A transient failure of the
+required price endpoint signals `ConfigEntryNotReady`; deterministic malformed
+responses leave the affected coordinator unavailable without an initialization
+retry loop.
 
 Provider requests have a 10-second timeout. The three coordinators share one
 15-second cache and one in-flight request registry; polling itself is separated

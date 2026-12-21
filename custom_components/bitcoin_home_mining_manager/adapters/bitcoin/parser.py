@@ -40,8 +40,10 @@ def parse_network(
     data = _object(hashrate_payload)
     return BitcoinNetworkSnapshot(
         block_height=height,
-        hashrate=_decimal(data.get("currentHashrate"), "currentHashrate"),
-        difficulty=_decimal(data.get("currentDifficulty"), "currentDifficulty"),
+        hashrate=_optional_decimal(data.get("currentHashrate"), "currentHashrate"),
+        difficulty=_optional_decimal(
+            data.get("currentDifficulty"), "currentDifficulty"
+        ),
         observed_at=now,
     )
 
@@ -55,9 +57,11 @@ def parse_difficulty(payload: object, now: datetime) -> BitcoinDifficultySnapsho
             data.get("difficultyChange"), "difficultyChange"
         ),
         remaining_blocks=remaining,
-        progress=_decimal(data.get("progressPercent"), "progressPercent"),
-        estimated_retarget=_timestamp(
-            data.get("estimatedRetargetDate"), "estimatedRetargetDate"
+        progress=_optional_decimal(data.get("progressPercent"), "progressPercent"),
+        estimated_retarget=_optional_timestamp(
+            data.get("estimatedRetargetDate"),
+            "estimatedRetargetDate",
+            milliseconds=True,
         ),
         observed_at=now,
     )
@@ -81,6 +85,12 @@ def _decimal(value: object, field: str) -> Decimal:
     return result
 
 
+def _optional_decimal(value: object, field: str) -> Decimal | None:
+    if value is None:
+        return None
+    return _decimal(value, field)
+
+
 def _integer(value: object, field: str) -> int:
     if isinstance(value, bool):
         raise BitcoinProviderProtocolError(f"{field} is not an integer")
@@ -96,7 +106,7 @@ def _integer(value: object, field: str) -> int:
     return result
 
 
-def _timestamp(value: object, field: str) -> datetime:
+def _timestamp(value: object, field: str, *, milliseconds: bool = False) -> datetime:
     try:
         number = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError) as err:
@@ -104,6 +114,15 @@ def _timestamp(value: object, field: str) -> datetime:
     if not number.is_finite():
         raise BitcoinProviderProtocolError(f"{field} is not a timestamp")
     try:
-        return datetime.fromtimestamp(float(number), UTC)
+        seconds = number / 1000 if milliseconds else number
+        return datetime.fromtimestamp(float(seconds), UTC)
     except (OverflowError, OSError, ValueError) as err:
         raise BitcoinProviderProtocolError(f"{field} is out of range") from err
+
+
+def _optional_timestamp(
+    value: object, field: str, *, milliseconds: bool = False
+) -> datetime | None:
+    if value is None:
+        return None
+    return _timestamp(value, field, milliseconds=milliseconds)

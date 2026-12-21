@@ -10,8 +10,8 @@ class BitcoinNetworkSnapshot:
     """Current network height, hashrate, and difficulty."""
 
     block_height: int
-    hashrate: Decimal
-    difficulty: Decimal
+    hashrate: Decimal | None
+    difficulty: Decimal | None
     observed_at: datetime
 
 
@@ -21,6 +21,6 @@ class BitcoinDifficultySnapshot:
 
     difficulty_adjustment: Decimal
     remaining_blocks: int
-    progress: Decimal
-    estimated_retarget: datetime
+    progress: Decimal | None
+    estimated_retarget: datetime | None
     observed_at: datetime

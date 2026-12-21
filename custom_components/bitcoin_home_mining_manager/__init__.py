@@ -15,12 +15,19 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .adapters import create_adapter
 from .adapters.bitcoin import MempoolProvider
+from .adapters.bitcoin.base import (
+    BitcoinProviderConnectionError,
+    BitcoinProviderProtocolError,
+    BitcoinProviderTimeoutError,
+    BitcoinProviderUnsupportedError,
+)
 from .const import (
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
     CONF_MEMPOOL_DIFFICULTY_INTERVAL,
+    CONF_MEMPOOL_ENABLE_NETWORK,
     CONF_MEMPOOL_NETWORK_INTERVAL,
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
@@ -207,8 +214,10 @@ async def _async_setup_mempool_entry(
     remove_update_listener: Callable[[], None] | None = None
     try:
         _LOGGER.debug("Initializing Mempool coordinators")
-        for coordinator in (prices, network, difficulty):
-            await coordinator.async_config_entry_first_refresh()
+        await _async_initialize_mempool_coordinator(prices, required=True)
+        if entry.options.get(CONF_MEMPOOL_ENABLE_NETWORK, True):
+            await _async_initialize_mempool_coordinator(network, required=False)
+            await _async_initialize_mempool_coordinator(difficulty, required=False)
         remove_update_listener = entry.add_update_listener(async_reload_entry)
         runtime = MempoolRuntimeData(
             provider,
@@ -234,6 +243,43 @@ async def _async_setup_mempool_entry(
             if remove_update_listener is not None:
                 remove_update_listener()
     return True
+
+
+async def _async_initialize_mempool_coordinator(
+    coordinator: (
+        MempoolPricesCoordinator
+        | MempoolNetworkCoordinator
+        | MempoolDifficultyCoordinator
+    ),
+    *,
+    required: bool,
+) -> None:
+    """Keep deterministic and optional provider failures from retry loops."""
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady as err:
+        cause = err.__cause__
+        while cause is not None and cause.__cause__ is not None:
+            cause = cause.__cause__
+        deterministic = isinstance(
+            cause, (BitcoinProviderProtocolError, BitcoinProviderUnsupportedError)
+        )
+        transient = isinstance(
+            cause, (BitcoinProviderConnectionError, BitcoinProviderTimeoutError)
+        )
+        _LOGGER.debug(
+            "Mempool initialization failed provider=mempool coordinator=%s "
+            "error=%s parser=%s retry=%s",
+            coordinator.name,
+            type(cause).__name__,
+            type(cause).__name__ if deterministic else "not_applicable",
+            required and transient,
+        )
+        if required and not deterministic:
+            raise
+        coordinator.logger.debug(
+            "Provider coordinator remains unavailable until a later refresh"
+        )
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

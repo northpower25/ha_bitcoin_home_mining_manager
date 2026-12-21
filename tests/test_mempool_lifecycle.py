@@ -59,15 +59,24 @@ def _entry() -> MockConfigEntry:
     )
 
 
-def _mock_endpoints(aioclient_mock) -> None:
+def _mock_endpoints(aioclient_mock, network_response: object = None) -> None:
     aioclient_mock.get(f"{BASE_URL}/api/v1/prices", json=_fixture("prices.json"))
     aioclient_mock.get(
-        f"{BASE_URL}/api/blocks/tip/height", json=_fixture("height.json")
+        f"{BASE_URL}/api/blocks/tip/height",
+        text=str(_fixture("height.json")),
+        headers={"Content-Type": "text/plain"},
     )
-    aioclient_mock.get(
-        f"{BASE_URL}/api/v1/mining/hashrate/3d",
-        json=_fixture("mining_hashrate_3d.json"),
-    )
+    if network_response is None:
+        aioclient_mock.get(
+            f"{BASE_URL}/api/v1/mining/hashrate/3d",
+            json=_fixture("mining_hashrate_3d.json"),
+        )
+    else:
+        aioclient_mock.get(
+            f"{BASE_URL}/api/v1/mining/hashrate/3d",
+            text=network_response,
+            headers={"Content-Type": "application/json"},
+        )
     aioclient_mock.get(
         f"{BASE_URL}/api/v1/difficulty-adjustment",
         json=_fixture("difficulty_adjustment.json"),
@@ -198,3 +207,26 @@ async def test_cancelled_setup_closes_provider(
 
     close.assert_awaited_once()
     assert not integration.entries
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_optional_network_protocol_failure_does_not_block_setup(
+    hass, aioclient_mock
+) -> None:
+    _mock_endpoints(aioclient_mock, "{invalid")
+    entry = _entry()
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    price = next(
+        entity for entity in entities if entity.unique_id.endswith(":btc_price_usd")
+    )
+    network_hashrate = next(
+        entity for entity in entities if entity.unique_id.endswith(":network_hashrate")
+    )
+    assert hass.states.get(price.entity_id) is not None
+    assert hass.states.get(network_hashrate.entity_id).state == "unavailable"
+    assert not entry.runtime_data.network.last_update_success

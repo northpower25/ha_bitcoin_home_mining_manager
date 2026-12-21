@@ -29,6 +29,10 @@ class BitcoinProviderRateLimitError(BitcoinProviderConnectionError):
     """A provider rate limit was reached."""
 
 
+class BitcoinProviderUnsupportedError(BitcoinProviderError):
+    """A provider does not expose an optional API function."""
+
+
 class BitcoinProvider(ABC):
     """Read-only asynchronous Bitcoin data provider."""
 
