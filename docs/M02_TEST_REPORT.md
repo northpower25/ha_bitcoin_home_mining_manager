@@ -32,10 +32,12 @@ compatibility evidence.
 
 The documented Mempool pool-level endpoints are covered by offline adapter,
 parser, cache, lifecycle, entity, config-flow, and diagnostics tests. OCEAN
-worker and account calls remain `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; no
-production endpoint or worker parser is enabled. Real API-contract evidence,
-rate-limit policy confirmation, and anonymized real responses remain required
-before enabling worker/account functionality.
+worker and account parsing is implemented behind an isolated adapter and tested
+offline, but no production Home Assistant endpoint is enabled. The Phase-A
+contract probe itself is covered by synthetic, redaction, 429, and timeout
+tests. Real API-contract evidence, rate-limit policy confirmation, terms review,
+and anonymized real responses remain required before enabling worker/account
+functionality.
 
 Validation includes the six EH/s/block-height/time sensors, independent
 900/300/3600-second default intervals, configurable pool intervals, persisted
@@ -46,7 +48,8 @@ privacy-safe aggregate mapping diagnostics.
 
 ## Remaining limitations
 
-- OCEAN worker/account discovery is not verified and remains disabled.
+- OCEAN worker/account discovery is source-backed and synthetically tested, but
+  live behavior is unverified and the Home Assistant path remains disabled.
 - No live Mempool or OCEAN response was captured.
 - Home Assistant 2024.12.0 was not executed in this validation run.
 - Worker matching and correlation helpers are tested synthetically but are not

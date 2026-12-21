@@ -39,6 +39,9 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   official MDK API paths, H/s windows, BTC-to-satoshi handling, one-second
   spacing, strict errors, and privacy behavior; it remains dormant in Home
   Assistant pending reviewed lifecycle wiring.
+- Added an optional isolated OCEAN Phase-A JSON contract probe with synthetic
+  offline coverage and an anonymized machine-readable NO-GO report. It remains
+  outside Home Assistant runtime polling and has no live CI dependency.
 
 ### Compatibility
 

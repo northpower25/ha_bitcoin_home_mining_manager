@@ -35,6 +35,13 @@ specification or a captured live response. The live OCEAN host could not be
 reached from the validation environment. Exact live compatibility remains
 unverified.
 
+Phase A additionally compared `johnny9/ocean-xyz-account` at commit
+`8d782fc5d13f31ee8ed0645aa3eeaa6efbe5f0cd`. That client only defines a
+third-party CSV earnings `POST /data/csv/{account}/earnings`; it does not confirm
+the JSON account/worker endpoints. No code was copied because the repository
+did not provide a verifiable license file, and the CSV contract is outside this
+adapter. See the current [Phase-A report](../M02_PHASE_A_CONTRACT_REPORT.md).
+
 ## Read-only worker/account requests
 
 | Purpose | Request | Parameters | Authentication |
@@ -139,6 +146,13 @@ Accordingly, the adapter treats malformed/new schemas as errors, must not add
 optimistic fallbacks, and is not enabled in Home Assistant until a reviewed
 storage/configuration/lifecycle design is added. A live sample and official
 API terms remain recommended before any production release.
+
+An optional probe outside the runtime writes a privacy-preserving JSON report.
+Its checked-in synthetic result is
+[`M02_OCEAN_CONTRACT_REPORT.json`](../reports/M02_OCEAN_CONTRACT_REPORT.json).
+The current machine-readable decision is `NO_GO_PHASE_B`; `phase_b_enabled`
+remains `false`. A successful isolated live shape probe does not by itself
+authorize Home Assistant lifecycle wiring or prove compliance with OCEAN terms.
 
 ## Pool-level Mempool endpoints
 

@@ -32,9 +32,10 @@ independently. Mempool state has no dependency on miner runtime state.
 
 OCEAN entries depend on the selected loaded Mempool entry and wrap its
 `async_get_json` cache. They own no HTTP session and never close the shared
-provider. A pool coordinator fetches pool-level summary/history/blocks;
-the separate worker boundary is explicitly unsupported until a public
-contract is verified.
+provider. A pool coordinator fetches pool-level summary/history/blocks.
+The repository also contains an isolated, evidence-derived OCEAN account and
+worker adapter, but its Home Assistant production path remains disabled until
+Phase-A live verification and terms review are approved.
 
 Pool-account runtime data uses independent 900-second info, 300-second block,
 and 3600-second history coordinators. Before a selected Mempool entry unloads,

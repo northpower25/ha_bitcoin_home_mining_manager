@@ -6,7 +6,10 @@ reuse, evidence-derived OCEAN account/worker parsing and request policy,
 ambiguous mappings, stale windows, single-deviation non-alarm behavior, config
 flow, lifecycle, diagnostics, and unload. The account/worker fixtures are
 derived from attributable OCEAN MDK client behavior, not captured live traffic.
-No tests call a live endpoint.
+No tests call a live endpoint. The optional Phase-A probe can be run manually
+against an explicitly supplied test wallet; it emits an anonymized report and
+is not part of the normal test suite. See
+[M02_PHASE_A_CONTRACT_REPORT.md](M02_PHASE_A_CONTRACT_REPORT.md).
 
 ## Automated checks
 

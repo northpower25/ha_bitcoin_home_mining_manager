@@ -1,0 +1,93 @@
+"""Offline tests for the optional M02 OCEAN contract probe."""
+
+from pathlib import Path
+
+from tools.ocean_contract_probe import (
+    ProbeResponse,
+    build_report,
+    load_fixture_responses,
+    probe_live,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "ocean"
+
+
+def test_synthetic_report_preserves_no_go_and_redacts_identities() -> None:
+    report = build_report(
+        load_fixture_responses(FIXTURES),
+        source="synthetic_fixture",
+    )
+
+    assert report["overall_decision"] == "NO_GO_PHASE_B"
+    assert report["account_identifier"] == "redacted"
+    assert report["worker_identifiers"] == "redacted"
+    assert "synthetic-account" not in str(report)
+    assert "worker-a" not in str(report)
+    assert report["endpoints"]["workers"]["hashrate_windows"] == [
+        "3600s",
+        "600s",
+        "60s",
+        "86400s",
+    ]
+    assert (
+        report["endpoints"]["workers"]["worker_identity_rule"]
+        == "opaque_exact_object_key"
+    )
+
+
+def test_live_probe_reports_schema_without_retaining_wallet_or_worker_id() -> None:
+    fixtures = load_fixture_responses(FIXTURES)
+    requested_urls = []
+
+    def fetch(url: str, timeout: float) -> ProbeResponse:
+        requested_urls.append(url)
+        if "user_hashrate_full" in url:
+            return fixtures["workers"]
+        if "statsnap" in url:
+            return fixtures["account_stats"]
+        return fixtures["account_hashrate"]
+
+    report = probe_live(
+        "https://api.example.invalid",
+        "private-account/identifier",
+        4.0,
+        fetch=fetch,
+    )
+
+    assert all("private-account%2Fidentifier" in url for url in requested_urls)
+    assert "private-account" not in str(report)
+    assert "synthetic-account" not in str(report)
+    assert report["endpoint_decisions"]["account_hashrate"]["decision"] == (
+        "GO_FOR_PHASE_B_REVIEW"
+    )
+    assert report["overall_decision"] == "NO_GO_PHASE_B"
+    assert report["entity_decisions"]["worker_activity"] == "NO_GO"
+
+
+def test_probe_preserves_rate_limit_and_timeout_evidence() -> None:
+    responses = {
+        "account_hashrate": ProbeResponse(
+            429, {"retry-after": "30"}, None, "http_error"
+        ),
+        "account_stats": ProbeResponse(0, {}, None, "timeout"),
+        "workers": ProbeResponse(
+            500, {"cache-control": "no-store"}, None, "http_error"
+        ),
+    }
+
+    report = build_report(responses, source="live")
+
+    assert report["endpoints"]["account_hashrate"]["headers"]["retry-after"] == "30"
+    assert report["endpoints"]["account_hashrate"]["http_status"] == 429
+    assert report["endpoints"]["account_stats"]["transport_error"] == "timeout"
+    assert report["overall_decision"] == "NO_GO_PHASE_B"
+
+
+def test_live_report_requires_terms_review() -> None:
+    responses = load_fixture_responses(FIXTURES)
+
+    without_terms = build_report(responses, source="live")
+    with_terms = build_report(responses, source="live", terms_reviewed=True)
+
+    assert without_terms["overall_decision"] == "NO_GO_PHASE_B"
+    assert with_terms["overall_decision"] == "GO_FOR_PHASE_B_DESIGN_REVIEW"
