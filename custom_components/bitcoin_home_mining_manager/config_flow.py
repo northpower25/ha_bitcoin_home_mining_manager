@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -15,7 +16,6 @@ from .adapters import AxeOSAdapter
 from .adapters.bitcoin import MempoolProvider, normalize_base_url
 from .adapters.bitcoin.base import BitcoinProviderError
 from .const import (
-    CONF_ENTRY_TYPE,
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
     CONF_IDENTITY_SOURCE,
@@ -24,12 +24,14 @@ from .const import (
     CONF_MINER_ID,
     CONF_MODEL,
     CONF_PROVIDER_INSTANCE_ID,
+    CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    LEGACY_CONF_ENTRY_TYPE,
     MAX_SCAN_INTERVAL,
     MEMPOOL_CURRENCIES,
     MIN_SCAN_INTERVAL,
@@ -43,9 +45,11 @@ from .models import (
     MinerUnsupportedFirmwareError,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 HOST_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_ENTRY_TYPE, default=ENTRY_TYPE_MINER): vol.In(
+        vol.Required(CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER): vol.In(
             (ENTRY_TYPE_MINER, ENTRY_TYPE_MEMPOOL)
         ),
         vol.Optional(CONF_HOST): str,
@@ -68,9 +72,12 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Collect and validate an AxeOS endpoint."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+            provider_type = _provider_type(user_input)
+            _LOGGER.debug("Selected setup path: %s", provider_type)
+            if provider_type == ENTRY_TYPE_MEMPOOL:
                 return await self._async_create_mempool_entry(user_input)
             if not user_input.get(CONF_HOST):
+                _LOGGER.debug("Miner setup aborted: host is missing")
                 errors[CONF_HOST] = "required"
                 return self.async_show_form(
                     step_id="user", data_schema=HOST_SCHEMA, errors=errors
@@ -78,18 +85,32 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 identity = await self._async_probe(user_input[CONF_HOST])
             except MinerTimeoutError:
+                _LOGGER.debug("Miner validation failed: timeout")
                 errors["base"] = "cannot_connect"
             except MinerConnectionError:
+                _LOGGER.debug("Miner validation failed: connection")
                 errors["base"] = "cannot_connect"
             except MinerUnsupportedFirmwareError:
+                _LOGGER.debug("Miner validation failed: unsupported firmware")
                 errors["base"] = "unsupported_firmware"
             except MinerProtocolError:
+                _LOGGER.debug("Miner validation failed: invalid response")
                 errors["base"] = "invalid_response"
-            except Exception:
+            except Exception as err:
+                _LOGGER.debug(
+                    "Miner validation failed unexpectedly: %s",
+                    type(err).__name__,
+                )
                 errors["base"] = "unknown"
             else:
+                _LOGGER.debug("Miner provider validation succeeded")
                 await self.async_set_unique_id(identity.miner_id)
+                if self._unique_id_is_configured(identity.miner_id):
+                    _LOGGER.debug(
+                        "Miner config entry creation aborted: already configured"
+                    )
                 self._abort_if_unique_id_configured()
+                _LOGGER.debug("Creating %s config entry", provider_type)
                 return self.async_create_entry(
                     title=_entry_title(identity),
                     data=_identity_data(user_input[CONF_HOST], identity),
@@ -110,16 +131,29 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             provider = MempoolProvider(async_get_clientsession(self.hass), normalized)
             await provider.async_get_prices(currencies)
         except ValueError:
+            _LOGGER.debug("Mempool validation failed: invalid URL")
             errors[CONF_MEMPOOL_BASE_URL] = "invalid_url"
-        except BitcoinProviderError:
+        except BitcoinProviderError as err:
+            _LOGGER.debug("Mempool validation failed: %s", type(err).__name__)
             errors["base"] = "cannot_connect"
         else:
+            _LOGGER.debug("Mempool provider validation succeeded")
+            if self._mempool_url_is_configured(normalized):
+                _LOGGER.debug(
+                    "Mempool config entry creation aborted: URL already configured"
+                )
+                return self.async_abort(reason="already_configured")
             await self.async_set_unique_id(provider.provider_instance_id)
+            if self._unique_id_is_configured(provider.provider_instance_id):
+                _LOGGER.debug(
+                    "Mempool config entry creation aborted: already configured"
+                )
             self._abort_if_unique_id_configured()
+            _LOGGER.debug("Creating %s config entry", ENTRY_TYPE_MEMPOOL)
             return self.async_create_entry(
                 title=f"Mempool ({urlsplit(normalized).netloc})",
                 data={
-                    CONF_ENTRY_TYPE: ENTRY_TYPE_MEMPOOL,
+                    CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
                     CONF_MEMPOOL_BASE_URL: normalized,
                     CONF_PROVIDER_INSTANCE_ID: provider.provider_instance_id,
                 },
@@ -136,8 +170,9 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if entry is None:
+            _LOGGER.debug("Reconfiguration aborted: config entry is unknown")
             return self.async_abort(reason="unknown")
-        if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+        if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
             return await self._async_reconfigure_mempool(entry, user_input)
         if user_input is not None:
             try:
@@ -191,26 +226,23 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     )
                 )
             except ValueError:
+                _LOGGER.debug("Mempool reconfiguration failed: invalid URL")
                 errors[CONF_MEMPOOL_BASE_URL] = "invalid_url"
-            except BitcoinProviderError:
+            except BitcoinProviderError as err:
+                _LOGGER.debug("Mempool reconfiguration failed: %s", type(err).__name__)
                 errors["base"] = "cannot_connect"
             else:
-                duplicate = next(
-                    (
-                        candidate
-                        for candidate in self.hass.config_entries.async_entries(DOMAIN)
-                        if candidate.entry_id != entry.entry_id
-                        and candidate.unique_id == provider.provider_instance_id
-                    ),
-                    None,
-                )
-                if duplicate is not None:
+                if self._mempool_url_is_configured(
+                    normalized, exclude_entry_id=entry.entry_id
+                ):
+                    _LOGGER.debug("Mempool reconfiguration aborted: already configured")
                     return self.async_abort(reason="already_configured")
                 self.hass.config_entries.async_update_entry(
                     entry,
                     title=f"Mempool ({urlsplit(normalized).netloc})",
                     data={
                         **entry.data,
+                        CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
                         CONF_MEMPOOL_BASE_URL: normalized,
                         CONF_PROVIDER_INSTANCE_ID: entry.data[
                             CONF_PROVIDER_INSTANCE_ID
@@ -238,6 +270,31 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             async_get_clientsession(self.hass), host
         ).async_probe()
 
+    def _unique_id_is_configured(self, unique_id: str) -> bool:
+        """Return whether this flow would duplicate a domain config entry."""
+        return any(
+            entry.unique_id == unique_id
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        )
+
+    def _mempool_url_is_configured(
+        self, base_url: str, *, exclude_entry_id: str | None = None
+    ) -> bool:
+        """Return whether a normalized Mempool endpoint is already configured."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if (
+                entry.entry_id == exclude_entry_id
+                or _provider_type(entry.data) != ENTRY_TYPE_MEMPOOL
+            ):
+                continue
+            try:
+                configured_url = normalize_base_url(entry.data[CONF_MEMPOOL_BASE_URL])
+            except (KeyError, ValueError):
+                continue
+            if configured_url == base_url:
+                return True
+        return False
+
     @staticmethod
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
@@ -254,10 +311,7 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
-        if (
-            self.config_entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER)
-            == ENTRY_TYPE_MEMPOOL
-        ):
+        if _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL:
             if user_input is not None:
                 currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))
                 if currencies:
@@ -311,7 +365,7 @@ def _entry_title(identity: MinerIdentity) -> str:
 def _identity_data(host: str, identity: MinerIdentity) -> dict[str, str]:
     """Serialize only validated, necessary config entry fields."""
     return {
-        CONF_ENTRY_TYPE: ENTRY_TYPE_MINER,
+        CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER,
         CONF_HOST: host.strip().rstrip("/"),
         CONF_MINER_ID: identity.miner_id,
         CONF_STABLE_HARDWARE_ID: identity.stable_hardware_id,
@@ -319,3 +373,11 @@ def _identity_data(host: str, identity: MinerIdentity) -> dict[str, str]:
         CONF_FIRMWARE_FAMILY: identity.firmware_family,
         CONF_MODEL: identity.model,
     }
+
+
+def _provider_type(data: dict[str, Any]) -> str:
+    """Read the provider type while retaining legacy entry compatibility."""
+    return data.get(
+        CONF_PROVIDER_TYPE,
+        data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+    )

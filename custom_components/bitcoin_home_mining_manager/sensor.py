@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -21,12 +22,15 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import MempoolRuntimeData, RuntimeData
 from .const import (
-    CONF_ENTRY_TYPE,
+    CONF_PROVIDER_TYPE,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
+    LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import DataQuality, MinerSnapshot
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -116,7 +120,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add only optional entities supported by the first snapshot."""
-    if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
+    if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
         entity_registry = er.async_get(hass)
@@ -179,6 +183,7 @@ async def async_setup_entry(
             )
         )
         async_add_entities(entities)
+        _LOGGER.debug("Registered %d Mempool sensor entities", len(entities))
         return
     snapshot = entry.runtime_data.coordinator.data
     async_add_entities(
@@ -307,3 +312,11 @@ def _provider_device_info(runtime: MempoolRuntimeData) -> dict[str, Any]:
         "manufacturer": "Mempool",
         "model": "Bitcoin network data provider",
     }
+
+
+def _provider_type(data: dict[str, Any]) -> str:
+    """Read the provider type while retaining legacy entry compatibility."""
+    return data.get(
+        CONF_PROVIDER_TYPE,
+        data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+    )
