@@ -62,7 +62,9 @@ async def async_setup_entry(
     )
     identity = await adapter.async_probe()
     if identity.miner_id != entry.data[CONF_MINER_ID]:
-        raise MinerIdentityConflictError("configured endpoint now identifies another miner")
+        raise MinerIdentityConflictError(
+            "configured endpoint now identifies another miner"
+        )
     integration.device_manager.register(entry.entry_id, entry.data[CONF_HOST], identity)
     coordinator = MinerDataUpdateCoordinator(
         hass,

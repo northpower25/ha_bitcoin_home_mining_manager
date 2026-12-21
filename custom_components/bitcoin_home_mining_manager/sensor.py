@@ -35,6 +35,7 @@ DESCRIPTIONS = (
         translation_key="hashrate",
         native_unit_of_measurement="H/s",
         suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _measurement_value(data, "hashrate"),
         supported_fn=lambda data: data.hashrate is not None,
     ),

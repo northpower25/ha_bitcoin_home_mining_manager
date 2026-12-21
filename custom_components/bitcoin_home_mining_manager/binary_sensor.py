@@ -13,8 +13,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import RuntimeData
-from .coordinator import MinerDataUpdateCoordinator
 from .const import DOMAIN
+from .coordinator import MinerDataUpdateCoordinator
 from .models import MinerConnectionState
 
 AVAILABILITY = BinarySensorEntityDescription(

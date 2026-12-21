@@ -36,9 +36,7 @@ async def async_get_config_entry_diagnostics(
         },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
-            "last_successful_update": _isoformat(
-                coordinator.last_successful_update
-            ),
+            "last_successful_update": _isoformat(coordinator.last_successful_update),
             "last_error_class": coordinator.last_error_class,
             "scan_interval": coordinator.configured_scan_interval,
         },

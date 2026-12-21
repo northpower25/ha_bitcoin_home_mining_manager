@@ -1,7 +1,6 @@
 """Registry of supported firmware adapter families."""
 
 from collections.abc import Callable
-from typing import Any
 
 from aiohttp import ClientSession
 

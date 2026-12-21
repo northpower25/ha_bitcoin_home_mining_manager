@@ -34,9 +34,7 @@ class MinerDataUpdateCoordinator(DataUpdateCoordinator[MinerSnapshot]):
             raise ValueError("scan interval is outside the supported range")
         super().__init__(
             hass,
-            logger=__import__("logging").getLogger(
-                f"{__name__}.{miner_id}"
-            ),
+            logger=__import__("logging").getLogger(f"{__name__}.{miner_id}"),
             name=f"{DOMAIN}:{miner_id}",
             update_interval=timedelta(seconds=scan_interval),
         )

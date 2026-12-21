@@ -20,7 +20,6 @@ from .const import (
     CONF_STABLE_HARDWARE_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
-    FIRMWARE_AXEOS,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
@@ -75,9 +74,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Change a configured miner's host while preserving its identity."""
         errors: dict[str, str] = {}
-        entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if entry is None:
             return self.async_abort(reason="unknown")
         if user_input is not None:
@@ -108,11 +105,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_HOST, default=entry.data.get(CONF_HOST, "")
-                    ): str
-                }
+                {vol.Required(CONF_HOST, default=entry.data.get(CONF_HOST, "")): str}
             ),
             errors=errors,
         )

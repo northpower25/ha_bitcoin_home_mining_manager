@@ -155,13 +155,11 @@ def parse_identity(payload: dict[str, Any], host: str) -> MinerIdentity:
         identity_source = "axeos-macAddress"
     if source_value is None:
         source_value = normalize_host(host).casefold()
-    stable_hardware_id = hashlib.sha256(
-        source_value.encode("utf-8")
-    ).hexdigest()
+    stable_hardware_id = hashlib.sha256(source_value.encode("utf-8")).hexdigest()
     miner_id = f"axeos-{stable_hardware_id[:20]}"
     return MinerIdentity(
         miner_id=miner_id,
-        manufacturer="Bitmain-compatible open miner",
+        manufacturer="Open-source Bitcoin miner",
         model=model or "AxeOS miner",
         hardware_revision=_optional_text(payload, "boardVersion"),
         firmware_family=FIRMWARE_AXEOS,
