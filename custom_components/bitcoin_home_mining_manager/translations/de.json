@@ -11,6 +11,7 @@
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_url": "Gib eine absolute HTTP- oder HTTPS-Mempool-URL ein.",
       "identity_conflict": "Der Host identifiziert einen anderen Miner.",
+      "invalid_account_id": "Gib eine nicht leere, getrimmte OCEAN-Konto- oder Wallet-Kennung ein.",
       "unknown_source": "Wähle eine konfigurierte Mempool-Datenquelle.",
       "invalid_response": "Der Miner hat eine ungültige Antwort geliefert.",
       "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
@@ -21,7 +22,8 @@
         "data": {
           "host": "Host oder IP-Adresse",
           "mempool_base_url": "Mempool-Basis-URL",
-          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle"
+          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle",
+          "ocean_account_id": "OCEAN-Konto oder Wallet"
         },
         "description": "Verwende einen gültigen Endpunkt. Bei Miner-Rekonfiguration muss die konfigurierte Geräteidentität erhalten bleiben.",
         "title": "Datenquelle aktualisieren"
@@ -50,10 +52,11 @@
       },
       "ocean": {
         "data": {
-          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle"
+          "ocean_mempool_entry_id": "Gemeinsam genutzte Mempool-Quelle",
+          "ocean_account_id": "OCEAN-Konto oder Wallet"
         },
-        "description": "Verwendet einen bestehenden Mempool-Eintrag für dokumentierte öffentliche OCEAN-Pool-Daten. Worker- und Konto-APIs bleiben CONTRACT_UNVERIFIED und nicht unterstützt.",
-        "title": "OCEAN-Pool hinzufügen"
+        "description": "Verwendet einen bestehenden Mempool-Eintrag für Pool-Daten und ein ausdrücklich ausgewähltes OCEAN-Konto für schreibgeschützte Konto- und Worker-Telemetrie.",
+        "title": "OCEAN-Konto hinzufügen"
       }
     }
   },
@@ -83,6 +86,7 @@
           "ocean_info_interval": "OCEAN-Pool-Abfrageintervall (Sekunden)",
           "ocean_blocks_interval": "OCEAN-Block-Abfrageintervall (Sekunden)",
           "ocean_history_interval": "OCEAN-Historie-Abfrageintervall (Sekunden)",
+          "ocean_account_interval": "OCEAN-Konto-Abfrageintervall (Sekunden)",
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
         "title": "Datenquellen-Optionen"
@@ -92,7 +96,8 @@
   "entity": {
     "binary_sensor": {
       "miner_online": {"name": "Miner online"},
-      "ocean_pool_available": {"name": "OCEAN-Pooldaten verfügbar"}
+      "ocean_pool_available": {"name": "OCEAN-Pooldaten verfügbar"},
+      "ocean_api_available": {"name": "OCEAN-Konto-API verfügbar"}
     },
     "sensor": {
       "accepted_shares": {"name": "Akzeptierte Shares"},
@@ -109,6 +114,23 @@
       "ocean_blocks_24h": {"name": "Blöcke in 24 Stunden"},
       "ocean_blocks_7d": {"name": "Blöcke in 7 Tagen"},
       "ocean_pool_hashrate": {"name": "Pool-Hashrate"},
+      "ocean_account_hashrate_60s": {"name": "Konto-Hashrate (60 Sekunden)"},
+      "ocean_account_hashrate_300s": {"name": "Konto-Hashrate (5 Minuten)"},
+      "ocean_account_hashrate_600s": {"name": "Konto-Hashrate (10 Minuten)"},
+      "ocean_account_hashrate_1800s": {"name": "Konto-Hashrate (30 Minuten)"},
+      "ocean_account_hashrate_3600s": {"name": "Konto-Hashrate (1 Stunde)"},
+      "ocean_account_hashrate_43200s": {"name": "Konto-Hashrate (12 Stunden)"},
+      "ocean_account_hashrate_86400s": {"name": "Konto-Hashrate (24 Stunden)"},
+      "ocean_active_worker_count": {"name": "Aktive Worker"},
+      "ocean_account_last_update": {"name": "Letzte erfolgreiche Kontoaktualisierung"},
+      "ocean_account_data_quality": {"name": "Kontodatenqualität"},
+      "ocean_worker_hashrate_60s": {"name": "Worker-Hashrate (60 Sekunden)"},
+      "ocean_worker_hashrate_300s": {"name": "Worker-Hashrate (5 Minuten)"},
+      "ocean_worker_hashrate_600s": {"name": "Worker-Hashrate (10 Minuten)"},
+      "ocean_worker_hashrate_1800s": {"name": "Worker-Hashrate (30 Minuten)"},
+      "ocean_worker_hashrate_3600s": {"name": "Worker-Hashrate (1 Stunde)"},
+      "ocean_worker_hashrate_43200s": {"name": "Worker-Hashrate (12 Stunden)"},
+      "ocean_worker_hashrate_86400s": {"name": "Worker-Hashrate (24 Stunden)"},
       "ocean_last_block_height": {"name": "Höhe des letzten Blocks"},
       "ocean_last_block_time": {"name": "Zeit des letzten Blocks"},
       "ocean_network_share": {"name": "Netzwerkanteil"},

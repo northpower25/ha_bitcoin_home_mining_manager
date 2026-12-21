@@ -33,7 +33,10 @@ async def async_setup_entry(
     if _provider_type(entry.data) in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
         runtime = entry.runtime_data
         assert isinstance(runtime, OceanRuntimeData)
-        async_add_entities([OceanPoolAvailability(runtime)])
+        entities = [OceanPoolAvailability(runtime)]
+        if runtime.account is not None:
+            entities.append(OceanApiAvailability(runtime))
+        async_add_entities(entities)
         return
     async_add_entities([MinerConnectivity(entry.runtime_data.coordinator)])
 
@@ -96,6 +99,31 @@ class OceanPoolAvailability(CoordinatorEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         """Return true only after a successful pool-info update."""
+        if not self.available:
+            return None
+        return self.coordinator.data is not None
+
+
+class OceanApiAvailability(CoordinatorEntity, BinarySensorEntity):
+    """Expose OCEAN account API availability separately from worker activity."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ocean_api_available"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, runtime: OceanRuntimeData) -> None:
+        super().__init__(runtime.account)
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:ocean_api_available"
+        )
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+            "manufacturer": "OCEAN",
+            "model": "Mining account",
+        }
+
+    @property
+    def is_on(self) -> bool | None:
         if not self.available:
             return None
         return self.coordinator.data is not None

@@ -26,6 +26,16 @@ class MiningPoolProtocolError(MiningPoolProviderError):
 class MiningPoolRateLimitError(MiningPoolConnectionError):
     """A pool provider rate limit was reached."""
 
+    def __init__(
+        self,
+        message: str = "Pool provider rate limit reached",
+        *,
+        retry_after: float | None = None,
+    ) -> None:
+        """Retain an optional bounded server retry delay."""
+        super().__init__(message)
+        self.retry_after = retry_after
+
 
 class MiningPoolUnsupportedError(MiningPoolProviderError):
     """A pool provider capability is explicitly unsupported."""

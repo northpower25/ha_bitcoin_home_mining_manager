@@ -112,3 +112,20 @@ Punkte erfüllt sind:
 
 Bis dahin ist `phase_b_enabled` im Contract-Report `false`; der vorhandene
 OCEAN-Account-/Worker-Adapter bleibt vom Home-Assistant-Polling getrennt.
+
+## Phase-B-Folgeentscheidung
+
+Die in diesem Phase-A-Bericht enthaltene Entscheidung wurde für die
+Implementierungsarbeiten durch Issue #19 und den datenschutzbereinigten
+Live-Bericht teilweise überholt. Dieser belegte HTTP 200 für
+`user_hashrate`, `user_hashrate_full` und `statsnap`, sieben beobachtete
+Hashrate-Fenster sowie numerische Snapshot-Zeitstempel. Die
+`error`-Eigenschaft war in erfolgreichen Antworten nicht verpflichtend.
+
+Freigegeben sind deshalb ausschließlich die bestätigten Hashrate- und
+Workerfelder. `statsnap.unpaid` bleibt wegen einer nicht unabhängig bestätigten
+Betragseinheit blockiert; ebenso Shares, Payout-Historien, Best-Share,
+Lightning-Daten und jede Schreibfunktion. Nutzungsbedingungen und produktive
+Aktivierung erfordern weiterhin eine separate Entscheidung. Die zuvor in den
+Issues #11 und #17 festgelegten Sicherheits-, Datenschutz- und Evidenzanforderungen
+werden dadurch nicht abgeschwächt.

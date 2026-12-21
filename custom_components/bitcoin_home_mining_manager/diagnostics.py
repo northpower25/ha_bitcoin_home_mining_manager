@@ -43,7 +43,13 @@ async def async_get_config_entry_diagnostics(
                 "provider_instance_id": runtime.provider_instance_id,
                 "shared_mempool_entry": True,
                 "pool_contract": "documented_mempool",
-                "worker_contract": "CONTRACT_UNVERIFIED/UNSUPPORTED",
+                "account_enabled": runtime.account is not None,
+                "worker_contract": (
+                    "LIVE_CONFIRMED_SCHEMA_READ_ONLY"
+                    if runtime.account is not None
+                    else "NOT_CONFIGURED"
+                ),
+                "production_activation": False,
             },
             "coordinators": {
                 key: {
@@ -69,6 +75,11 @@ async def async_get_config_entry_diagnostics(
                     ("info", runtime.info),
                     ("blocks", runtime.blocks),
                     ("history", runtime.history),
+                    *(
+                        (("account", runtime.account),)
+                        if runtime.account is not None
+                        else ()
+                    ),
                 )
             },
             "data": {
@@ -77,7 +88,16 @@ async def async_get_config_entry_diagnostics(
                     if runtime.info.data is not None
                     else "unavailable"
                 ),
-                "detected_workers": 0,
+                "detected_workers": (
+                    len(runtime.account.data.workers)
+                    if runtime.account is not None and runtime.account.data is not None
+                    else 0
+                ),
+                "data_quality": (
+                    "valid"
+                    if runtime.account is not None and runtime.account.data is not None
+                    else "unavailable"
+                ),
                 "mapping_status_counts": {
                     status: sum(
                         mapping.status.value == status

@@ -31,6 +31,7 @@ class PoolAccountSnapshot:
     worker_count: int | None
     observed_at: datetime
     hashrate: Measurement | None = None
+    hashrates: tuple[Measurement, ...] = ()
     active_worker_count: int | None = None
     account: PoolAccount | None = None
 
@@ -53,14 +54,42 @@ class PoolAccountSnapshot:
             and self.active_worker_count > self.worker_count
         ):
             raise ValueError("active workers cannot exceed all workers")
-        if self.hashrate is not None and (
-            self.hashrate.unit != "H/s"
-            or self.hashrate.observed_at != self.observed_at
-            or (self.hashrate.value is not None and self.hashrate.value < 0)
-        ):
-            raise ValueError("hashrate must be valid H/s at snapshot time")
+        measurements = self.hashrates or (
+            () if self.hashrate is None else (self.hashrate,)
+        )
+        windows: set[int] = set()
+        for measurement in measurements:
+            if (
+                measurement.unit != "H/s"
+                or measurement.observed_at != self.observed_at
+                or (measurement.value is not None and measurement.value < 0)
+                or measurement.window_seconds is None
+                or measurement.window_seconds in windows
+            ):
+                raise ValueError("hashrates must be unique valid H/s windows")
+            windows.add(measurement.window_seconds)
+        if self.hashrate is None and self.hashrates:
+            primary = next(
+                (item for item in self.hashrates if item.window_seconds == 60), None
+            )
+            object.__setattr__(self, "hashrate", primary)
         account = self.account or PoolAccount(self.pool_id, self.account_id)
         if account.pool_id != self.pool_id or account.account_id != self.account_id:
             raise ValueError("account identity must match snapshot identity")
         object.__setattr__(self, "account", account)
         object.__setattr__(self, "observed_at", as_utc(self.observed_at))
+
+    def hashrate_for(self, window_seconds: int) -> Measurement | None:
+        """Return one exact hashrate window without conflating unavailable data."""
+        return next(
+            (
+                measurement
+                for measurement in self.hashrates
+                if measurement.window_seconds == window_seconds
+            ),
+            (
+                self.hashrate
+                if self.hashrate and self.hashrate.window_seconds == window_seconds
+                else None
+            ),
+        )

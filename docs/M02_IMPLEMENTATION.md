@@ -4,13 +4,12 @@ M02 adds one OCEAN pool-level Home Assistant entry backed by an existing
 Mempool config entry. Pool detail, 3-day summary, weekly history, and recent
 blocks reuse the Mempool provider's bounded asynchronous cached GET path.
 
-The release implements a strict read-only OCEAN worker/account adapter from
-attributable official MDK evidence, but does not wire it into Home Assistant.
-This preserves explicit review and future account-storage/lifecycle design as
-the production enablement gate. Models and pure mapping/correlation services
-remain dormant, and no worker endpoint or HA entity is polled automatically.
-Phase A now also provides an optional isolated probe and an anonymized
-machine-readable report, with a current NO-GO decision for Phase B.
+The release implements a strict read-only OCEAN worker/account provider and
+wires only explicitly configured wallets into one deduplicated Home Assistant
+coordinator. The provider uses the shared `aiohttp` session and polls account
+and worker hashrate without write or credential behavior. Production activation
+remains separately blocked; Home Assistant entities cover only live-confirmed
+hashrate/count fields.
 
 ## Implemented
 
@@ -30,8 +29,14 @@ machine-readable report, with a current NO-GO decision for Phase B.
   intervals.
 - Synthetic offline fixtures and parser/provider/worker/matching/correlation/HA
   lifecycle tests.
-- Evidence-derived OCEAN account and worker parsing, path encoding, balance
-  conversion, timeout/rate-limit/error classification, and privacy tests.
+- Evidence-derived OCEAN account and worker parsing, path encoding,
+  timeout/rate-limit/error classification, and privacy tests. Amount fields are
+  intentionally not converted because the live report did not independently
+  confirm their unit.
+- Seven dynamic account/worker hashrate windows, exact opaque worker keys,
+  60-second polling with bounded backoff, and account-level HA entities.
+- Account IDs and worker IDs remain absent from entity unique IDs and
+  diagnostics; `unpaid` and other amount units are not exposed.
 
 ## Verification limits
 
@@ -39,9 +44,9 @@ The fixtures are synthetic. This milestone does not claim live Mempool or OCEAN
 capture, real OCEAN account or worker compatibility, API schema stability,
 control behavior, or hardware compatibility.
 
-Persisted mappings are intentionally dormant while the OCEAN worker/account
-adapter remains unwired. The persistence layer stores opaque identifiers only;
-diagnostics export aggregate status counts, not account or worker IDs.
+Persisted mappings remain independent from entity creation. The persistence
+layer stores opaque identifiers only; diagnostics export aggregate status
+counts, not account or worker IDs.
 
 See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
 The endpoint/entity review and the external-client comparison are recorded in
@@ -49,6 +54,7 @@ The endpoint/entity review and the external-client comparison are recorded in
 
 The source-code analysis, gap analysis, proposed HA entities, offline test plan,
 and paste-ready addition for issue #11 are documented in
-[M02 OCEAN API issue supplement](M02_OCEAN_ISSUE_SUPPLEMENT.md). It does not
-enable Home Assistant worker/account polling; its earlier status is superseded
-by the current provider contract.
+[M02 OCEAN API issue supplement](M02_OCEAN_ISSUE_SUPPLEMENT.md). Its historical
+NO-GO status for the unverified Phase-B path is superseded by the live shape
+evidence recorded in issue #19, while production activation remains separately
+blocked.

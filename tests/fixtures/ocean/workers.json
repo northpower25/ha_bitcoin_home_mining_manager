@@ -5,16 +5,22 @@
       "synthetic-account.worker-a": [
         {
           "hashrate_60s": "100000000000000",
+          "hashrate_300s": "98000000000000",
           "hashrate_600s": "95000000000000",
+          "hashrate_1800s": "92000000000000",
           "hashrate_3600s": "90000000000000",
+          "hashrate_43200s": "85000000000000",
           "hashrate_86400s": "80000000000000"
         }
       ],
       "worker-offline": [
         {
           "hashrate_60s": "0",
+          "hashrate_300s": "0",
           "hashrate_600s": "0",
+          "hashrate_1800s": "0",
           "hashrate_3600s": "0",
+          "hashrate_43200s": "0",
           "hashrate_86400s": "0"
         }
       ]

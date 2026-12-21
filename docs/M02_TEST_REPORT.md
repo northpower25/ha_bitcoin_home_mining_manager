@@ -32,12 +32,12 @@ compatibility evidence.
 
 The documented Mempool pool-level endpoints are covered by offline adapter,
 parser, cache, lifecycle, entity, config-flow, and diagnostics tests. OCEAN
-worker and account parsing is implemented behind an isolated adapter and tested
-offline, but no production Home Assistant endpoint is enabled. The Phase-A
-contract probe itself is covered by synthetic, redaction, 429, and timeout
-tests. Real API-contract evidence, rate-limit policy confirmation, terms review,
-and anonymized real responses remain required before enabling worker/account
-functionality.
+worker and account parsing is implemented and wired to explicitly configured
+accounts through a separate coordinator. Offline coverage now includes all
+seven live-confirmed windows, errorless 200 envelopes, API errors, numeric
+timestamps, nulls, malformed types, no/multiple workers, 403/429/5xx/timeout,
+backoff/recovery, stale data, config flow, lifecycle, cancellation, and
+redaction. Product activation and terms acceptance remain blocked.
 
 Validation includes the six EH/s/block-height/time sensors, independent
 900/300/3600-second default intervals, configurable pool intervals, persisted
@@ -48,11 +48,13 @@ privacy-safe aggregate mapping diagnostics.
 
 ## Remaining limitations
 
-- OCEAN worker/account discovery is source-backed and synthetically tested, but
-  live behavior is unverified and the Home Assistant path remains disabled.
+- Account/worker field release is limited to the evidence supplied by issue
+  #19; normal CI uses synthetic fixtures and proves no live-account behavior.
 - No live Mempool or OCEAN response was captured.
 - Home Assistant 2024.12.0 was not executed in this validation run.
 - Worker matching and correlation helpers are tested synthetically but are not
   active production telemetry.
 - Worker implementation remains tracked in
   [issue #13](https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues/13).
+- `statsnap.unpaid`, amount units, payout/lightning histories, shares, best
+  shares, and worker-activity entities remain blocked.

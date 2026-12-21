@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from hashlib import sha256
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,6 +29,8 @@ from .const import (
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
     CONF_MODEL,
+    CONF_OCEAN_ACCOUNT_ID,
+    CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
     CONF_OCEAN_HISTORY_INTERVAL,
     CONF_OCEAN_INFO_INTERVAL,
@@ -39,6 +42,7 @@ from .const import (
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_OCEAN_ACCOUNT_INTERVAL,
     DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
     DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
     DEFAULT_OCEAN_POOL_INFO_INTERVAL,
@@ -49,6 +53,7 @@ from .const import (
     ENTRY_TYPE_OCEAN,
     ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
+    MAX_OCEAN_ACCOUNT_INTERVAL,
     MAX_OCEAN_POOL_INTERVAL,
     MAX_SCAN_INTERVAL,
     MEMPOOL_CURRENCIES,
@@ -308,8 +313,6 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         sources = self._mempool_sources()
         if not sources:
             return self.async_abort(reason="mempool_required")
-        if len(sources) == 1 and user_input is None:
-            return await self._async_create_ocean_entry(sources[0])
         source_by_id = {source.entry_id: source for source in sources}
         selected_id = (
             str(user_input[CONF_OCEAN_MEMPOOL_ENTRY_ID])
@@ -324,33 +327,44 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     data_schema=self._ocean_source_schema(sources),
                     errors={CONF_OCEAN_MEMPOOL_ENTRY_ID: "unknown_source"},
                 )
-            return await self._async_create_ocean_entry(source)
+            account_id = str(user_input[CONF_OCEAN_ACCOUNT_ID]).strip()
+            if not account_id or account_id != user_input[CONF_OCEAN_ACCOUNT_ID]:
+                return self.async_show_form(
+                    step_id="ocean",
+                    data_schema=self._ocean_source_schema(sources),
+                    errors={CONF_OCEAN_ACCOUNT_ID: "invalid_account_id"},
+                )
+            return await self._async_create_ocean_entry(source, account_id)
         return self.async_show_form(
             step_id="ocean",
             data_schema=self._ocean_source_schema(sources),
         )
 
     async def _async_create_ocean_entry(
-        self, source: config_entries.ConfigEntry
+        self, source: config_entries.ConfigEntry, account_id: str
     ) -> FlowResult:
-        """Create one OCEAN entry without duplicating another Mempool client."""
+        """Create one deduplicated OCEAN account entry."""
         if any(
             _is_pool_account_type(_provider_type(entry.data))
-            and entry.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
+            and (
+                entry.data.get(CONF_OCEAN_ACCOUNT_ID) == account_id
+                or (
+                    CONF_OCEAN_ACCOUNT_ID not in entry.data
+                    and entry.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
+                )
+            )
             for entry in self.hass.config_entries.async_entries(DOMAIN)
         ):
             return self.async_abort(reason="already_configured")
-        source_id = str(
-            source.data.get(CONF_PROVIDER_INSTANCE_ID, f"mempool-{source.entry_id}")
-        )
-        ocean_id = f"ocean:{source_id}"
+        ocean_id = _ocean_account_provider_id(account_id)
         await self.async_set_unique_id(ocean_id)
         await self._async_abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=f"OCEAN pool ({source.title or 'Mempool'})",
+            title=f"OCEAN account ({ocean_id[-8:]})",
             data={
                 CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
                 CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+                CONF_OCEAN_ACCOUNT_ID: account_id,
                 CONF_PROVIDER_INSTANCE_ID: ocean_id,
             },
         )
@@ -365,6 +379,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if not sources:
             return self.async_abort(reason="mempool_required")
         if user_input is not None:
+            account_id = entry.data.get(CONF_OCEAN_ACCOUNT_ID)
             source = next(
                 (
                     candidate
@@ -376,29 +391,33 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if source is None:
                 return self.async_show_form(
                     step_id="reconfigure",
-                    data_schema=self._ocean_source_schema(sources),
+                    data_schema=self._ocean_source_schema(
+                        sources, include_account=False
+                    ),
                     errors={CONF_OCEAN_MEMPOOL_ENTRY_ID: "unknown_source"},
                 )
-            if any(
+            if account_id is not None and any(
                 candidate.entry_id != entry.entry_id
                 and _is_pool_account_type(_provider_type(candidate.data))
-                and candidate.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
+                and candidate.data.get(CONF_OCEAN_ACCOUNT_ID) == account_id
                 for candidate in self.hass.config_entries.async_entries(DOMAIN)
             ):
                 return self.async_abort(reason="already_configured")
+            title = (
+                f"OCEAN account ({_ocean_account_provider_id(account_id)[-8:]})"
+                if isinstance(account_id, str)
+                else f"OCEAN pool ({source.title or 'Mempool'})"
+            )
             self.hass.config_entries.async_update_entry(
                 entry,
-                title=f"OCEAN pool ({source.title or 'Mempool'})",
-                data={
-                    **entry.data,
-                    CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
-                },
+                title=title,
+                data={**entry.data, CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id},
             )
             await self.hass.config_entries.async_reload(entry.entry_id)
             return self.async_abort(reason="reconfigure_successful")
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=self._ocean_source_schema(sources),
+            data_schema=self._ocean_source_schema(sources, include_account=False),
         )
 
     def _mempool_sources(self) -> list[config_entries.ConfigEntry]:
@@ -415,24 +434,27 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     def _ocean_source_schema(
         sources: list[config_entries.ConfigEntry],
+        *,
+        include_account: bool = True,
     ) -> vol.Schema:
         """Build a non-credential Mempool source selector."""
-        return vol.Schema(
-            {
-                vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID): selector.SelectSelector(
-                    {
-                        "options": [
-                            {
-                                "value": source.entry_id,
-                                "label": source.title or "Mempool",
-                            }
-                            for source in sources
-                        ],
-                        "mode": "dropdown",
-                    }
-                )
-            }
-        )
+        fields: dict[vol.Marker, Any] = {
+            vol.Required(CONF_OCEAN_MEMPOOL_ENTRY_ID): selector.SelectSelector(
+                {
+                    "options": [
+                        {
+                            "value": source.entry_id,
+                            "label": source.title or "Mempool",
+                        }
+                        for source in sources
+                    ],
+                    "mode": "dropdown",
+                }
+            )
+        }
+        if include_account:
+            fields[vol.Required(CONF_OCEAN_ACCOUNT_ID)] = selector.TextSelector()
+        return vol.Schema(fields)
 
     async def _async_probe(self, host: str) -> MinerIdentity:
         """Probe the only implemented firmware family."""
@@ -496,13 +518,20 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                     CONF_OCEAN_HISTORY_INTERVAL,
                     DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
                 ),
+                (
+                    CONF_OCEAN_ACCOUNT_INTERVAL,
+                    DEFAULT_OCEAN_ACCOUNT_INTERVAL,
+                ),
             )
             if user_input is not None:
                 for field, _default in fields:
                     interval = user_input[field]
-                    if not (
-                        MIN_OCEAN_POOL_INTERVAL <= interval <= MAX_OCEAN_POOL_INTERVAL
-                    ):
+                    maximum = (
+                        MAX_OCEAN_ACCOUNT_INTERVAL
+                        if field == CONF_OCEAN_ACCOUNT_INTERVAL
+                        else MAX_OCEAN_POOL_INTERVAL
+                    )
+                    if not MIN_OCEAN_POOL_INTERVAL <= interval <= maximum:
                         errors[field] = "invalid_ocean_scan_interval"
                 if not errors:
                     return self.async_create_entry(title="", data=user_input)
@@ -608,6 +637,12 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
 def _entry_title(identity: MinerIdentity) -> str:
     """Build a non-sensitive config entry title."""
     return f"{identity.model} ({identity.miner_id[-8:]})"
+
+
+def _ocean_account_provider_id(account_id: str) -> str:
+    """Build a stable OCEAN identity without exposing the account."""
+    digest = sha256(account_id.encode()).hexdigest()[:24]
+    return f"ocean-account:{digest}"
 
 
 def _identity_data(host: str, identity: MinerIdentity) -> dict[str, str]:

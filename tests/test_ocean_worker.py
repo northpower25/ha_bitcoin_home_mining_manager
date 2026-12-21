@@ -1,6 +1,7 @@
 """OCEAN worker contract tests with no live network."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,9 @@ from custom_components.bitcoin_home_mining_manager.adapters.pools import (
     MiningPoolProtocolError,
     MiningPoolRateLimitError,
     MiningPoolTimeoutError,
+    MiningPoolUnsupportedError,
     OceanWorkerProvider,
+    ocean_worker_parser,
 )
 from custom_components.bitcoin_home_mining_manager.adapters.pools import (
     ocean_worker as ocean_worker_module,
@@ -34,10 +37,6 @@ async def test_ocean_worker_provider_fetches_documented_read_only_views(
         json=fixture("account_hashrate.json"),
     )
     aioclient_mock.get(
-        f"{BASE_URL}/v1/statsnap/synthetic-account",
-        json=fixture("account_stats.json"),
-    )
-    aioclient_mock.get(
         f"{BASE_URL}/v1/user_hashrate_full/synthetic-account",
         json=fixture("workers.json"),
     )
@@ -49,7 +48,7 @@ async def test_ocean_worker_provider_fetches_documented_read_only_views(
     workers = await provider.async_get_workers("synthetic-account")
 
     assert provider.capabilities.account is PoolContractStatus.DOCUMENTED
-    assert account.unpaid_sats == 12_345
+    assert account.unpaid_sats is None
     assert account.paid_sats is None
     assert account.payout_address is None
     assert account.hashrate.value == 125_000_000_000_000
@@ -64,6 +63,24 @@ async def test_ocean_worker_provider_fetches_documented_read_only_views(
     assert workers[0].activity.value == "active"
     assert workers[1].activity.value == "inactive"
     assert workers[0].window_seconds == 60
+    assert [item.window_seconds for item in account.hashrates] == [
+        60,
+        300,
+        600,
+        1800,
+        3600,
+        43200,
+        86400,
+    ]
+    assert [item.window_seconds for item in workers[0].hashrates] == [
+        60,
+        300,
+        600,
+        1800,
+        3600,
+        43200,
+        86400,
+    ]
 
 
 async def test_ocean_worker_provider_encodes_account_as_one_path_segment(
@@ -119,6 +136,40 @@ async def test_ocean_worker_provider_classifies_rate_limit(
     )
 
     with pytest.raises(MiningPoolRateLimitError):
+        await provider.async_get_workers("synthetic-account")
+
+
+async def test_ocean_worker_provider_bounds_retry_after(hass, aioclient_mock) -> None:
+    aioclient_mock.get(
+        f"{BASE_URL}/v1/user_hashrate_full/synthetic-account",
+        status=429,
+        headers={"Retry-After": "180"},
+    )
+    provider = OceanWorkerProvider(
+        async_get_clientsession(hass), BASE_URL, rate_limit_seconds=0
+    )
+
+    with pytest.raises(MiningPoolRateLimitError) as error:
+        await provider.async_get_workers("synthetic-account")
+
+    assert error.value.retry_after == 180
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type"),
+    [(403, MiningPoolUnsupportedError), (500, MiningPoolConnectionError)],
+)
+async def test_ocean_worker_provider_classifies_http_failures(
+    hass, aioclient_mock, status: int, error_type: type[Exception]
+) -> None:
+    aioclient_mock.get(
+        f"{BASE_URL}/v1/user_hashrate_full/synthetic-account", status=status
+    )
+    provider = OceanWorkerProvider(
+        async_get_clientsession(hass), BASE_URL, rate_limit_seconds=0
+    )
+
+    with pytest.raises(error_type):
         await provider.async_get_workers("synthetic-account")
 
 
@@ -184,7 +235,7 @@ async def test_ocean_worker_provider_rejects_unsafe_base_urls(
         )
 
 
-async def test_ocean_worker_provider_rejects_fractional_satoshis(
+async def test_ocean_worker_provider_does_not_request_unconfirmed_balance(
     hass, aioclient_mock
 ) -> None:
     account = fixture("account_hashrate.json")
@@ -192,13 +243,82 @@ async def test_ocean_worker_provider_rejects_fractional_satoshis(
         f"{BASE_URL}/v1/user_hashrate/synthetic-account",
         json=account,
     )
-    aioclient_mock.get(
-        f"{BASE_URL}/v1/statsnap/synthetic-account",
-        json={"result": {"unpaid": "0.000000001"}, "error": None},
-    )
     provider = OceanWorkerProvider(
         async_get_clientsession(hass), BASE_URL, rate_limit_seconds=0
     )
 
-    with pytest.raises(MiningPoolProtocolError, match="whole satoshi"):
-        await provider.async_get_account("synthetic-account")
+    snapshot = await provider.async_get_account("synthetic-account")
+
+    assert snapshot.unpaid_sats is None
+    assert len(aioclient_mock.mock_calls) == 1
+
+
+def test_ocean_parsers_accept_errorless_results_and_empty_workers() -> None:
+    account = fixture("account_hashrate.json")
+    workers = fixture("workers.json")
+    assert isinstance(account, dict)
+    assert isinstance(workers, dict)
+    account.pop("error")
+    workers.pop("error")
+    account_result = account["result"]
+    worker_result = workers["result"]
+    assert isinstance(account_result, dict)
+    assert isinstance(worker_result, dict)
+    worker_result["snap_ts"] = str(worker_result["snap_ts"])
+    worker_result["workers"] = {}
+
+    snapshot = ocean_worker_parser.parse_account_snapshot(
+        account, None, "synthetic-account", datetime.now(UTC)
+    )
+    parsed_workers = ocean_worker_parser.parse_worker_snapshots(
+        workers, "synthetic-account"
+    )
+
+    assert len(snapshot.hashrates) == 7
+    assert parsed_workers == ()
+
+
+def test_ocean_parser_preserves_null_as_unavailable_not_zero() -> None:
+    payload = fixture("account_hashrate.json")
+    assert isinstance(payload, dict)
+    result = payload["result"]
+    assert isinstance(result, dict)
+    result["hashrate_300s"] = None
+
+    snapshot = ocean_worker_parser.parse_account_snapshot(
+        payload, None, "synthetic-account", datetime.now(UTC)
+    )
+    measurement = snapshot.hashrate_for(300)
+
+    assert measurement is not None
+    assert measurement.value is None
+    assert measurement.quality.value == "unavailable"
+
+
+@pytest.mark.parametrize("snap_ts", ["1", 999_999_999, 2_200_000_001, True])
+def test_ocean_parser_rejects_implausible_snapshot_types(
+    snap_ts: object,
+) -> None:
+    payload = fixture("workers.json")
+    assert isinstance(payload, dict)
+    result = payload["result"]
+    assert isinstance(result, dict)
+    result["snap_ts"] = snap_ts
+
+    with pytest.raises(MiningPoolProtocolError, match="snap_ts"):
+        ocean_worker_parser.parse_worker_snapshots(payload, "synthetic-account")
+
+
+def test_ocean_parser_rejects_ambiguous_worker_records() -> None:
+    payload = fixture("workers.json")
+    assert isinstance(payload, dict)
+    result = payload["result"]
+    assert isinstance(result, dict)
+    workers = result["workers"]
+    assert isinstance(workers, dict)
+    records = next(iter(workers.values()))
+    assert isinstance(records, list)
+    records.append(records[0].copy())
+
+    with pytest.raises(MiningPoolProtocolError, match="record"):
+        ocean_worker_parser.parse_worker_snapshots(payload, "synthetic-account")

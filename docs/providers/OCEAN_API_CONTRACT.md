@@ -5,9 +5,9 @@
 Pool-level OCEAN data remains backed by the **documented Mempool REST** pool
 endpoints. OCEAN worker/account reads are based on OCEAN's attributable
 first-party MDK worker at commit `e0a4f7fc8efc35a0d00cdf77a524ee30`. The
-adapter is implemented but is not wired to a Home Assistant polling or account
-configuration path. A production account call therefore requires an explicit
-future review and lifecycle wiring; there is no automatic worker polling.
+adapter is wired only to an explicitly configured OCEAN account. The entry
+stores that read-only identifier and creates one 60-second account/worker
+coordinator. Pool-only legacy entries do not poll account endpoints.
 
 The implementation adds no write, control, mining-configuration, payout-change,
 or credential behavior. All calls are read-only `GET` requests.
@@ -55,20 +55,19 @@ credentials are not used. The MDK worker's DATUM endpoints and
 `DATUM_USER`/`DATUM_PASSWORD` are unrelated to these OCEAN calls and are not
 supported by this integration.
 
-Successful JSON responses use an object with `result`; an API-level `error` or
-missing/non-object `result` is a protocol error. Raw responses and error details
-are not retained or logged.
+Successful live responses use an object with `result`; `error` may be absent on
+HTTP 200. A present non-null API error or missing/non-object `result` is a
+protocol error. Raw responses and error details are not retained or logged.
 
 ## Response fields and semantics
 
 ### Account hashrate
 
-The result provides `hashrate_60s`, `hashrate_3600s`, and
-`hashrate_86400s`, plus `active_worker_count`. The integration uses the 60-second
-value as the account measurement, preserves 3,600 and 86,400-second semantics
-in this contract, and does not reinterpret a failed request as zero. Missing
-hashrate remains unavailable. Malformed negative, Boolean, or non-finite values
-fail the update.
+The live result confirmed windows of 60, 300, 600, 1,800, 3,600, 43,200, and
+86,400 seconds, plus `active_worker_count`. The parser derives each window from
+the field's actual seconds suffix and does not reinterpret failure as zero.
+Missing hashrate remains unavailable. Malformed negative, Boolean, or
+non-finite values fail the update.
 
 `active_worker_count` is a non-negative integer when present. It is not a list
 of worker identities. A total worker count is deliberately unavailable unless a
@@ -94,20 +93,21 @@ Each worker hashrate field is normalized to H/s:
 | `hashrate_43200s` | 43,200 seconds |
 | `hashrate_86400s` | 86,400 seconds |
 
-The implementation stores the 60-second value. OCEAN's official client derives
-online state from `hashrate_600s > 0`; this is labeled as an inferred activity
-state, not a documented worker connection state. Missing activity input is
-`unknown`, not inactive.
+The implementation stores every observed confirmed window. OCEAN's official
+client derives online state from `hashrate_600s > 0`; that is labeled as
+inferred activity, not as a documented worker connection state, and Phase B
+does not expose it as an entity. Missing activity input is `unknown`, not
+inactive.
 
 The sample identifiers in the first-party repository are mocks and do not
 establish a live naming convention or ID-stability guarantee.
 
 ### Balance, payouts, and estimates
 
-The first-party client reads `statsnap.unpaid` as balance and documents that
-OCEAN returns BTC amounts as decimal strings. The adapter converts that decimal
-BTC value to whole satoshis and leaves missing values unavailable. No rounding
-or floating-point conversion is used.
+The live probe observed `statsnap.unpaid` as a decimal string, but format alone
+does not independently establish its amount unit. Phase B therefore does not
+request `statsnap` in the runtime provider and never exposes or converts
+`unpaid`.
 
 `estimated_total_earn_next_block` is an estimate, not a balance or paid amount,
 and is not stored as `unpaid_sats`. Payout address, paid-to-date amount, and
@@ -129,6 +129,9 @@ schema and request range semantics.
 - Timeout and cancellation remain distinct; cancellation is not swallowed.
 - The provider closes no shared session. Account IDs, raw responses, and
   upstream error details are excluded from diagnostics and error messages.
+  The coordinator backs off from its 60-second base interval after provider
+  errors, up to 3,600 seconds, and resets after recovery. It preserves stale data
+  while Home Assistant marks coordinator-backed entities unavailable.
 
 This is intentionally more conservative than the first-party client's
 three-attempt default and its 30-second timeout.
@@ -142,17 +145,17 @@ or quota.
 No OCEAN API-specific SLA, compatibility guarantee, deprecation policy, or
 schema-stability policy was available as attributable evidence in the
 validation environment. OCEAN's general terms were also not reachable there.
-Accordingly, the adapter treats malformed/new schemas as errors, must not add
-optimistic fallbacks, and is not enabled in Home Assistant until a reviewed
-storage/configuration/lifecycle design is added. A live sample and official
-API terms remain recommended before any production release.
+Accordingly, the adapter treats malformed/new schemas as errors and has no
+optimistic fallback. Phase-B field implementation is allowed by the live shape
+evidence in issue #19, but product activation remains blocked pending final
+terms review and acceptance.
 
 An optional probe outside the runtime writes a privacy-preserving JSON report.
 Its checked-in synthetic result is
 [`M02_OCEAN_CONTRACT_REPORT.json`](../reports/M02_OCEAN_CONTRACT_REPORT.json).
-The current machine-readable decision is `NO_GO_PHASE_B`; `phase_b_enabled`
-remains `false`. A successful isolated live shape probe does not by itself
-authorize Home Assistant lifecycle wiring or prove compliance with OCEAN terms.
+The report now carries separate schema compatibility, data-field release,
+terms, and production decisions. Product activation stays blocked independently
+of the implemented Phase-B field path.
 
 ## Pool-level Mempool endpoints
 
@@ -183,10 +186,11 @@ captured API traffic. Offline tests prove parsing, unit conversion, path
 encoding, redaction, throttling/error classification, and conservative unknown
 handling only. They do not establish live OCEAN compatibility.
 
-Persisted worker mappings contain only opaque identifiers and continue to be
-dormant. Existing Home Assistant storage, setup, reload, diagnostics-redaction,
-and unload tests cover this lifecycle boundary. No worker or account entity is
-created.
+Persisted worker mappings contain only opaque identifiers and remain
+independent from polling. Existing Home Assistant storage, setup, reload,
+diagnostics-redaction, and unload tests cover the lifecycle boundary. Explicit
+account entries create account and worker entities; legacy pool-only entries do
+not.
 
 The commit-fixed DeepSea source analysis, API matrix, provenance classification,
 gap analysis, architecture/entity proposal, test plan, and paste-ready issue
