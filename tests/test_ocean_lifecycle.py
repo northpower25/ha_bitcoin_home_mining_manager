@@ -16,6 +16,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
 )
 from custom_components.bitcoin_home_mining_manager.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -81,7 +82,7 @@ async def test_ocean_lifecycle_entities_diagnostics_and_shared_provider(
         title="OCEAN",
         unique_id="ocean:mempool-source",
         data={
-            CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN,
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
             CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
             CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-source",
         },
@@ -94,18 +95,30 @@ async def test_ocean_lifecycle_entities_diagnostics_and_shared_provider(
     await hass.async_block_till_done()
 
     entities = er.async_entries_for_config_entry(er.async_get(hass), ocean.entry_id)
-    assert len(entities) == 5
+    assert len(entities) == 7
     assert {entity.unique_id for entity in entities} == {
         f"{DOMAIN}:ocean:mempool-source:{key}"
         for key in (
-            "hashrate",
-            "network_share",
-            "block_count_24h",
-            "block_count_7d",
-            "recent_block_count",
+            "ocean_pool_hashrate",
+            "ocean_network_share",
+            "ocean_blocks_24h",
+            "ocean_blocks_7d",
+            "ocean_last_block_height",
+            "ocean_last_block_time",
+            "ocean_pool_available",
         )
     }
     assert ocean.runtime_data.provider._mempool is source.runtime_data.provider
+    assert ocean.runtime_data.info.update_interval.total_seconds() == 900
+    assert ocean.runtime_data.blocks.update_interval.total_seconds() == 300
+    assert ocean.runtime_data.history.update_interval.total_seconds() == 3600
+    hashrate = next(
+        hass.states.get(entity.entity_id)
+        for entity in entities
+        if entity.unique_id.endswith(":ocean_pool_hashrate")
+    )
+    assert hashrate.state == "30"
+    assert hashrate.attributes["unit_of_measurement"] == "EH/s"
 
     diagnostics = await async_get_config_entry_diagnostics(hass, ocean)
     assert diagnostics["provider"]["worker_contract"] == (
@@ -113,5 +126,45 @@ async def test_ocean_lifecycle_entities_diagnostics_and_shared_provider(
     )
     assert BASE_URL not in json.dumps(diagnostics)
 
+    assert await hass.config_entries.async_unload(source.entry_id)
+    assert ocean.state.value == "not_loaded"
+    assert source.state.value == "not_loaded"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_loads_and_reloads_after_selected_mempool_source(
+    hass, aioclient_mock
+) -> None:
+    mock_ocean_endpoints(aioclient_mock)
+    source = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="mempool-ordering",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: BASE_URL,
+            CONF_PROVIDER_INSTANCE_ID: "mempool-ordering",
+        },
+        options={CONF_MEMPOOL_CURRENCIES: ["USD"]},
+    )
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="ocean:mempool-ordering",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-ordering",
+        },
+    )
+    ocean.add_to_hass(hass)
+    source.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(source.entry_id)
+    assert ocean.state.value == "loaded"
+    old_provider = ocean.runtime_data.provider._mempool
+
+    assert await hass.config_entries.async_reload(source.entry_id)
+    assert source.state.value == "loaded"
+    assert ocean.state.value == "loaded"
+    assert ocean.runtime_data.provider._mempool is not old_provider
     assert await hass.config_entries.async_unload(ocean.entry_id)
     assert source.state.value == "loaded"

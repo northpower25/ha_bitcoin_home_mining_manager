@@ -18,7 +18,7 @@ Results:
 
 - Ruff check: passed
 - Ruff format check: passed, 94 files checked
-- Pytest: 104 passed
+- Pytest: 105 passed
 - Python: 3.12.3
 - Home Assistant: 2024.12.0
 
@@ -35,3 +35,7 @@ worker and account calls remain `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; no
 production endpoint or worker parser is enabled. Real API-contract evidence,
 rate-limit policy confirmation, and anonymized real responses remain required
 before enabling worker/account functionality.
+
+The follow-up adds verification for the six EH/s/block-height/time sensors,
+900/300/3600-second coordinator intervals, persisted `pool_account` entries,
+legacy `ocean` loading, and selected-Mempool unload/reload ordering.

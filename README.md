@@ -23,7 +23,8 @@ AxeOS-style miners through `/api/system/info`.
   prices, block height, network hashrate/difficulty, and retarget estimates
 - Shared response cache with bounded TTL and in-flight request deduplication
 - Read-only OCEAN pool statistics using an existing Mempool provider, with
-  pool hashrate/share, 24-hour/7-day block counts, and recent-block metrics
+  pool hashrate in EH/s, network share, 24-hour/7-day block counts, and latest
+  block height/time
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 

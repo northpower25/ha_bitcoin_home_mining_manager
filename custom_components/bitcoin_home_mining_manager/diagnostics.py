@@ -15,6 +15,7 @@ from .const import (
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import CapabilityId
@@ -25,13 +26,10 @@ async def async_get_config_entry_diagnostics(
     entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
 ) -> dict[str, Any]:
     """Return allow-listed diagnostics without hostnames or provider payloads."""
-    if (
-        entry.data.get(
-            CONF_PROVIDER_TYPE,
-            entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
-        )
-        == ENTRY_TYPE_OCEAN
-    ):
+    if entry.data.get(
+        CONF_PROVIDER_TYPE,
+        entry.data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
+    ) in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
         runtime = entry.runtime_data
         assert isinstance(runtime, OceanRuntimeData)
         return {
@@ -41,24 +39,37 @@ async def async_get_config_entry_diagnostics(
                 "version": "0.1.0-dev",
             },
             "provider": {
-                "type": ENTRY_TYPE_OCEAN,
+                "type": ENTRY_TYPE_POOL_ACCOUNT,
                 "provider_instance_id": runtime.provider_instance_id,
                 "shared_mempool_entry": True,
                 "pool_contract": "documented_mempool",
                 "worker_contract": "CONTRACT_UNVERIFIED/UNSUPPORTED",
             },
-            "coordinator": {
-                "last_update_success": runtime.pool.last_update_success,
-                "last_error_class": (
-                    runtime.pool.last_exception.__class__.__name__
-                    if runtime.pool.last_exception is not None
-                    else None
-                ),
-                "observed_at": _isoformat(
-                    runtime.pool.data.pool.observed_at
-                    if runtime.pool.data is not None
-                    else None
-                ),
+            "coordinators": {
+                key: {
+                    "last_update_success": coordinator.last_update_success,
+                    "last_error_class": (
+                        coordinator.last_exception.__class__.__name__
+                        if coordinator.last_exception is not None
+                        else None
+                    ),
+                    "observed_at": _isoformat(
+                        coordinator.data.observed_at
+                        if coordinator.data is not None
+                        and hasattr(coordinator.data, "observed_at")
+                        else None
+                    ),
+                    "update_interval": (
+                        int(coordinator.update_interval.total_seconds())
+                        if coordinator.update_interval is not None
+                        else None
+                    ),
+                }
+                for key, coordinator in (
+                    ("info", runtime.info),
+                    ("blocks", runtime.blocks),
+                    ("history", runtime.history),
+                )
             },
             "privacy": {
                 "account_or_worker_data_exported": False,

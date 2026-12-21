@@ -2,6 +2,7 @@
 
 from .base import (
     MiningPoolConnectionError,
+    MiningPoolIdentityConflictError,
     MiningPoolProtocolError,
     MiningPoolProvider,
     MiningPoolProviderError,
@@ -9,12 +10,18 @@ from .base import (
     MiningPoolTimeoutError,
     MiningPoolUnsupportedError,
     MiningWorkerProvider,
+    PoolConnectionError,
+    PoolIdentityConflictError,
+    PoolProtocolError,
     PoolProvider,
     PoolProviderConnectionError,
     PoolProviderError,
     PoolProviderProtocolError,
     PoolProviderTimeoutError,
     PoolProviderUnsupportedError,
+    PoolRateLimitError,
+    PoolTimeoutError,
+    PoolUnsupportedCapabilityError,
     WorkerProvider,
 )
 from .ocean import OceanPoolProvider
@@ -23,6 +30,7 @@ from .registry import create_pool_provider, create_worker_provider
 
 __all__ = [
     "MiningPoolConnectionError",
+    "MiningPoolIdentityConflictError",
     "MiningPoolProtocolError",
     "MiningPoolProvider",
     "MiningPoolProviderError",
@@ -36,6 +44,12 @@ __all__ = [
     "PoolProviderProtocolError",
     "PoolProviderTimeoutError",
     "PoolProviderUnsupportedError",
+    "PoolConnectionError",
+    "PoolIdentityConflictError",
+    "PoolProtocolError",
+    "PoolRateLimitError",
+    "PoolTimeoutError",
+    "PoolUnsupportedCapabilityError",
     "WorkerProvider",
     "OceanPoolProvider",
     "OceanWorkerProvider",

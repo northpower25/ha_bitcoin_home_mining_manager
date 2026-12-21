@@ -27,6 +27,14 @@ counts, block heights, and reward satoshis. History points are weekly (`7d`)
 averages as documented by Mempool. Missing optional fields remain unavailable;
 unknown fields are ignored; malformed known fields fail the update.
 
+Pool info, recent blocks, and weekly history are polled independently at 900,
+300, and 3600 seconds. The config entry is persisted as `pool_account`; older
+entries with `provider_type: ocean` remain readable.
+
+The Home Assistant pool hashrate sensor converts the internal H/s measurement
+to EH/s for display. The six pool sensors are hashrate, network share, blocks
+in 24 hours, blocks in 7 days, latest block height, and latest block time.
+
 All files under `tests/fixtures/ocean/` are **synthetic fixtures**, not captured
 Mempool or OCEAN responses. Tests are offline and do not verify a live OCEAN
 account or real pool behavior.

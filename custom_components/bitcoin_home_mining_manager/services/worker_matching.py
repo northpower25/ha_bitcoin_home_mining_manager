@@ -64,7 +64,7 @@ class WorkerMappingStorage:
             pool_id=mapping.pool_id,
             account_id=mapping.account_id,
             worker_id=mapping.worker_id,
-            source=WorkerMappingSource.MANUAL,
+            mapping_source=WorkerMappingSource.MANUAL,
         )
         self._mappings[manual.miner_id] = manual
         return manual
@@ -153,7 +153,7 @@ def match_worker(
             pool_id=worker.pool_id,
             account_id=worker.account_id,
             worker_id=worker.worker_id,
-            source=WorkerMappingSource.AUTOMATIC,
+            mapping_source=WorkerMappingSource.AUTOMATIC,
         ),
         (worker.worker_id,),
     )

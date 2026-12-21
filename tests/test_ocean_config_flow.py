@@ -14,6 +14,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
 )
 
 
@@ -38,7 +39,7 @@ async def test_ocean_requires_existing_mempool_source(hass) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN}
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -56,7 +57,7 @@ async def test_ocean_selects_shared_mempool_source(hass) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN}
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
     )
     assert result["step_id"] == "ocean"
 
@@ -65,7 +66,7 @@ async def test_ocean_selects_shared_mempool_source(hass) -> None:
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_PROVIDER_TYPE] == ENTRY_TYPE_OCEAN
+    assert result["data"][CONF_PROVIDER_TYPE] == ENTRY_TYPE_POOL_ACCOUNT
     assert result["data"][CONF_OCEAN_MEMPOOL_ENTRY_ID] == second.entry_id
 
 
@@ -88,7 +89,7 @@ async def test_duplicate_ocean_source_is_aborted(hass) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN}
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
     )
 
     assert result["type"] is FlowResultType.ABORT

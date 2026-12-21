@@ -88,7 +88,8 @@
   },
   "entity": {
     "binary_sensor": {
-      "miner_online": {"name": "Miner online"}
+      "miner_online": {"name": "Miner online"},
+      "ocean_pool_available": {"name": "OCEAN pool data available"}
     },
     "sensor": {
       "accepted_shares": {"name": "Accepted shares"},
@@ -104,7 +105,7 @@
       "network_hashrate": {"name": "Network hashrate"},
       "ocean_blocks_24h": {"name": "Blocks in 24 hours"},
       "ocean_blocks_7d": {"name": "Blocks in 7 days"},
-      "ocean_hashrate": {"name": "Pool hashrate"},
+      "ocean_pool_hashrate": {"name": "Pool hashrate"},
       "ocean_network_share": {"name": "Network share"},
       "ocean_recent_blocks": {"name": "Recent blocks"},
       "retarget_progress": {"name": "Retarget progress"},

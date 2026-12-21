@@ -12,8 +12,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import RuntimeData
-from .const import DOMAIN
+from . import OceanRuntimeData, RuntimeData
+from .const import DOMAIN, ENTRY_TYPE_OCEAN, ENTRY_TYPE_POOL_ACCOUNT
 from .coordinator import MinerDataUpdateCoordinator
 from .models import MinerConnectionState
 
@@ -26,10 +26,15 @@ AVAILABILITY = BinarySensorEntityDescription(
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData],
+    entry: ConfigEntry[RuntimeData | OceanRuntimeData],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Add miner connectivity status."""
+    """Add only connection states that can be proven."""
+    if _provider_type(entry.data) in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
+        runtime = entry.runtime_data
+        assert isinstance(runtime, OceanRuntimeData)
+        async_add_entities([OceanPoolAvailability(runtime)])
+        return
     async_add_entities([MinerConnectivity(entry.runtime_data.coordinator)])
 
 
@@ -67,3 +72,35 @@ class MinerConnectivity(CoordinatorEntity, BinarySensorEntity):
         if state is MinerConnectionState.UNKNOWN:
             return None
         return state is MinerConnectionState.ONLINE
+
+
+class OceanPoolAvailability(CoordinatorEntity, BinarySensorEntity):
+    """Expose pool-data availability without inventing worker state."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ocean_pool_available"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, runtime: OceanRuntimeData) -> None:
+        """Initialize one source-scoped availability entity."""
+        super().__init__(runtime.info)
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:ocean_pool_available"
+        )
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+            "manufacturer": "OCEAN",
+            "model": "Public mining pool data",
+        }
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return true only after a successful pool-info update."""
+        if not self.available:
+            return None
+        return self.coordinator.data is not None
+
+
+def _provider_type(data: dict[str, object]) -> str:
+    """Read legacy and current provider discriminators."""
+    return str(data.get("provider_type", data.get("entry_type", "miner")))

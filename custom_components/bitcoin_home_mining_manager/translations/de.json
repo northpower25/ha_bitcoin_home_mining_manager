@@ -62,7 +62,7 @@
       "options": {
         "miner": "Home Miner",
         "mempool": "Bitcoin-Netzwerk / Mempool",
-        "ocean": "OCEAN-Mining-Pool"
+        "pool_account": "OCEAN-Mining-Pool"
       }
     }
   },
@@ -79,7 +79,6 @@
           "mempool_network_interval": "Netzwerk-Abfrageintervall (Sekunden)",
           "mempool_difficulty_interval": "Difficulty-Abfrageintervall (Sekunden)",
           "mempool_enable_network_metrics": "Netzwerk- und Retarget-Metriken aktivieren",
-          "ocean_pool_interval": "OCEAN-Pool-Abfrageintervall (Sekunden)",
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
         "title": "Datenquellen-Optionen"
@@ -88,7 +87,8 @@
   },
   "entity": {
     "binary_sensor": {
-      "miner_online": {"name": "Miner online"}
+      "miner_online": {"name": "Miner online"},
+      "ocean_pool_available": {"name": "OCEAN-Pooldaten verfügbar"}
     },
     "sensor": {
       "accepted_shares": {"name": "Akzeptierte Shares"},
@@ -104,9 +104,10 @@
       "network_hashrate": {"name": "Netzwerk-Hashrate"},
       "ocean_blocks_24h": {"name": "Blöcke in 24 Stunden"},
       "ocean_blocks_7d": {"name": "Blöcke in 7 Tagen"},
-      "ocean_hashrate": {"name": "Pool-Hashrate"},
+      "ocean_pool_hashrate": {"name": "Pool-Hashrate"},
+      "ocean_last_block_height": {"name": "Höhe des letzten Blocks"},
+      "ocean_last_block_time": {"name": "Zeit des letzten Blocks"},
       "ocean_network_share": {"name": "Netzwerkanteil"},
-      "ocean_recent_blocks": {"name": "Aktuelle Blöcke"},
       "retarget_progress": {"name": "Fortschritt Neufestlegung"},
       "retarget_remaining_blocks": {"name": "Verbleibende Blöcke"},
       "power": {"name": "Leistungsaufnahme"},

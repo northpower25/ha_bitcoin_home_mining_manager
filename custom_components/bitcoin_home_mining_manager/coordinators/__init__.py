@@ -6,7 +6,6 @@ from .mempool_prices import MempoolPricesCoordinator
 from .ocean_pool import (
     OceanPoolBlocksCoordinator,
     OceanPoolCoordinator,
-    OceanPoolData,
     OceanPoolHistoryCoordinator,
     OceanPoolInfoCoordinator,
     OceanWorkersCoordinator,
@@ -18,7 +17,6 @@ __all__ = [
     "MempoolPricesCoordinator",
     "OceanPoolBlocksCoordinator",
     "OceanPoolCoordinator",
-    "OceanPoolData",
     "OceanPoolHistoryCoordinator",
     "OceanPoolInfoCoordinator",
     "OceanWorkersCoordinator",

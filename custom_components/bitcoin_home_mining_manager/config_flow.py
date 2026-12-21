@@ -29,7 +29,6 @@ from .const import (
     CONF_MINER_ID,
     CONF_MODEL,
     CONF_OCEAN_MEMPOOL_ENTRY_ID,
-    CONF_OCEAN_POOL_INTERVAL,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
@@ -37,12 +36,12 @@ from .const import (
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
-    DEFAULT_OCEAN_POOL_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
+    ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
     MAX_SCAN_INTERVAL,
     MEMPOOL_CURRENCIES,
@@ -68,7 +67,7 @@ PROVIDER_SCHEMA = vol.Schema(
                 "options": [
                     ENTRY_TYPE_MINER,
                     ENTRY_TYPE_MEMPOOL,
-                    ENTRY_TYPE_OCEAN,
+                    ENTRY_TYPE_POOL_ACCOUNT,
                 ],
                 "mode": "dropdown",
                 "translation_key": "provider_type",
@@ -105,7 +104,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Selected setup path: %s", provider_type)
             if provider_type == ENTRY_TYPE_MEMPOOL:
                 return await self.async_step_mempool()
-            if provider_type == ENTRY_TYPE_OCEAN:
+            if provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
                 return await self.async_step_ocean()
             return await self.async_step_miner()
         return self.async_show_form(step_id="user", data_schema=PROVIDER_SCHEMA)
@@ -202,7 +201,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="unknown")
         if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL:
             return await self._async_reconfigure_mempool(entry, user_input)
-        if _provider_type(entry.data) == ENTRY_TYPE_OCEAN:
+        if _is_pool_account_type(_provider_type(entry.data)):
             return await self._async_reconfigure_ocean(entry, user_input)
         if user_input is not None:
             try:
@@ -328,7 +327,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Create one OCEAN entry without duplicating another Mempool client."""
         if any(
-            _provider_type(entry.data) == ENTRY_TYPE_OCEAN
+            _is_pool_account_type(_provider_type(entry.data))
             and entry.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
             for entry in self.hass.config_entries.async_entries(DOMAIN)
         ):
@@ -342,7 +341,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=f"OCEAN pool ({source.title or 'Mempool'})",
             data={
-                CONF_PROVIDER_TYPE: ENTRY_TYPE_OCEAN,
+                CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
                 CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
                 CONF_PROVIDER_INSTANCE_ID: ocean_id,
             },
@@ -374,7 +373,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
             if any(
                 candidate.entry_id != entry.entry_id
-                and _provider_type(candidate.data) == ENTRY_TYPE_OCEAN
+                and _is_pool_account_type(_provider_type(candidate.data))
                 and candidate.data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID) == source.entry_id
                 for candidate in self.hass.config_entries.async_entries(DOMAIN)
             ):
@@ -475,27 +474,8 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
-        if _provider_type(self.config_entry.data) == ENTRY_TYPE_OCEAN:
-            if user_input is not None:
-                interval = user_input[CONF_OCEAN_POOL_INTERVAL]
-                if MIN_SCAN_INTERVAL <= interval <= MAX_SCAN_INTERVAL:
-                    return self.async_create_entry(title="", data=user_input)
-                errors[CONF_OCEAN_POOL_INTERVAL] = "invalid_scan_interval"
-            return self.async_show_form(
-                step_id="init",
-                data_schema=vol.Schema(
-                    {
-                        vol.Required(
-                            CONF_OCEAN_POOL_INTERVAL,
-                            default=self.config_entry.options.get(
-                                CONF_OCEAN_POOL_INTERVAL,
-                                DEFAULT_OCEAN_POOL_INTERVAL,
-                            ),
-                        ): vol.Coerce(int)
-                    }
-                ),
-                errors=errors,
-            )
+        if _is_pool_account_type(_provider_type(self.config_entry.data)):
+            return self.async_create_entry(title="", data={})
         if _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL:
             if user_input is not None:
                 currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))
@@ -606,3 +586,8 @@ def _provider_type(data: dict[str, Any]) -> str:
         CONF_PROVIDER_TYPE,
         data.get(LEGACY_CONF_ENTRY_TYPE, ENTRY_TYPE_MINER),
     )
+
+
+def _is_pool_account_type(provider_type: str) -> bool:
+    """Recognize persisted pool accounts and legacy OCEAN entries."""
+    return provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN)

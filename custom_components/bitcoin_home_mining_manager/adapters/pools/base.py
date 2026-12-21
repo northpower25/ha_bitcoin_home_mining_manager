@@ -31,6 +31,10 @@ class MiningPoolUnsupportedError(MiningPoolProviderError):
     """A pool provider capability is explicitly unsupported."""
 
 
+class MiningPoolIdentityConflictError(MiningPoolProviderError):
+    """A configured pool identity no longer matches its source."""
+
+
 class MiningPoolProvider(ABC):
     """Read-only asynchronous pool-level data provider."""
 
@@ -81,4 +85,10 @@ PoolProviderConnectionError = MiningPoolConnectionError
 PoolProviderProtocolError = MiningPoolProtocolError
 PoolProviderTimeoutError = MiningPoolTimeoutError
 PoolProviderUnsupportedError = MiningPoolUnsupportedError
+PoolConnectionError = MiningPoolConnectionError
+PoolTimeoutError = MiningPoolTimeoutError
+PoolProtocolError = MiningPoolProtocolError
+PoolRateLimitError = MiningPoolRateLimitError
+PoolUnsupportedCapabilityError = MiningPoolUnsupportedError
+PoolIdentityConflictError = MiningPoolIdentityConflictError
 WorkerProvider = MiningWorkerProvider

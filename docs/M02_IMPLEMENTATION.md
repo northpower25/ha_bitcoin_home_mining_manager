@@ -17,7 +17,8 @@ entity is active.
 - Separate pool and worker provider ABCs with uniform typed errors.
 - Public Mempool REST parser for OCEAN pool statistics, weekly H/s history,
   UTC times, and reward satoshis.
-- Shared Mempool cache/lifecycle and five stable pool-level sensors.
+- Independent 900-second info, 300-second blocks, and 3600-second history
+  coordinators; shared Mempool lifecycle; and six stable pool-level sensors.
 - Deterministic manual/exact worker matching and conservative multi-observation
   correlation.
 - Config flow source selection, options, diagnostics, unload behavior, and

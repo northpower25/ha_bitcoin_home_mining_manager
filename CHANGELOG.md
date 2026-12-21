@@ -26,9 +26,12 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   coordinators, native sensors, diagnostics, options, and offline synthetic
   contract tests.
 - M02 OCEAN pool-level provider through the selected Mempool provider, with
-  public hashrate/share/history/block data, five read-only sensors, shared
+  public hashrate/share/history/block data, six read-only sensors, shared
   caching/lifecycle, source selection, conservative matching/correlation
   helpers, and synthetic offline tests.
+- OCEAN pool-account entries now persist as `pool_account`, retain legacy
+  `ocean` read compatibility, poll info/blocks/history independently, and
+  coordinate unload/reload with their selected Mempool source.
 
 ### Compatibility
 

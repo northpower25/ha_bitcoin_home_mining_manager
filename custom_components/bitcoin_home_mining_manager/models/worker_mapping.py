@@ -35,10 +35,10 @@ class WorkerMapping:
     pool_id: str
     account_id: str
     worker_id: str
-    source: WorkerMappingSource = WorkerMappingSource.MANUAL
+    mapping_source: WorkerMappingSource = WorkerMappingSource.MANUAL
     created_at: datetime | None = None
     validated_at: datetime | None = None
-    status: WorkerMappingStatus | None = None
+    mapping_status: WorkerMappingStatus | None = None
     conflict_reason: str | None = None
 
     def __post_init__(self) -> None:
@@ -46,22 +46,24 @@ class WorkerMapping:
         values = (self.miner_id, self.pool_id, self.account_id, self.worker_id)
         if any(not value.strip() for value in values):
             raise ValueError("mapping identifiers must not be empty")
-        if not isinstance(self.source, WorkerMappingSource):
-            object.__setattr__(self, "source", WorkerMappingSource(self.source))
+        if not isinstance(self.mapping_source, WorkerMappingSource):
+            object.__setattr__(
+                self, "mapping_source", WorkerMappingSource(self.mapping_source)
+            )
         if self.created_at is not None:
             object.__setattr__(self, "created_at", as_utc(self.created_at))
         if self.validated_at is not None:
             object.__setattr__(self, "validated_at", as_utc(self.validated_at))
         default_status = (
             WorkerMappingStatus.MANUAL
-            if self.source is WorkerMappingSource.MANUAL
+            if self.mapping_source is WorkerMappingSource.MANUAL
             else WorkerMappingStatus.VERIFIED
         )
         object.__setattr__(
             self,
-            "status",
-            WorkerMappingStatus(self.status)
-            if self.status is not None
+            "mapping_status",
+            WorkerMappingStatus(self.mapping_status)
+            if self.mapping_status is not None
             else default_status,
         )
         if self.conflict_reason is not None and not self.conflict_reason.strip():
@@ -74,12 +76,12 @@ class WorkerMapping:
             "pool_id": self.pool_id,
             "account_id": self.account_id,
             "worker_id": self.worker_id,
-            "source": self.source.value,
+            "mapping_source": self.mapping_source.value,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "validated_at": (
                 self.validated_at.isoformat() if self.validated_at else None
             ),
-            "status": self.status.value,
+            "mapping_status": self.mapping_status.value,
             "conflict_reason": self.conflict_reason,
         }
 
@@ -93,12 +95,16 @@ class WorkerMapping:
             pool_id=str(value["pool_id"]),
             account_id=str(value["account_id"]),
             worker_id=str(value["worker_id"]),
-            source=WorkerMappingSource(str(value["source"])),
+            mapping_source=WorkerMappingSource(
+                str(value.get("mapping_source", value.get("source")))
+            ),
             created_at=_optional_datetime(value.get("created_at")),
             validated_at=_optional_datetime(value.get("validated_at")),
-            status=(
-                WorkerMappingStatus(str(value["status"]))
-                if value.get("status") is not None
+            mapping_status=(
+                WorkerMappingStatus(
+                    str(value.get("mapping_status", value.get("status")))
+                )
+                if value.get("mapping_status", value.get("status")) is not None
                 else None
             ),
             conflict_reason=(
@@ -107,6 +113,17 @@ class WorkerMapping:
                 else None
             ),
         )
+
+    @property
+    def source(self) -> WorkerMappingSource:
+        """Compatibility alias for mapping_source."""
+        return self.mapping_source
+
+    @property
+    def status(self) -> WorkerMappingStatus:
+        """Compatibility alias for mapping_status."""
+        assert self.mapping_status is not None
+        return self.mapping_status
 
 
 PoolWorkerMapping = WorkerMapping
