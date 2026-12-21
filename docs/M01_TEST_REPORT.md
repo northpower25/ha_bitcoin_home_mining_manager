@@ -4,7 +4,9 @@ Executed in the implementation workspace:
 
 - `ruff check .`
 - `ruff format --check .`
-- `pytest`
+- `pytest -q` (56 passed)
+- Secret scan (no secrets detected)
+- CodeQL for Python (no alerts)
 
 The automated suite used `pytest-homeassistant-custom-component` 0.13.190 and
 Home Assistant 2024.12.0. The workspace interpreter was Python 3.12.3;
