@@ -22,8 +22,9 @@ lifecycle.
 
 The user flow supports both a single-component path and a connected complete
 setup. The complete path selects optional Mempool, physical-miner, and pool
-account components, validates each, shows a summary, and persists them as
-separate entries. It never wraps unrelated objects in a combined entry.
+account components, validates each, reviews worker relationships, shows a
+summary, and persists them as separate entries. It never wraps unrelated
+objects in a combined entry.
 Individual component paths remain available after initial setup. Miner
 validation only probes AxeOS identity; Mempool validation only reads the
 documented price endpoint. Config entries persist an explicit `provider_type`,
@@ -57,10 +58,13 @@ and one exact worker identity are unambiguous. Short provider outages do not
 invoke reconciliation; miners retain their last validated telemetry for up to
 two configured polling intervals.
 
-Discovery is intentionally not inferred from a model or hostname. Manual host
-entry is the fallback until a firmware family publishes a Home Assistant
-discovery contract. The integration does not perform an unrestricted subnet
-scan.
+Discovery is an optional bounded scan of a private IPv4 `/32` through `/24`
+network. Every candidate is validated with the same AxeOS firmware response
+used during manual setup; unsupported and invalid responses are ignored. The
+scan has short per-request timeouts and bounded parallelism. No public network
+or unrestricted subnet is accepted. mDNS and DHCP matching remain disabled
+until concrete service names or OUIs are verified. Manual host entry remains
+available and equivalent.
 
 Mempool entries use the same entry-scoped runtime contract but own a read-only
 provider, a cache, and three coordinators. The provider executes endpoint

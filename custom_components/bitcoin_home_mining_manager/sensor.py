@@ -19,6 +19,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -34,8 +35,22 @@ from .const import (
     LEGACY_CONF_ENTRY_TYPE,
 )
 from .models import DataQuality, MinerSnapshot
+from .services.worker_matching import (
+    HomeAssistantWorkerMappingStore,
+    parse_ocean_pool_username,
+)
 
 _LOGGER = logging.getLogger(__name__)
+
+MINER_DIAGNOSTIC_NAMES = {
+    "primary_pool": "Primary mining pool",
+    "stratum_port": "Stratum port",
+    "pool_username": "Pool username",
+    "pool_account": "Detected pool account",
+    "pool_worker": "Detected worker",
+    "assignment_status": "Worker assignment status",
+    "assignment_validated_at": "Last assignment confirmation",
+}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -182,6 +197,19 @@ async def async_setup_entry(
                         entities.append(
                             OceanWorkerActivitySensor(runtime, worker.worker_id)
                         )
+                        entities.extend(
+                            (
+                                OceanWorkerAssignmentSensor(
+                                    runtime, worker.worker_id, "miner"
+                                ),
+                                OceanWorkerAssignmentSensor(
+                                    runtime, worker.worker_id, "status"
+                                ),
+                                OceanWorkerAssignmentSensor(
+                                    runtime, worker.worker_id, "validated_at"
+                                ),
+                            )
+                        )
                     for measurement in worker.hashrates:
                         if measurement.window_seconds is None:
                             continue
@@ -281,11 +309,33 @@ async def async_setup_entry(
         _LOGGER.debug("Registered %d Mempool sensor entities", len(entities))
         return
     snapshot = entry.runtime_data.coordinator.data
-    async_add_entities(
+    entities: list[SensorEntity] = [
         MinerSensor(entry.runtime_data.coordinator, description)
         for description in DESCRIPTIONS
         if description.supported_fn(snapshot)
-    )
+    ]
+    if snapshot.pool_configurations:
+        mapping_store = hass.data[DOMAIN].mappings
+        diagnostics = [
+            MinerPoolDiagnosticSensor(
+                entry.runtime_data.coordinator, mapping_store, key
+            )
+            for key in (
+                "primary_pool",
+                "stratum_port",
+                "pool_username",
+                "pool_account",
+                "pool_worker",
+                "assignment_status",
+                "assignment_validated_at",
+            )
+        ]
+        entities.extend(diagnostics)
+        for entity in diagnostics:
+            entry.async_on_unload(
+                mapping_store.async_add_listener(entity.async_write_ha_state)
+            )
+    async_add_entities(entities)
 
 
 class MinerSensor(CoordinatorEntity, SensorEntity):
@@ -325,6 +375,74 @@ class MinerSensor(CoordinatorEntity, SensorEntity):
                 DataQuality.UNAVAILABLE,
             }
         return self.native_value is not None
+
+
+class MinerPoolDiagnosticSensor(CoordinatorEntity, SensorEntity):
+    """Expose conservative firmware pool observations and mapping status."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        coordinator: Any,
+        mappings: HomeAssistantWorkerMappingStore,
+        key: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._mappings = mappings
+        self._key = key
+        self._attr_name = MINER_DIAGNOSTIC_NAMES[key]
+        miner_id = coordinator.data.identity.miner_id
+        self._attr_translation_key = f"miner_{key}"
+        self._attr_unique_id = f"{miner_id}:{key}"
+        if key == "assignment_validated_at":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, miner_id)},
+            "manufacturer": coordinator.data.identity.manufacturer,
+            "model": coordinator.data.identity.model,
+            "sw_version": coordinator.data.identity.firmware_version,
+        }
+
+    @property
+    def native_value(self) -> str | int | datetime | None:
+        configurations = self.coordinator.data.pool_configurations
+        if not configurations:
+            return None
+        configuration = min(configurations, key=lambda item: item.priority)
+        identity = parse_ocean_pool_username(configuration.host, configuration.username)
+        mappings = [
+            mapping
+            for mapping in self._mappings.mappings
+            if mapping.miner_id == self.coordinator.data.identity.miner_id
+        ]
+        if self._key == "primary_pool":
+            return configuration.host
+        if self._key == "stratum_port":
+            return configuration.port
+        if self._key == "pool_username":
+            return configuration.username
+        if self._key == "pool_account":
+            if mappings:
+                return mappings[0].account_id
+            return identity[0] if identity else None
+        if self._key == "pool_worker":
+            if mappings:
+                return mappings[0].worker_id
+            return identity[1] if identity else None
+        if self._key == "assignment_status":
+            if any(
+                mapping.status.value in {"conflict", "ambiguous"}
+                for mapping in mappings
+            ):
+                return "conflict"
+            if mappings:
+                return mappings[0].status.value
+            return "unassigned"
+        if mappings and mappings[0].validated_at is not None:
+            return mappings[0].validated_at
+        return None
 
 
 def _measurement_value(snapshot: MinerSnapshot, field: str) -> Decimal | None:
@@ -655,6 +773,64 @@ class OceanWorkerActivitySensor(CoordinatorEntity, SensorEntity):
             if worker.worker_id == self._worker_id:
                 return worker.activity.value
         return "inactive"
+
+
+class OceanWorkerAssignmentSensor(CoordinatorEntity, SensorEntity):
+    """Show one side of the persistent miner-worker relationship."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, runtime: OceanRuntimeData, worker_id: str, field: str) -> None:
+        super().__init__(runtime.account)
+        self._runtime = runtime
+        self._worker_id = worker_id
+        self._field = field
+        self._attr_name = {
+            "miner": "Assigned miner",
+            "status": "Miner assignment status",
+            "validated_at": "Last miner assignment confirmation",
+        }[field]
+        worker_digest = sha256(worker_id.encode()).hexdigest()[:24]
+        self._attr_translation_key = f"ocean_worker_assigned_{field}"
+        self._attr_unique_id = (
+            f"{DOMAIN}:{runtime.provider_instance_id}:worker:{worker_digest}:"
+            f"assigned_{field}"
+        )
+        if field == "validated_at":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        self._attr_device_info = {
+            "identifiers": {
+                (DOMAIN, f"{runtime.provider_instance_id}:worker:{worker_digest}")
+            },
+            "manufacturer": "OCEAN",
+            "model": "Mining worker",
+            "via_device": (DOMAIN, runtime.provider_instance_id),
+        }
+        self._remove_mapping_listener = runtime.mappings.async_add_listener(
+            self.async_write_ha_state
+        )
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Remove the integration-scoped relationship listener."""
+        self._remove_mapping_listener()
+        await super().async_will_remove_from_hass()
+
+    @property
+    def native_value(self) -> str | datetime | None:
+        mapping = next(
+            (
+                item
+                for item in self._runtime.mappings.mappings
+                if item.pool_id == "ocean" and item.worker_id == self._worker_id
+            ),
+            None,
+        )
+        if self._field == "miner":
+            return mapping.miner_id if mapping is not None else None
+        if self._field == "status":
+            return mapping.status.value if mapping is not None else "unassigned"
+        return mapping.validated_at if mapping is not None else None
 
 
 def _ocean_account_device_info(runtime: OceanRuntimeData) -> dict[str, Any]:

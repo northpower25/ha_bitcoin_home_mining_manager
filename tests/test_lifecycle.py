@@ -55,7 +55,7 @@ async def test_setup_reload_and_unload(hass, aioclient_mock) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.mock_title_hashrate") is not None
-    assert len(hass.states.async_entity_ids("sensor")) == 8
+    assert len(hass.states.async_entity_ids("sensor")) == 15
     assert len(hass.states.async_entity_ids("binary_sensor")) == 1
 
     assert await hass.config_entries.async_reload(entry.entry_id)

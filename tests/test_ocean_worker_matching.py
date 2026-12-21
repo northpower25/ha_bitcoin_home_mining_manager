@@ -109,6 +109,30 @@ async def test_home_assistant_store_persists_manual_mapping(hass) -> None:
     assert restored[0].source is WorkerMappingSource.MANUAL
 
 
+def test_duplicate_worker_candidates_are_retained_as_conflict() -> None:
+    storage = WorkerMappingStorage()
+    for miner_id in ("miner-a", "miner-b"):
+        storage.set_automatic(
+            WorkerMapping(
+                miner_id,
+                "ocean",
+                "account",
+                "account.worker",
+                WorkerMappingSource.AUTOMATIC,
+                mapping_status="conflict",
+                conflict_reason="multiple miners identify the same worker",
+            )
+        )
+
+    assert {mapping.status.value for mapping in storage.mappings} == {"conflict"}
+    assert not storage.mark_automatic_missing(
+        "ocean",
+        "account",
+        {"account.worker"},
+        {"miner-a", "miner-b"},
+    )
+
+
 def test_ocean_configuration_matches_exact_provider_account_and_worker() -> None:
     result = match_ocean_pool_configurations(
         "miner-id",

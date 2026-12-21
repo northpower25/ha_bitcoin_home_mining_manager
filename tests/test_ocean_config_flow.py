@@ -53,6 +53,18 @@ def _selector_option(result, field: str) -> str:
     raise AssertionError(f"missing selector for {field}")
 
 
+def _mock_ocean_account(aioclient_mock, account_id: str) -> None:
+    fixture_dir = Path(__file__).parent / "fixtures" / "ocean"
+    aioclient_mock.get(
+        f"https://api.ocean.xyz/v1/user_hashrate/{account_id}",
+        json=json.loads((fixture_dir / "account_hashrate.json").read_text()),
+    )
+    aioclient_mock.get(
+        f"https://api.ocean.xyz/v1/user_hashrate_full/{account_id}",
+        json=json.loads((fixture_dir / "workers.json").read_text()),
+    )
+
+
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_ocean_requires_existing_mempool_source(hass) -> None:
     result = await hass.config_entries.flow.async_init(
@@ -67,7 +79,7 @@ async def test_ocean_requires_existing_mempool_source(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_ocean_selects_shared_mempool_source(hass) -> None:
+async def test_ocean_selects_shared_mempool_source(hass, aioclient_mock) -> None:
     first = mempool_entry("first", "First")
     second = mempool_entry("second", "Second")
     first.add_to_hass(hass)
@@ -81,6 +93,7 @@ async def test_ocean_selects_shared_mempool_source(hass) -> None:
     )
     assert result["step_id"] == "ocean"
 
+    _mock_ocean_account(aioclient_mock, "synthetic-wallet-two")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -97,7 +110,7 @@ async def test_ocean_selects_shared_mempool_source(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_duplicate_ocean_source_is_aborted(hass) -> None:
+async def test_duplicate_ocean_source_is_aborted(hass, aioclient_mock) -> None:
     source = mempool_entry("source", "Source")
     source.add_to_hass(hass)
     existing = MockConfigEntry(
@@ -115,6 +128,7 @@ async def test_duplicate_ocean_source_is_aborted(hass) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
+    _mock_ocean_account(aioclient_mock, "synthetic-wallet-one")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
     )
@@ -166,7 +180,9 @@ async def test_ocean_options_persist_independent_intervals(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_multiple_wallets_can_share_one_mempool_source(hass) -> None:
+async def test_multiple_wallets_can_share_one_mempool_source(
+    hass, aioclient_mock
+) -> None:
     source = mempool_entry("source", "Source")
     existing = MockConfigEntry(
         domain=DOMAIN,
@@ -186,6 +202,7 @@ async def test_multiple_wallets_can_share_one_mempool_source(hass) -> None:
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT}
     )
+    _mock_ocean_account(aioclient_mock, "synthetic-wallet-two")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -198,7 +215,9 @@ async def test_multiple_wallets_can_share_one_mempool_source(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_reconfigure_preserves_ocean_account_identity(hass) -> None:
+async def test_reconfigure_preserves_ocean_account_identity(
+    hass, aioclient_mock
+) -> None:
     first = mempool_entry("first", "First")
     second = mempool_entry("second", "Second")
     ocean = MockConfigEntry(
@@ -214,6 +233,7 @@ async def test_reconfigure_preserves_ocean_account_identity(hass) -> None:
     second.add_to_hass(hass)
     ocean.add_to_hass(hass)
 
+    _mock_ocean_account(aioclient_mock, "stable-private-wallet")
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={
@@ -223,7 +243,10 @@ async def test_reconfigure_preserves_ocean_account_identity(hass) -> None:
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_OCEAN_MEMPOOL_ENTRY_ID: second.entry_id},
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: second.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "stable-private-wallet",
+        },
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -306,6 +329,9 @@ async def test_complete_flow_creates_independent_component_entries(
         },
     )
     result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"miner_method": "manual"}
+    )
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.complete.invalid"}
     )
     source_id = _selector_option(result, CONF_OCEAN_MEMPOOL_ENTRY_ID)
@@ -316,6 +342,8 @@ async def test_complete_flow_creates_independent_component_entries(
             CONF_OCEAN_ACCOUNT_ID: "synthetic-complete-account",
         },
     )
+    assert result["step_id"] == "complete_workers"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "complete_summary"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_COMPLETE_CONFIRM: True}
@@ -367,6 +395,9 @@ async def test_complete_flow_rechecks_unique_identity_at_confirmation(
             "setup_miner": True,
             "setup_pool": False,
         },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"miner_method": "manual"}
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.duplicate.invalid"}

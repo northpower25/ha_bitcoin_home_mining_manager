@@ -8,6 +8,14 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Bounded asynchronous private-network miner discovery with validated results,
+  configured-device labeling, and manual fallback.
+- Diagnostic miner pool entities and persistent miner/worker relationship
+  entities on both device sides.
+- OCEAN account validation, complete-flow worker review, and conflict-aware
+  automatic worker assignments.
+- Setup-flow reference, acceptance, migration, and manual visual-review
+  documentation.
 - M00 read-only Home Assistant integration with UI setup and host
   reconfiguration.
 - AxeOS-style `/api/system/info` adapter with typed identity and telemetry

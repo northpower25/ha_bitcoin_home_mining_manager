@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -101,7 +102,7 @@ class WorkerMappingStorage:
             mapping_source=WorkerMappingSource.AUTOMATIC,
             created_at=mapping.created_at or datetime.now(UTC),
             validated_at=mapping.validated_at or datetime.now(UTC),
-            mapping_status=WorkerMappingStatus.VERIFIED,
+            mapping_status=mapping.status,
         )
         key = _mapping_key(automatic)
         existing = self._mappings.get(key)
@@ -146,7 +147,10 @@ class WorkerMappingStorage:
                 and mapping.account_id == account_id
                 and (
                     mapping.worker_id not in observed_worker_ids
-                    or mapping.miner_id in unmatched_miner_ids
+                    or (
+                        mapping.miner_id in unmatched_miner_ids
+                        and mapping.status is not WorkerMappingStatus.CONFLICT
+                    )
                 )
                 and mapping.status is not WorkerMappingStatus.STALE
             ):
@@ -184,6 +188,7 @@ class HomeAssistantWorkerMappingStore:
         """Initialize integration-scoped mapping storage."""
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.worker_mappings")
         self._storage = WorkerMappingStorage()
+        self._listeners: list[Callable[[], None]] = []
 
     @property
     def mappings(self) -> tuple[WorkerMapping, ...]:
@@ -209,12 +214,15 @@ class HomeAssistantWorkerMappingStore:
         """Persist one manual association without overwriting a prior one."""
         stored = self._storage.set_manual(mapping, replace=replace)
         await self._store.async_save(self._storage.to_dict())
+        self._notify()
         return stored
 
     async def async_set_automatic(self, mapping: WorkerMapping) -> WorkerMapping | None:
         """Persist a verified automatic association."""
         stored = self._storage.set_automatic(mapping)
         await self._store.async_save(self._storage.to_dict())
+        if stored is not None:
+            self._notify()
         return stored
 
     async def async_reconcile_automatic(
@@ -230,6 +238,7 @@ class HomeAssistantWorkerMappingStore:
         )
         if changed:
             await self._store.async_save(self._storage.to_dict())
+            self._notify()
         return changed
 
     async def async_remove_manual(
@@ -242,7 +251,22 @@ class HomeAssistantWorkerMappingStore:
         if not self._storage.remove_manual(miner_id, pool_id, account_id):
             return False
         await self._store.async_save(self._storage.to_dict())
+        self._notify()
         return True
+
+    def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Subscribe to persisted mapping changes."""
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    def _notify(self) -> None:
+        for listener in tuple(self._listeners):
+            listener()
 
 
 def match_worker(
@@ -448,6 +472,18 @@ def _ocean_worker_name(username: str, account_id: str) -> str | None:
 def _is_ocean_host(host: str) -> bool:
     hostname = host.casefold().rstrip(".")
     return hostname == "ocean.xyz" or hostname.endswith(".ocean.xyz")
+
+
+def parse_ocean_pool_username(
+    host: str, username: str | None
+) -> tuple[str, str] | None:
+    """Split only an OCEAN account and worker identity."""
+    if username is None or not _is_ocean_host(host):
+        return None
+    account_id, separator, worker_id = username.partition(".")
+    if not separator or not account_id or not worker_id:
+        return None
+    return account_id, worker_id
 
 
 def _mapping_key(mapping: WorkerMapping) -> tuple[str, str, str]:

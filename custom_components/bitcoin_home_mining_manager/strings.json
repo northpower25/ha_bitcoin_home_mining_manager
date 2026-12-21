@@ -17,6 +17,8 @@
       "unsupported_firmware": "This firmware is not supported.",
       "unknown": "An unexpected error occurred.",
       "no_components": "Select at least one component."
+      ,"invalid_discovery_network": "Enter a private IPv4 network containing no more than 254 hosts."
+      ,"no_miners_found": "No supported miner responded. Correct the network or use manual entry."
     },
     "step": {
       "reconfigure": {
@@ -38,10 +40,25 @@
       },
       "miner": {
         "data": {
-          "host": "Miner host or IP address"
+          "miner_method": "How should the miner be added?"
         },
-        "description": "Add a read-only local AxeOS miner.",
+        "description": "Search a permitted local network or enter a host manually.",
         "title": "Add Home Miner"
+      },
+      "miner_manual": {
+        "data": {"host": "Miner host or IP address"},
+        "description": "The API is validated before the device can be adopted.",
+        "title": "Add miner manually"
+      },
+      "miner_discovery": {
+        "data": {"miner_discovery_network": "Private IPv4 network"},
+        "description": "Only a bounded private subnet is searched. The response is validated against a supported firmware API.",
+        "title": "Discover miners"
+      },
+      "miner_select": {
+        "data": {"host": "Discovered miner"},
+        "description": "Review the validated device details and select one miner. Configured devices are identified.",
+        "title": "Select discovered miner"
       },
       "mempool": {
         "data": {
@@ -88,16 +105,30 @@
         },
         "title": "Configure OCEAN account"
       },
+      "complete_workers": {
+        "data": {
+          "worker_miner_id": "Miner to associate",
+          "worker_id": "OCEAN worker"
+        },
+        "description": "Unique automatic proposals: {automatic}. Keep, correct, or omit the relationship; conflicts require an explicit choice.",
+        "title": "Review worker relationship"
+      },
       "complete_summary": {
         "data": {
           "complete_confirm": "Create the selected components"
         },
-        "description": "Components are stored separately so their identities and devices can be changed independently.",
+        "description": "Components: {components}. Proposed relationships: {relationships}. Components are stored separately so identities and devices remain independent.",
         "title": "Review complete setup"
       }
     }
   },
   "selector": {
+    "miner_method": {
+      "options": {
+        "discovery": "Search local network",
+        "manual": "Enter host or IP address"
+      }
+    },
     "provider_type": {
       "options": {
         "miner": "Home Miner",
@@ -145,6 +176,16 @@
       "ocean_api_available": {"name": "OCEAN account API available"}
     },
     "sensor": {
+      "miner_primary_pool": {"name": "Primary mining pool"},
+      "miner_stratum_port": {"name": "Stratum port"},
+      "miner_pool_username": {"name": "Pool username"},
+      "miner_pool_account": {"name": "Detected pool account"},
+      "miner_pool_worker": {"name": "Detected worker"},
+      "miner_assignment_status": {"name": "Worker assignment status"},
+      "miner_assignment_validated_at": {"name": "Last assignment confirmation"},
+      "ocean_worker_assigned_miner": {"name": "Assigned miner"},
+      "ocean_worker_assigned_status": {"name": "Miner assignment status"},
+      "ocean_worker_assigned_validated_at": {"name": "Last miner assignment confirmation"},
       "accepted_shares": {"name": "Accepted shares"},
       "chip_temperature": {"name": "Chip temperature"},
       "fan_speed": {"name": "Fan speed"},

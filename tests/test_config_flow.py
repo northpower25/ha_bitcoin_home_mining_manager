@@ -10,12 +10,19 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bitcoin_home_mining_manager.adapters.axeos import (
     parse_identity,
+    parse_snapshot,
 )
 from custom_components.bitcoin_home_mining_manager.const import (
+    CONF_MINER_DISCOVERY_NETWORK,
+    CONF_MINER_METHOD,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MINER,
+    MINER_METHOD_DISCOVERY,
+)
+from custom_components.bitcoin_home_mining_manager.discovery import (
+    MinerDiscoveryResult,
 )
 
 PAYLOAD = json.loads(
@@ -38,7 +45,10 @@ async def test_successful_user_flow(hass, aioclient_mock) -> None:
         result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
     )
     assert result["step_id"] == "miner"
-    assert set(result["data_schema"].schema) == {"host"}
+    assert set(result["data_schema"].schema) == {CONF_MINER_METHOD}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: "manual"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.local"}
     )
@@ -69,6 +79,9 @@ async def test_duplicate_device_is_aborted(hass, aioclient_mock) -> None:
         result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
     )
     result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: "manual"}
+    )
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.local"}
     )
     assert result["type"] is FlowResultType.ABORT
@@ -85,6 +98,9 @@ async def test_connection_error_is_reported(hass, aioclient_mock) -> None:
         result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
     )
     result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: "manual"}
+    )
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": "miner.local"}
     )
     assert result["errors"] == {"base": "cannot_connect"}
@@ -99,3 +115,51 @@ async def test_options_reject_invalid_interval(hass) -> None:
         result["flow_id"], {CONF_SCAN_INTERVAL: 4}
     )
     assert result["errors"] == {CONF_SCAN_INTERVAL: "invalid_scan_interval"}
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_discovery_marks_existing_and_validates_before_adoption(
+    hass, monkeypatch
+) -> None:
+    identity = parse_identity(PAYLOAD, "10.0.0.2")
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    MockConfigEntry(domain=DOMAIN, unique_id=identity.miner_id, data={}).add_to_hass(
+        hass
+    )
+
+    async def discover(_session, _network):
+        return (MinerDiscoveryResult("10.0.0.2", parse_snapshot(PAYLOAD, identity)),)
+
+    async def suggest_network():
+        return "10.0.0.0/24"
+
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow.async_discover_miners",
+        discover,
+    )
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow.async_suggest_local_network",
+        suggest_network,
+    )
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_MINER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: MINER_METHOD_DISCOVERY}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_DISCOVERY_NETWORK: "10.0.0.0/24"}
+    )
+
+    assert result["step_id"] == "miner_select"
+    selector_config = next(
+        value.config
+        for marker, value in result["data_schema"].schema.items()
+        if marker.schema == "host"
+    )
+    assert "configured" in selector_config["options"][0]["label"]
