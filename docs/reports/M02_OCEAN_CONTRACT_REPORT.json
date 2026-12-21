@@ -1,0 +1,167 @@
+{
+  "account_identifier": "redacted",
+  "base_url": "not_contacted",
+  "endpoint_decisions": {
+    "account_hashrate": {
+      "decision": "NO_GO",
+      "reason": "Live contract evidence is missing."
+    },
+    "account_stats": {
+      "decision": "NO_GO",
+      "reason": "Live contract evidence is missing."
+    },
+    "workers": {
+      "decision": "NO_GO",
+      "reason": "Live contract evidence is missing."
+    }
+  },
+  "endpoints": {
+    "account_hashrate": {
+      "amount_fields": [],
+      "amount_unit": "not_observed",
+      "contract_shape_observed": true,
+      "envelope_errors": [],
+      "hashrate_windows": [
+        "3600s",
+        "60s",
+        "86400s"
+      ],
+      "headers": {
+        "content-type": "application/json"
+      },
+      "http_status": 200,
+      "missing_expected_fields": [],
+      "null_fields": [],
+      "result_fields": {
+        "active_worker_count": "integer",
+        "hashrate_3600s": "string",
+        "hashrate_60s": "string",
+        "hashrate_86400s": "string"
+      },
+      "schema": {
+        "error": "null",
+        "result": {
+          "active_worker_count": "integer",
+          "hashrate_3600s": "string",
+          "hashrate_60s": "string",
+          "hashrate_86400s": "string"
+        }
+      },
+      "semantic_errors": [],
+      "timestamp": "not_observed",
+      "transport_error": null,
+      "worker_container": "not_observed",
+      "worker_identity_rule": "not_observed"
+    },
+    "account_stats": {
+      "amount_fields": [
+        "unpaid",
+        "estimated_total_earn_next_block"
+      ],
+      "amount_unit": "BTC_decimal_string",
+      "contract_shape_observed": true,
+      "envelope_errors": [],
+      "hashrate_windows": [],
+      "headers": {
+        "content-type": "application/json"
+      },
+      "http_status": 200,
+      "missing_expected_fields": [],
+      "null_fields": [],
+      "result_fields": {
+        "estimated_total_earn_next_block": "string",
+        "unpaid": "string"
+      },
+      "schema": {
+        "error": "null",
+        "result": {
+          "estimated_total_earn_next_block": "string",
+          "unpaid": "string"
+        }
+      },
+      "semantic_errors": [],
+      "timestamp": "not_observed",
+      "transport_error": null,
+      "worker_container": "not_observed",
+      "worker_identity_rule": "not_observed"
+    },
+    "workers": {
+      "amount_fields": [],
+      "amount_unit": "not_observed",
+      "contract_shape_observed": true,
+      "envelope_errors": [],
+      "hashrate_windows": [
+        "3600s",
+        "600s",
+        "60s",
+        "86400s"
+      ],
+      "headers": {
+        "content-type": "application/json"
+      },
+      "http_status": 200,
+      "missing_expected_fields": [],
+      "null_fields": [],
+      "result_fields": {
+        "snap_ts": "integer",
+        "workers": {
+          "container": "object",
+          "record_shape": {
+            "array_item": {
+              "hashrate_3600s": "string",
+              "hashrate_600s": "string",
+              "hashrate_60s": "string",
+              "hashrate_86400s": "string"
+            }
+          },
+          "worker_count": 2
+        }
+      },
+      "schema": {
+        "error": "null",
+        "result": {
+          "snap_ts": "integer",
+          "workers": {
+            "container": "object",
+            "record_shape": {
+              "array_item": {
+                "hashrate_3600s": "string",
+                "hashrate_600s": "string",
+                "hashrate_60s": "string",
+                "hashrate_86400s": "string"
+              }
+            },
+            "worker_count": 2
+          }
+        }
+      },
+      "semantic_errors": [],
+      "timestamp": "unix_seconds",
+      "transport_error": null,
+      "worker_container": "object",
+      "worker_identity_rule": "opaque_exact_object_key"
+    }
+  },
+  "entity_decisions": {
+    "account_hashrate": "NO_GO",
+    "active_worker_count": "NO_GO",
+    "paid_to_date": "NO_GO",
+    "payout_history": "NO_GO",
+    "shares": "NO_GO",
+    "unpaid_balance": "NO_GO",
+    "worker_activity": "NO_GO",
+    "worker_hashrate": "NO_GO"
+  },
+  "overall_decision": "NO_GO_PHASE_B",
+  "phase_b_enabled": false,
+  "privacy": {
+    "raw_headers": false,
+    "raw_response_body": false,
+    "raw_wallet": false,
+    "raw_worker_ids": false
+  },
+  "report_version": 1,
+  "source": "synthetic_fixture",
+  "terms_reviewed": false,
+  "worker_identifiers": "redacted"
+}

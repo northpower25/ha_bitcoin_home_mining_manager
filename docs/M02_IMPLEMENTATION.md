@@ -9,6 +9,8 @@ attributable official MDK evidence, but does not wire it into Home Assistant.
 This preserves explicit review and future account-storage/lifecycle design as
 the production enablement gate. Models and pure mapping/correlation services
 remain dormant, and no worker endpoint or HA entity is polled automatically.
+Phase A now also provides an optional isolated probe and an anonymized
+machine-readable report, with a current NO-GO decision for Phase B.
 
 ## Implemented
 
@@ -42,6 +44,8 @@ adapter remains unwired. The persistence layer stores opaque identifiers only;
 diagnostics export aggregate status counts, not account or worker IDs.
 
 See [OCEAN_API_CONTRACT.md](providers/OCEAN_API_CONTRACT.md).
+The endpoint/entity review and the external-client comparison are recorded in
+[M02_PHASE_A_CONTRACT_REPORT.md](M02_PHASE_A_CONTRACT_REPORT.md).
 
 The source-code analysis, gap analysis, proposed HA entities, offline test plan,
 and paste-ready addition for issue #11 are documented in

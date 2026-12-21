@@ -83,6 +83,7 @@ contains the corresponding field. No fleet or control entities are registered.
 
 - [M00 specification](docs/SPEC.md)
 - [M02 OCEAN implementation](docs/M02_IMPLEMENTATION.md)
+- [M02 OCEAN Phase-A contract report](docs/M02_PHASE_A_CONTRACT_REPORT.md)
 - [M02 OCEAN API issue supplement](docs/M02_OCEAN_ISSUE_SUPPLEMENT.md)
 - [OCEAN provider contract](docs/providers/OCEAN_API_CONTRACT.md)
 - [Architecture](docs/ARCHITECTURE.md)

@@ -1,5 +1,11 @@
 # M02 OCEAN API-Analyse und Ergänzung zu Issue #11
 
+> Phase A wurde mit dem aktuellen
+> [Vertragsbericht](M02_PHASE_A_CONTRACT_REPORT.md) ausgewertet. Ergebnis ist
+> **NO-GO für Phase B**, bis eine anonymisierbare Live-Test-Wallet, reale
+> Antworten und die Prüfung der Nutzungsbedingungen vorliegen. Der bestehende
+> Adapter und die Parser bleiben vom Home-Assistant-Polling getrennt.
+
 > Historische Analyse: Der frühere Status `CONTRACT_UNVERIFIED` / `UNSUPPORTED`
 > ist durch den [aktuellen Provider-Vertrag](providers/OCEAN_API_CONTRACT.md)
 > überholt. Der implementierte Adapter ist nicht in Home Assistant eingebunden;
