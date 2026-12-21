@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from time import monotonic
 from urllib.parse import quote, urlsplit, urlunsplit
 
@@ -25,6 +26,7 @@ from .ocean_worker_parser import parse_account_snapshot, parse_worker_snapshots
 
 DEFAULT_OCEAN_API_URL = "https://api.ocean.xyz"
 DEFAULT_RATE_LIMIT_SECONDS = 1.0
+MAX_RETRY_AFTER_SECONDS = 3600.0
 
 
 class OceanWorkerProvider(MiningWorkerProvider):
@@ -88,7 +90,16 @@ class OceanWorkerProvider(MiningWorkerProvider):
                 timeout=ClientTimeout(total=self._timeout),
             ) as response:
                 if response.status == 429:
-                    raise MiningPoolRateLimitError("OCEAN rate limit reached")
+                    retry_after = _retry_after_seconds(
+                        response.headers.get("Retry-After")
+                    )
+                    if retry_after is not None:
+                        self._next_request_at = max(
+                            self._next_request_at, monotonic() + retry_after
+                        )
+                    raise MiningPoolRateLimitError(
+                        "OCEAN rate limit reached", retry_after=retry_after
+                    )
                 if response.status in (401, 403, 404, 410):
                     raise MiningPoolUnsupportedError(
                         f"OCEAN endpoint is unsupported: HTTP {response.status}"
@@ -149,6 +160,25 @@ def _normalize_base_url(value: str) -> str:
     return urlunsplit(
         (parts.scheme.lower(), netloc, parts.path.rstrip("/"), "", "")
     ).rstrip("/")
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    """Parse numeric or HTTP-date Retry-After and bound the delay."""
+    if value is None:
+        return None
+    try:
+        delay = float(value)
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+            delay = (retry_at.astimezone(UTC) - datetime.now(UTC)).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if not 0 <= delay <= MAX_RETRY_AFTER_SECONDS:
+        return None
+    return delay
 
 
 OceanWorkerAdapter = OceanWorkerProvider

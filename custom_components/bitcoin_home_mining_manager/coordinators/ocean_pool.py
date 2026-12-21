@@ -10,6 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from ..adapters.pools.base import (
     MiningPoolProvider,
     MiningPoolProviderError,
+    MiningPoolRateLimitError,
     MiningWorkerProvider,
 )
 from ..const import (
@@ -158,10 +159,16 @@ class OceanWorkersCoordinator(DataUpdateCoordinator[OceanAccountData]):
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             self._consecutive_failures += 1
+            retry_after = (
+                err.retry_after if isinstance(err, MiningPoolRateLimitError) else None
+            )
             self.update_interval = timedelta(
-                seconds=min(
-                    self._base_interval * 2**self._consecutive_failures,
-                    MAX_OCEAN_ACCOUNT_BACKOFF,
+                seconds=max(
+                    retry_after or 0,
+                    min(
+                        self._base_interval * 2**self._consecutive_failures,
+                        MAX_OCEAN_ACCOUNT_BACKOFF,
+                    ),
                 )
             )
             raise UpdateFailed(type(err).__name__) from err

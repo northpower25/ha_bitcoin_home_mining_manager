@@ -234,7 +234,7 @@ def _semantic_errors(name: str, result: dict[str, Any] | None) -> list[str]:
                         errors.append("worker_id_invalid")
                     if (
                         not isinstance(worker_records, list)
-                        or not worker_records
+                        or len(worker_records) != 1
                         or not isinstance(worker_records[0], dict)
                     ):
                         errors.append("worker_record_invalid")

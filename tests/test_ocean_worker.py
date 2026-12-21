@@ -139,6 +139,22 @@ async def test_ocean_worker_provider_classifies_rate_limit(
         await provider.async_get_workers("synthetic-account")
 
 
+async def test_ocean_worker_provider_bounds_retry_after(hass, aioclient_mock) -> None:
+    aioclient_mock.get(
+        f"{BASE_URL}/v1/user_hashrate_full/synthetic-account",
+        status=429,
+        headers={"Retry-After": "180"},
+    )
+    provider = OceanWorkerProvider(
+        async_get_clientsession(hass), BASE_URL, rate_limit_seconds=0
+    )
+
+    with pytest.raises(MiningPoolRateLimitError) as error:
+        await provider.async_get_workers("synthetic-account")
+
+    assert error.value.retry_after == 180
+
+
 @pytest.mark.parametrize(
     ("status", "error_type"),
     [(403, MiningPoolUnsupportedError), (500, MiningPoolConnectionError)],
@@ -290,4 +306,19 @@ def test_ocean_parser_rejects_implausible_snapshot_types(
     result["snap_ts"] = snap_ts
 
     with pytest.raises(MiningPoolProtocolError, match="snap_ts"):
+        ocean_worker_parser.parse_worker_snapshots(payload, "synthetic-account")
+
+
+def test_ocean_parser_rejects_ambiguous_worker_records() -> None:
+    payload = fixture("workers.json")
+    assert isinstance(payload, dict)
+    result = payload["result"]
+    assert isinstance(result, dict)
+    workers = result["workers"]
+    assert isinstance(workers, dict)
+    records = next(iter(workers.values()))
+    assert isinstance(records, list)
+    records.append(records[0].copy())
+
+    with pytest.raises(MiningPoolProtocolError, match="record"):
         ocean_worker_parser.parse_worker_snapshots(payload, "synthetic-account")

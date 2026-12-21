@@ -530,6 +530,13 @@ class OceanAccountWorkerCountSensor(CoordinatorEntity, SensorEntity):
     def native_value(self) -> int | None:
         return self.coordinator.data.account.active_worker_count
 
+    @property
+    def available(self) -> bool:
+        return (
+            super().available
+            and self.coordinator.data.account.active_worker_count is not None
+        )
+
 
 class OceanAccountUpdatedSensor(CoordinatorEntity, SensorEntity):
     """Expose the last successful account/worker refresh."""

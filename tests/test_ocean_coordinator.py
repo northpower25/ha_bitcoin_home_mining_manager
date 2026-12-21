@@ -26,13 +26,14 @@ class FakeWorkerProvider:
     def __init__(self) -> None:
         self.failures = 0
         self.cancel = False
+        self.retry_after: float | None = None
 
     async def async_get_account(self, account_id: str):
         if self.cancel:
             raise asyncio.CancelledError
         if self.failures:
             self.failures -= 1
-            raise MiningPoolRateLimitError("rate limited")
+            raise MiningPoolRateLimitError("rate limited", retry_after=self.retry_after)
         payload = json.loads((FIXTURES / "account_hashrate.json").read_text())
         return ocean_worker_parser.parse_account_snapshot(
             payload, None, account_id, NOW
@@ -93,3 +94,17 @@ async def test_account_coordinator_retains_stale_data_until_recovery(hass) -> No
 
     assert coordinator.last_update_success is True
     assert coordinator.update_interval.total_seconds() == 60
+
+
+async def test_account_coordinator_honors_bounded_retry_after(hass) -> None:
+    provider = FakeWorkerProvider()
+    provider.failures = 1
+    provider.retry_after = 300
+    coordinator = OceanWorkersCoordinator(
+        hass, provider, "ocean-account:test", "wallet", interval=60
+    )
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+    assert coordinator.update_interval.total_seconds() == 300

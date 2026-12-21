@@ -83,7 +83,7 @@ def parse_worker_snapshots(
             raise MiningPoolProtocolError("OCEAN worker identifier is invalid")
         if (
             not isinstance(entries, list)
-            or not entries
+            or len(entries) != 1
             or not isinstance(entries[0], dict)
         ):
             raise MiningPoolProtocolError("OCEAN worker record is invalid")
