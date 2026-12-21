@@ -17,6 +17,7 @@ from .adapters import create_adapter
 from .adapters.bitcoin import MempoolProvider
 from .adapters.bitcoin.base import (
     BitcoinProviderConnectionError,
+    BitcoinProviderError,
     BitcoinProviderProtocolError,
     BitcoinProviderTimeoutError,
     BitcoinProviderUnsupportedError,
@@ -258,21 +259,28 @@ async def _async_initialize_mempool_coordinator(
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady as err:
-        cause = err.__cause__
-        while cause is not None and cause.__cause__ is not None:
+        cause: BaseException | None = err.__cause__
+        provider_error: BitcoinProviderError | None = None
+        while cause is not None:
+            if isinstance(cause, BitcoinProviderError):
+                provider_error = cause
+                break
             cause = cause.__cause__
+        classified_error = provider_error or err
         deterministic = isinstance(
-            cause, (BitcoinProviderProtocolError, BitcoinProviderUnsupportedError)
+            classified_error,
+            (BitcoinProviderProtocolError, BitcoinProviderUnsupportedError),
         )
         transient = isinstance(
-            cause, (BitcoinProviderConnectionError, BitcoinProviderTimeoutError)
+            classified_error,
+            (BitcoinProviderConnectionError, BitcoinProviderTimeoutError),
         )
         _LOGGER.debug(
             "Mempool initialization failed provider=mempool coordinator=%s "
             "error=%s parser=%s retry=%s",
             coordinator.name,
-            type(cause).__name__,
-            type(cause).__name__ if deterministic else "not_applicable",
+            type(classified_error).__name__,
+            type(classified_error).__name__ if deterministic else "not_applicable",
             required and transient,
         )
         if required and not deterministic:

@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -230,3 +231,47 @@ async def test_optional_network_protocol_failure_does_not_block_setup(
     assert hass.states.get(price.entity_id) is not None
     assert hass.states.get(network_hashrate.entity_id).state == "unavailable"
     assert not entry.runtime_data.network.last_update_success
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_price_protocol_failure_loads_without_retry_loop(
+    hass, aioclient_mock
+) -> None:
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/prices",
+        text="{invalid",
+        headers={"Content-Type": "application/json"},
+    )
+    aioclient_mock.get(
+        f"{BASE_URL}/api/blocks/tip/height",
+        text=str(_fixture("height.json")),
+        headers={"Content-Type": "text/plain"},
+    )
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/mining/hashrate/3d",
+        json=_fixture("mining_hashrate_3d.json"),
+    )
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/difficulty-adjustment",
+        json=_fixture("difficulty_adjustment.json"),
+    )
+    entry = _entry()
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert not entry.runtime_data.prices.last_update_success
+    assert entry.runtime_data.network.last_update_success
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_price_transient_failure_retries_setup(hass, aioclient_mock) -> None:
+    aioclient_mock.get(f"{BASE_URL}/api/v1/prices", status=500)
+    entry = _entry()
+    entry.add_to_hass(hass)
+
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY

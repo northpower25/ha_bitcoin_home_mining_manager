@@ -64,6 +64,23 @@ async def test_server_error_is_a_transient_connection_failure(
         await provider.async_get_prices(("USD",))
 
 
+async def test_transient_failure_recovers_on_later_request(
+    hass, aioclient_mock
+) -> None:
+    endpoint = "https://mempool.invalid/api/v1/prices"
+    aioclient_mock.get(endpoint, status=500)
+    provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
+
+    with pytest.raises(BitcoinProviderConnectionError):
+        await provider.async_get_prices(("USD",))
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(endpoint, json=PRICES)
+    snapshot = await provider.async_get_prices(("USD",))
+
+    assert snapshot.price("USD") == 42000.5
+
+
 async def test_missing_endpoint_is_typed_as_unsupported(hass, aioclient_mock) -> None:
     aioclient_mock.get("https://mempool.invalid/api/v1/prices", status=404)
     provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
