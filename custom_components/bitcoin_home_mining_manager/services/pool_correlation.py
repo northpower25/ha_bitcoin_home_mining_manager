@@ -7,7 +7,7 @@ from ..models.measurement import DataQuality, Measurement, as_utc
 from ..models.miner import MinerConnectionState, MinerSnapshot
 from ..models.pool_correlation import PoolCorrelation, PoolCorrelationClassification
 from ..models.pool_worker import PoolWorkerSnapshot
-from ..models.worker_mapping import WorkerMapping
+from ..models.worker_mapping import WorkerMapping, WorkerMappingStatus
 
 
 def correlate_hashrates(
@@ -106,6 +106,9 @@ def correlate_observations(
             reason="no observations",
         )
     confirmed = 0
+    seen_observations: set[
+        tuple[datetime, datetime, Decimal | None, Decimal | None]
+    ] = set()
     result: PoolCorrelation | None = None
     for local, pool in observations:
         result = correlate_hashrates(
@@ -117,6 +120,15 @@ def correlate_observations(
             tolerance_percent=tolerance_percent,
             prior_confirmed_deviations=confirmed,
         )
+        observation = (
+            local.observed_at,
+            pool.observed_at,
+            local.value,
+            pool.value,
+        )
+        if observation in seen_observations:
+            continue
+        seen_observations.add(observation)
         if (
             result.classification
             in {
@@ -134,15 +146,21 @@ def correlate_observations(
             else 0
         )
     assert result is not None
+    if (
+        result.classification is PoolCorrelationClassification.MATCHED
+        and result.relative_difference is not None
+        and result.relative_difference <= tolerance_percent
+    ):
+        return result
     if confirmed < 2:
         return PoolCorrelation(
-            classification=PoolCorrelationClassification.INSUFFICIENT_DATA,
+            classification=PoolCorrelationClassification.WARMING_UP,
             observed_at=result.observed_at,
             mapping=mapping,
             local_hashrate=result.local_hashrate,
             pool_hashrate=result.pool_hashrate,
             relative_difference=result.relative_difference,
-            reason="divergence is not independently corroborated",
+            reason="divergence requires two distinct observations",
         )
     return result
 
@@ -157,12 +175,16 @@ def correlate_pool_worker(
     tolerance_percent: Decimal = Decimal("20"),
 ) -> PoolCorrelation:
     """Correlate normalized local and worker data conservatively."""
-    if mapping is None:
+    if mapping is None or mapping.status in {
+        WorkerMappingStatus.AMBIGUOUS,
+        WorkerMappingStatus.UNMATCHED,
+        WorkerMappingStatus.STALE,
+    }:
         return _result(
             PoolCorrelationClassification.WORKER_MAPPING_AMBIGUOUS,
             _aware(observed_at, "observed_at"),
-            None,
-            reason="worker mapping is missing or ambiguous",
+            mapping,
+            reason="worker mapping is missing, ambiguous, unmatched, or stale",
         )
     if local.connection_state is MinerConnectionState.OFFLINE:
         return PoolCorrelation(
@@ -178,6 +200,17 @@ def correlate_pool_worker(
             _aware(observed_at, "observed_at"),
             mapping,
             reason="local or pool-worker hashrate is unavailable",
+        )
+    if (
+        pool_worker.last_share_at is None
+        and pool_worker.accepted_shares is None
+        and pool_worker.rejected_shares is None
+    ):
+        return _result(
+            PoolCorrelationClassification.INSUFFICIENT_DATA,
+            _aware(observed_at, "observed_at"),
+            mapping,
+            reason="pool worker share activity is unavailable",
         )
     result = correlate_hashrates(
         local.hashrate,

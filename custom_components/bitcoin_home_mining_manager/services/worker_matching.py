@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+from ..const import DOMAIN
 from ..models.pool_worker import PoolWorkerSnapshot
-from ..models.worker_mapping import WorkerMapping, WorkerMappingSource
+from ..models.worker_mapping import (
+    WorkerMapping,
+    WorkerMappingSource,
+    WorkerMappingStatus,
+)
 
 
 class WorkerMatchClassification(StrEnum):
@@ -65,6 +74,10 @@ class WorkerMappingStorage:
             account_id=mapping.account_id,
             worker_id=mapping.worker_id,
             mapping_source=WorkerMappingSource.MANUAL,
+            created_at=mapping.created_at,
+            validated_at=mapping.validated_at or datetime.now(UTC),
+            mapping_status=WorkerMappingStatus.MANUAL,
+            conflict_reason=mapping.conflict_reason,
         )
         self._mappings[manual.miner_id] = manual
         return manual
@@ -88,6 +101,45 @@ class WorkerMappingStorage:
         if not isinstance(raw_mappings, list):
             raise ValueError("mappings must be a list")
         return cls(tuple(WorkerMapping.from_dict(mapping) for mapping in raw_mappings))
+
+
+class HomeAssistantWorkerMappingStore:
+    """Persist worker associations with Home Assistant's storage mechanism."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize integration-scoped mapping storage."""
+        self._store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.worker_mappings"
+        )
+        self._storage = WorkerMappingStorage()
+
+    @property
+    def mappings(self) -> tuple[WorkerMapping, ...]:
+        """Return the currently loaded mappings."""
+        return self._storage.mappings
+
+    async def async_load(self) -> tuple[WorkerMapping, ...]:
+        """Load and validate allow-listed persisted mappings."""
+        payload = await self._store.async_load()
+        self._storage = (
+            WorkerMappingStorage.from_dict(payload)
+            if payload is not None
+            else WorkerMappingStorage()
+        )
+        return self._storage.mappings
+
+    async def async_set_manual(self, mapping: WorkerMapping) -> WorkerMapping:
+        """Persist one manual association without overwriting a prior one."""
+        stored = self._storage.set_manual(mapping)
+        await self._store.async_save(self._storage.to_dict())
+        return stored
+
+    async def async_remove_manual(self, miner_id: str) -> bool:
+        """Persist explicit removal of one manual association."""
+        if not self._storage.remove_manual(miner_id):
+            return False
+        await self._store.async_save(self._storage.to_dict())
+        return True
 
 
 def match_worker(
@@ -119,6 +171,49 @@ def match_worker(
                 miner_id,
                 WorkerMatchClassification.STALE,
                 existing_manual,
+                (existing_manual.worker_id,),
+            )
+        candidate_matches = tuple(
+            worker
+            for worker in pool_workers
+            if worker.pool_id == existing_manual.pool_id
+            and worker.account_id == existing_manual.account_id
+            and worker.worker_id == existing_manual.worker_id
+        )
+        if len(candidate_matches) > 1:
+            ambiguous = WorkerMapping(
+                miner_id=existing_manual.miner_id,
+                pool_id=existing_manual.pool_id,
+                account_id=existing_manual.account_id,
+                worker_id=existing_manual.worker_id,
+                mapping_source=existing_manual.mapping_source,
+                created_at=existing_manual.created_at,
+                validated_at=existing_manual.validated_at,
+                mapping_status=WorkerMappingStatus.AMBIGUOUS,
+                conflict_reason="manual worker appears more than once",
+            )
+            return WorkerMatchResult(
+                miner_id,
+                WorkerMatchClassification.AMBIGUOUS,
+                ambiguous,
+                (existing_manual.worker_id,),
+            )
+        if not candidate_matches:
+            stale = WorkerMapping(
+                miner_id=existing_manual.miner_id,
+                pool_id=existing_manual.pool_id,
+                account_id=existing_manual.account_id,
+                worker_id=existing_manual.worker_id,
+                mapping_source=existing_manual.mapping_source,
+                created_at=existing_manual.created_at,
+                validated_at=existing_manual.validated_at,
+                mapping_status=WorkerMappingStatus.STALE,
+                conflict_reason="manual worker is absent from current observations",
+            )
+            return WorkerMatchResult(
+                miner_id,
+                WorkerMatchClassification.STALE,
+                stale,
                 (existing_manual.worker_id,),
             )
         return WorkerMatchResult(

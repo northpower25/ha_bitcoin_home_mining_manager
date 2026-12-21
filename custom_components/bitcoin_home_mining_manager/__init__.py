@@ -33,6 +33,9 @@ from .const import (
     CONF_MEMPOOL_NETWORK_INTERVAL,
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
     CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
@@ -40,6 +43,9 @@ from .const import (
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
+    DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
+    DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
+    DEFAULT_OCEAN_POOL_INFO_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
@@ -65,6 +71,7 @@ from .models import (
     MinerProtocolError,
     MinerTimeoutError,
 )
+from .services.worker_matching import HomeAssistantWorkerMappingStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,6 +111,7 @@ class OceanRuntimeData:
     provider_instance_id: str
     mempool_entry_id: str
     remove_update_listener: Callable[[], None]
+    mappings: HomeAssistantWorkerMappingStore
 
     @property
     def pool(self) -> OceanPoolInfoCoordinator:
@@ -256,13 +264,36 @@ async def _async_setup_ocean_entry(
         raise ConfigEntryNotReady("selected Mempool source is not loaded")
     provider = OceanPoolProvider(source.provider)
     provider_id = entry.data[CONF_PROVIDER_INSTANCE_ID]
-    info = OceanPoolInfoCoordinator(hass, provider, provider_id)
-    blocks = OceanPoolBlocksCoordinator(hass, provider, provider_id)
-    history = OceanPoolHistoryCoordinator(hass, provider, provider_id)
+    info = OceanPoolInfoCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_OCEAN_INFO_INTERVAL, DEFAULT_OCEAN_POOL_INFO_INTERVAL
+        ),
+    )
+    blocks = OceanPoolBlocksCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_OCEAN_BLOCKS_INTERVAL, DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL
+        ),
+    )
+    history = OceanPoolHistoryCoordinator(
+        hass,
+        provider,
+        provider_id,
+        entry.options.get(
+            CONF_OCEAN_HISTORY_INTERVAL, DEFAULT_OCEAN_POOL_HISTORY_INTERVAL
+        ),
+    )
     coordinators = (info, blocks, history)
+    mappings = HomeAssistantWorkerMappingStore(hass)
     remove_update_listener: Callable[[], None] | None = None
     setup_complete = False
     try:
+        await mappings.async_load()
         for coordinator in coordinators:
             await coordinator.async_config_entry_first_refresh()
         remove_update_listener = entry.add_update_listener(async_reload_entry)
@@ -274,6 +305,7 @@ async def _async_setup_ocean_entry(
             provider_id,
             mempool_entry_id,
             remove_update_listener,
+            mappings,
         )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime

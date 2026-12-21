@@ -29,6 +29,9 @@ from .const import (
     CONF_MINER_ID,
     CONF_MODEL,
     CONF_OCEAN_MEMPOOL_ENTRY_ID,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
@@ -37,6 +40,9 @@ from .const import (
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
+    DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
+    DEFAULT_OCEAN_POOL_INFO_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
@@ -45,6 +51,8 @@ from .const import (
     LEGACY_CONF_ENTRY_TYPE,
     MAX_SCAN_INTERVAL,
     MEMPOOL_CURRENCIES,
+    MAX_OCEAN_POOL_INTERVAL,
+    MIN_OCEAN_POOL_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 from .models import (
@@ -475,7 +483,44 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
         if _is_pool_account_type(_provider_type(self.config_entry.data)):
-            return self.async_create_entry(title="", data={})
+            fields = (
+                (
+                    CONF_OCEAN_INFO_INTERVAL,
+                    DEFAULT_OCEAN_POOL_INFO_INTERVAL,
+                ),
+                (
+                    CONF_OCEAN_BLOCKS_INTERVAL,
+                    DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
+                ),
+                (
+                    CONF_OCEAN_HISTORY_INTERVAL,
+                    DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
+                ),
+            )
+            if user_input is not None:
+                for field, _default in fields:
+                    interval = user_input[field]
+                    if not (
+                        MIN_OCEAN_POOL_INTERVAL
+                        <= interval
+                        <= MAX_OCEAN_POOL_INTERVAL
+                    ):
+                        errors[field] = "invalid_ocean_scan_interval"
+                if not errors:
+                    return self.async_create_entry(title="", data=user_input)
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(
+                            field,
+                            default=self.config_entry.options.get(field, default),
+                        ): vol.Coerce(int)
+                        for field, default in fields
+                    }
+                ),
+                errors=errors,
+            )
         if _provider_type(self.config_entry.data) == ENTRY_TYPE_MEMPOOL:
             if user_input is not None:
                 currencies = tuple(user_input.get(CONF_MEMPOOL_CURRENCIES, ()))

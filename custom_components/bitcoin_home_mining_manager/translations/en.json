@@ -69,7 +69,8 @@
   "options": {
     "error": {
       "invalid_currency": "Select at least one supported currency.",
-      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds."
+      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds.",
+      "invalid_ocean_scan_interval": "Choose an interval from 60 to 86400 seconds."
     },
     "step": {
       "init": {
@@ -79,6 +80,9 @@
           "mempool_network_interval": "Network polling interval (seconds)",
           "mempool_difficulty_interval": "Difficulty polling interval (seconds)",
           "mempool_enable_network_metrics": "Enable network and retarget metrics",
+          "ocean_info_interval": "OCEAN pool polling interval (seconds)",
+          "ocean_blocks_interval": "OCEAN blocks polling interval (seconds)",
+          "ocean_history_interval": "OCEAN history polling interval (seconds)",
           "scan_interval": "Polling interval (seconds)"
         },
         "title": "Data source options"

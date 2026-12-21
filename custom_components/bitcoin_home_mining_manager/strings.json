@@ -62,14 +62,15 @@
       "options": {
         "miner": "Home Miner",
         "mempool": "Bitcoin network / Mempool",
-        "ocean": "OCEAN mining pool"
+        "pool_account": "OCEAN mining pool"
       }
     }
   },
   "options": {
     "error": {
       "invalid_currency": "Select at least one supported currency.",
-      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds."
+      "invalid_scan_interval": "Choose an interval from 5 to 300 seconds.",
+      "invalid_ocean_scan_interval": "Choose an interval from 60 to 86400 seconds."
     },
     "step": {
       "init": {
@@ -79,7 +80,9 @@
           "mempool_network_interval": "Network polling interval (seconds)",
           "mempool_difficulty_interval": "Difficulty polling interval (seconds)",
           "mempool_enable_network_metrics": "Enable network and retarget metrics",
-          "ocean_pool_interval": "OCEAN pool polling interval (seconds)",
+          "ocean_info_interval": "OCEAN pool polling interval (seconds)",
+          "ocean_blocks_interval": "OCEAN blocks polling interval (seconds)",
+          "ocean_history_interval": "OCEAN history polling interval (seconds)",
           "scan_interval": "Polling interval (seconds)"
         },
         "title": "Data source options"
@@ -107,7 +110,8 @@
       "ocean_blocks_7d": {"name": "Blocks in 7 days"},
       "ocean_pool_hashrate": {"name": "Pool hashrate"},
       "ocean_network_share": {"name": "Network share"},
-      "ocean_recent_blocks": {"name": "Recent blocks"},
+      "ocean_last_block_height": {"name": "Last block height"},
+      "ocean_last_block_time": {"name": "Last block time"},
       "retarget_progress": {"name": "Retarget progress"},
       "retarget_remaining_blocks": {"name": "Blocks remaining"},
       "power": {"name": "Power"},

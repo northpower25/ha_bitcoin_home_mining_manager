@@ -71,6 +71,18 @@ async def async_get_config_entry_diagnostics(
                     ("history", runtime.history),
                 )
             },
+            "data": {
+                "quality": (
+                    runtime.info.data.quality.value
+                    if runtime.info.data is not None
+                    else "unavailable"
+                ),
+                "detected_workers": 0,
+                "mapping_statuses": {
+                    mapping.miner_id: mapping.status.value
+                    for mapping in runtime.mappings.mappings
+                },
+            },
             "privacy": {
                 "account_or_worker_data_exported": False,
                 "raw_provider_payload_exported": False,

@@ -69,7 +69,8 @@
   "options": {
     "error": {
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
-      "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden."
+      "invalid_scan_interval": "Wähle ein Intervall von 5 bis 300 Sekunden.",
+      "invalid_ocean_scan_interval": "Wähle ein Intervall von 60 bis 86400 Sekunden."
     },
     "step": {
       "init": {
@@ -79,6 +80,9 @@
           "mempool_network_interval": "Netzwerk-Abfrageintervall (Sekunden)",
           "mempool_difficulty_interval": "Difficulty-Abfrageintervall (Sekunden)",
           "mempool_enable_network_metrics": "Netzwerk- und Retarget-Metriken aktivieren",
+          "ocean_info_interval": "OCEAN-Pool-Abfrageintervall (Sekunden)",
+          "ocean_blocks_interval": "OCEAN-Block-Abfrageintervall (Sekunden)",
+          "ocean_history_interval": "OCEAN-Historie-Abfrageintervall (Sekunden)",
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
         "title": "Datenquellen-Optionen"
