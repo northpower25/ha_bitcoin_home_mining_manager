@@ -16,6 +16,7 @@ class WorkerMatchClassification(StrEnum):
     MATCHED = "matched"
     AMBIGUOUS = "ambiguous"
     UNMAPPED = "unmapped"
+    STALE = "stale"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +69,15 @@ class WorkerMappingStorage:
         self._mappings[manual.miner_id] = manual
         return manual
 
-    def to_dict(self) -> dict[str, list[dict[str, str]]]:
+    def remove_manual(self, miner_id: str) -> bool:
+        """Explicitly revoke one confirmed mapping."""
+        existing = self._mappings.get(miner_id)
+        if existing is None or existing.source is not WorkerMappingSource.MANUAL:
+            return False
+        del self._mappings[miner_id]
+        return True
+
+    def to_dict(self) -> dict[str, list[dict[str, str | None]]]:
         """Serialize only allow-listed mapping fields."""
         return {"mappings": [mapping.to_dict() for mapping in self.mappings]}
 
@@ -91,20 +100,32 @@ def match_worker(
 ) -> WorkerMatchResult:
     """Match by manual authority, then one exact worker ID inside one account."""
     miner_id = _local_identifier(local_worker)
-    manual = next(
+    existing_manual = next(
         (
             mapping
             for mapping in existing_mappings
             if mapping.miner_id == miner_id
             and mapping.source is WorkerMappingSource.MANUAL
-            and mapping.pool_id == pool_id
-            and (account_id is None or mapping.account_id == account_id)
         ),
         None,
     )
-    if manual is not None:
+    if existing_manual is not None:
+        if (
+            existing_manual.pool_id != pool_id
+            or account_id is not None
+            and existing_manual.account_id != account_id
+        ):
+            return WorkerMatchResult(
+                miner_id,
+                WorkerMatchClassification.STALE,
+                existing_manual,
+                (existing_manual.worker_id,),
+            )
         return WorkerMatchResult(
-            miner_id, WorkerMatchClassification.MATCHED, manual, (manual.worker_id,)
+            miner_id,
+            WorkerMatchClassification.MATCHED,
+            existing_manual,
+            (existing_manual.worker_id,),
         )
 
     candidates = tuple(

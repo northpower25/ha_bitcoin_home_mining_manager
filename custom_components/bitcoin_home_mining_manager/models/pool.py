@@ -72,6 +72,11 @@ class PoolHashratePoint:
         """Compatibility alias for the point time."""
         return self.observed_at
 
+    @property
+    def hashrate_hs(self) -> Measurement:
+        """Compatibility name for normalized hashrate."""
+        return self.hashrate
+
 
 @dataclass(frozen=True, slots=True)
 class PoolHistory:
@@ -111,9 +116,13 @@ class PoolBlock:
     """One public block attributed to a mining pool."""
 
     height: int
-    block_hash: str | None
-    mined_at: datetime
-    reward_sats: int | None
+    block_hash: str | None = None
+    mined_at: datetime | None = None
+    timestamp: datetime | None = None
+    pool_id: str = "ocean"
+    block_subsidy_sats: int | None = None
+    transaction_fees_sats: int | None = None
+    total_reward_sats: int | None = None
 
     def __post_init__(self) -> None:
         """Validate public block fields."""
@@ -121,14 +130,27 @@ class PoolBlock:
             raise ValueError("height must be non-negative")
         if self.block_hash is not None and not self.block_hash.strip():
             raise ValueError("block_hash must not be empty")
-        if self.reward_sats is not None and self.reward_sats < 0:
-            raise ValueError("reward_sats must be non-negative")
-        object.__setattr__(self, "mined_at", as_utc(self.mined_at))
+        if not self.pool_id.strip():
+            raise ValueError("pool_id must not be empty")
+        mined_at = self.mined_at or self.timestamp
+        if mined_at is None:
+            raise ValueError("mined_at is required")
+        for name in (
+            "block_subsidy_sats",
+            "transaction_fees_sats",
+            "total_reward_sats",
+        ):
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValueError(f"{name} must be non-negative")
+        canonical = as_utc(mined_at)
+        object.__setattr__(self, "mined_at", canonical)
+        object.__setattr__(self, "timestamp", canonical)
 
     @property
-    def timestamp(self) -> datetime:
-        """Compatibility alias for the mined time."""
-        return self.mined_at
+    def reward_sats(self) -> int | None:
+        """Compatibility alias for the total reward."""
+        return self.total_reward_sats
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,39 +158,56 @@ class PoolSnapshot:
     """Normalized pool-level state from one observation."""
 
     pool_id: str
+    provider_id: str
     name: str
-    slug: str
-    hashrate: Measurement
-    network_share: Measurement
+    hashrate_hs: Measurement | None
+    network_share_percent: Measurement | None
+    blocks_24h: int | None
+    blocks_7d: int | None
     observed_at: datetime
-    block_count_24h: int | None = None
-    block_count_7d: int | None = None
+    slug: str = "ocean"
     block_count_3d: int | None = None
     total_reward_sats: int | None = None
 
     def __post_init__(self) -> None:
         """Validate identity, counters, units, and observation time."""
-        if any(not value.strip() for value in (self.pool_id, self.name, self.slug)):
+        if any(
+            not value.strip()
+            for value in (self.pool_id, self.provider_id, self.name, self.slug)
+        ):
             raise ValueError("pool identity fields must not be empty")
-        if self.hashrate.unit != "H/s":
+        if self.hashrate_hs is not None and self.hashrate_hs.unit != "H/s":
             raise ValueError("hashrate unit must be H/s")
-        if self.hashrate.value is not None and self.hashrate.value < 0:
+        if (
+            self.hashrate_hs is not None
+            and self.hashrate_hs.value is not None
+            and self.hashrate_hs.value < 0
+        ):
             raise ValueError("hashrate must be non-negative")
-        if self.network_share.unit != "%":
+        if (
+            self.network_share_percent is not None
+            and self.network_share_percent.unit != "%"
+        ):
             raise ValueError("network share unit must be percent")
         if (
-            self.network_share.value is not None
-            and not 0 <= self.network_share.value <= 100
+            self.network_share_percent is not None
+            and self.network_share_percent.value is not None
+            and not 0 <= self.network_share_percent.value <= 100
         ):
             raise ValueError("network share must be between zero and 100")
         if (
-            self.hashrate.observed_at != self.observed_at
-            or self.network_share.observed_at != self.observed_at
+            self.hashrate_hs is not None
+            and self.hashrate_hs.observed_at != self.observed_at
         ):
-            raise ValueError("pool measurements must match the snapshot time")
+            raise ValueError("pool hashrate measurement must match the snapshot time")
+        if (
+            self.network_share_percent is not None
+            and self.network_share_percent.observed_at != self.observed_at
+        ):
+            raise ValueError("pool share measurement must match the snapshot time")
         for name in (
-            "block_count_24h",
-            "block_count_7d",
+            "blocks_24h",
+            "blocks_7d",
             "block_count_3d",
             "total_reward_sats",
         ):
@@ -178,19 +217,35 @@ class PoolSnapshot:
         object.__setattr__(self, "observed_at", as_utc(self.observed_at))
 
     @property
-    def blocks_24h(self) -> int | None:
-        """Compatibility name for the 24-hour block count."""
-        return self.block_count_24h
+    def hashrate(self) -> Measurement | None:
+        """Compatibility name for the normalized hashrate."""
+        return self.hashrate_hs
 
     @property
-    def blocks_7d(self) -> int | None:
+    def network_share(self) -> Measurement | None:
+        """Compatibility name for the network share."""
+        return self.network_share_percent
+
+    @property
+    def block_count_24h(self) -> int | None:
+        """Compatibility name for the 24-hour block count."""
+        return self.blocks_24h
+
+    @property
+    def block_count_7d(self) -> int | None:
         """Compatibility name for the seven-day block count."""
-        return self.block_count_7d
+        return self.blocks_7d
 
     @property
     def quality(self) -> DataQuality:
         """Return the weakest pool metric quality."""
-        qualities = {self.hashrate.quality, self.network_share.quality}
+        qualities = {
+            measurement.quality
+            for measurement in (self.hashrate_hs, self.network_share_percent)
+            if measurement is not None
+        }
+        if not qualities:
+            return DataQuality.UNAVAILABLE
         for quality in (
             DataQuality.INVALID,
             DataQuality.UNAVAILABLE,

@@ -4,7 +4,9 @@ from datetime import datetime
 from decimal import Decimal
 
 from ..models.measurement import DataQuality, Measurement, as_utc
+from ..models.miner import MinerConnectionState, MinerSnapshot
 from ..models.pool_correlation import PoolCorrelation, PoolCorrelationClassification
+from ..models.pool_worker import PoolWorkerSnapshot
 from ..models.worker_mapping import WorkerMapping
 
 
@@ -143,6 +145,59 @@ def correlate_observations(
             reason="divergence is not independently corroborated",
         )
     return result
+
+
+def correlate_pool_worker(
+    local: MinerSnapshot,
+    pool_worker: PoolWorkerSnapshot | None,
+    *,
+    mapping: WorkerMapping | None,
+    observed_at: datetime,
+    maximum_age_seconds: int = 600,
+    tolerance_percent: Decimal = Decimal("20"),
+) -> PoolCorrelation:
+    """Correlate normalized local and worker data conservatively."""
+    if mapping is None:
+        return _result(
+            PoolCorrelationClassification.WORKER_MAPPING_AMBIGUOUS,
+            _aware(observed_at, "observed_at"),
+            None,
+            reason="worker mapping is missing or ambiguous",
+        )
+    if local.connection_state is MinerConnectionState.OFFLINE:
+        return PoolCorrelation(
+            classification=PoolCorrelationClassification.POOL_CONNECTION_LOST,
+            observed_at=_aware(observed_at, "observed_at"),
+            mapping=mapping,
+            connection_state=local.connection_state.value,
+            reason="local miner is offline",
+        )
+    if pool_worker is None or local.hashrate is None or pool_worker.hashrate is None:
+        return _result(
+            PoolCorrelationClassification.INSUFFICIENT_DATA,
+            _aware(observed_at, "observed_at"),
+            mapping,
+            reason="local or pool-worker hashrate is unavailable",
+        )
+    result = correlate_hashrates(
+        local.hashrate,
+        pool_worker.hashrate,
+        observed_at=observed_at,
+        mapping=mapping,
+        maximum_age_seconds=maximum_age_seconds,
+        tolerance_percent=tolerance_percent,
+    )
+    return PoolCorrelation(
+        classification=result.classification,
+        observed_at=result.observed_at,
+        mapping=result.mapping,
+        local_hashrate=result.local_hashrate,
+        pool_hashrate=result.pool_hashrate,
+        relative_difference=result.relative_difference,
+        reason=result.reason,
+        share_activity=pool_worker.activity.value,
+        connection_state=local.connection_state.value,
+    )
 
 
 def _relative_difference(local: Decimal, pool: Decimal) -> Decimal:

@@ -23,15 +23,27 @@ class PoolAccount:
 class PoolAccountSnapshot:
     """Optional normalized account telemetry."""
 
-    account: PoolAccount
+    account_id: str
+    pool_id: str
+    payout_address: str | None
+    unpaid_sats: int | None
+    paid_sats: int | None
+    worker_count: int | None
     observed_at: datetime
     hashrate: Measurement | None = None
-    worker_count: int | None = None
     active_worker_count: int | None = None
+    account: PoolAccount | None = None
 
     def __post_init__(self) -> None:
         """Validate optional counters and canonicalize time."""
-        for name in ("worker_count", "active_worker_count"):
+        if not self.account_id.strip() or not self.pool_id.strip():
+            raise ValueError("account and pool IDs must not be empty")
+        for name in (
+            "worker_count",
+            "active_worker_count",
+            "unpaid_sats",
+            "paid_sats",
+        ):
             value = getattr(self, name)
             if value is not None and value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -47,14 +59,8 @@ class PoolAccountSnapshot:
             or (self.hashrate.value is not None and self.hashrate.value < 0)
         ):
             raise ValueError("hashrate must be valid H/s at snapshot time")
+        account = self.account or PoolAccount(self.pool_id, self.account_id)
+        if account.pool_id != self.pool_id or account.account_id != self.account_id:
+            raise ValueError("account identity must match snapshot identity")
+        object.__setattr__(self, "account", account)
         object.__setattr__(self, "observed_at", as_utc(self.observed_at))
-
-    @property
-    def pool_id(self) -> str:
-        """Expose the associated pool identifier."""
-        return self.account.pool_id
-
-    @property
-    def account_id(self) -> str:
-        """Expose the opaque account identifier."""
-        return self.account.account_id

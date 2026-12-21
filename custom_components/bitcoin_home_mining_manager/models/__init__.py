@@ -27,9 +27,14 @@ from .pool_correlation import (
     PoolCorrelationClassification,
     PoolCorrelationStatus,
 )
-from .pool_worker import PoolWorker, PoolWorkerSnapshot
+from .pool_worker import PoolWorker, PoolWorkerSnapshot, WorkerActivityStatus
 from .provider_status import ProviderStatus
-from .worker_mapping import PoolWorkerMapping, WorkerMapping, WorkerMappingSource
+from .worker_mapping import (
+    PoolWorkerMapping,
+    WorkerMapping,
+    WorkerMappingSource,
+    WorkerMappingStatus,
+)
 
 __all__ = [
     "Capability",
@@ -66,6 +71,8 @@ __all__ = [
     "PoolWorker",
     "PoolWorkerMapping",
     "PoolWorkerSnapshot",
+    "WorkerActivityStatus",
     "WorkerMapping",
     "WorkerMappingSource",
+    "WorkerMappingStatus",
 ]

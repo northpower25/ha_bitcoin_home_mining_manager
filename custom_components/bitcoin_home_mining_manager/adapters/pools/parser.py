@@ -69,9 +69,15 @@ def parse_pool_info(
         pools.get("blockCount"), "pools.blockCount"
     )
     share_raw = _pool_list_share(block_count_3d, total_blocks_3d)
+    pool_hashrate = _optional_nonnegative_decimal(
+        ocean.get("lastEstimatedHashrate3d"),
+        "lastEstimatedHashrate3d",
+    )
     hashrate_raw = (
         _nonnegative_decimal(detail.get("estimatedHashrate"), "estimatedHashrate")
         if detail is not None and detail.get("estimatedHashrate") is not None
+        else pool_hashrate
+        if pool_hashrate is not None
         else _estimated_hashrate(
             pools.get("lastEstimatedHashrate3d"),
             block_count_3d,
@@ -113,13 +119,14 @@ def parse_pool_info(
     network_share = _measurement(share_raw, "%", now, "mempool:ocean:network-share")
     return PoolSnapshot(
         pool_id=str(metadata.get("id", metadata.get("poolId", slug))),
+        provider_id="mempool:ocean",
         name=name,
-        slug=slug,
-        hashrate=hashrate,
-        network_share=network_share,
+        hashrate_hs=hashrate,
+        network_share_percent=network_share,
+        blocks_24h=block_count_24h,
+        blocks_7d=block_count_7d,
         observed_at=now,
-        block_count_24h=block_count_24h,
-        block_count_7d=block_count_7d,
+        slug=slug,
         block_count_3d=block_count_3d,
         total_reward_sats=total_reward_sats,
     )
@@ -200,7 +207,8 @@ def parse_recent_blocks(payload: object) -> tuple[PoolBlock, ...]:
                 height=height,
                 block_hash=block_hash,
                 mined_at=timestamp,
-                reward_sats=reward,
+                pool_id=OCEAN_POOL_SLUG,
+                total_reward_sats=reward,
             )
         )
     blocks.sort(key=lambda block: block.height, reverse=True)
@@ -251,6 +259,12 @@ def _nonnegative_decimal(value: object, field: str) -> Decimal:
     if number < 0:
         raise MiningPoolProtocolError(f"{field} must be non-negative")
     return number
+
+
+def _optional_nonnegative_decimal(value: object, field: str) -> Decimal | None:
+    if value is None:
+        return None
+    return _nonnegative_decimal(value, field)
 
 
 def _optional_nonnegative_int(value: object, field: str) -> int | None:

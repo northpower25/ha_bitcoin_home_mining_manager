@@ -362,9 +362,11 @@ class OceanPoolSensor(CoordinatorEntity, SensorEntity):
         """Return one normalized pool metric."""
         pool_data = self.coordinator.data
         if self._key == "hashrate":
-            return pool_data.pool.hashrate.value
+            measurement = pool_data.pool.hashrate_hs
+            return measurement.value if measurement is not None else None
         if self._key == "network_share":
-            return pool_data.pool.network_share.value
+            measurement = pool_data.pool.network_share_percent
+            return measurement.value if measurement is not None else None
         if self._key == "recent_block_count":
             return len(pool_data.recent_blocks)
         return getattr(pool_data.pool, self._key)
@@ -375,13 +377,17 @@ class OceanPoolSensor(CoordinatorEntity, SensorEntity):
         if not super().available:
             return False
         if self._key == "hashrate":
-            measurement = self.coordinator.data.pool.hashrate
+            measurement = self.coordinator.data.pool.hashrate_hs
+            if measurement is None:
+                return False
             return measurement.value is not None and measurement.quality in {
                 DataQuality.VALID,
                 DataQuality.ESTIMATED,
             }
         if self._key == "network_share":
-            measurement = self.coordinator.data.pool.network_share
+            measurement = self.coordinator.data.pool.network_share_percent
+            if measurement is None:
+                return False
             return measurement.value is not None and measurement.quality in {
                 DataQuality.VALID,
                 DataQuality.ESTIMATED,

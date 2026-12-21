@@ -19,6 +19,12 @@ class PoolCorrelationClassification(StrEnum):
     INSUFFICIENT_DATA = "insufficient_data"
     STALE = "stale"
     INCOMPATIBLE_WINDOW = "incompatible_window"
+    HEALTHY = "healthy"
+    WARMING_UP = "warming_up"
+    POOL_DATA_STALE = "pool_data_stale"
+    POSSIBLE_SHARE_DELIVERY_ISSUE = "possible_share_delivery_issue"
+    POOL_CONNECTION_LOST = "pool_connection_lost"
+    WORKER_MAPPING_AMBIGUOUS = "worker_mapping_ambiguous"
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +38,8 @@ class PoolCorrelation:
     pool_hashrate: Decimal | None = None
     relative_difference: Decimal | None = None
     reason: str | None = None
+    share_activity: str | None = None
+    connection_state: str | None = None
 
     def __post_init__(self) -> None:
         """Canonicalize the comparison time."""
@@ -60,7 +68,14 @@ class PoolCorrelation:
                 else None
             ),
             "reason": self.reason,
+            "share_activity": self.share_activity,
+            "connection_state": self.connection_state,
         }
+
+    @property
+    def diagnosis(self) -> PoolCorrelationClassification:
+        """Compatibility name for the diagnostic classification."""
+        return self.classification
 
 
 PoolCorrelationStatus = PoolCorrelationClassification
