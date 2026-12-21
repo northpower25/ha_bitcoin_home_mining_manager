@@ -67,8 +67,10 @@ def parse_worker_snapshots(
     """Normalize OCEAN worker object keys as opaque, exact identifiers."""
     result = parse_ocean_result(payload)
     snap_ts = _required_number(result.get("snap_ts"), "snap_ts")
-    if snap_ts < 0:
-        raise MiningPoolProtocolError("OCEAN snap_ts must be non-negative")
+    if snap_ts < 0 or snap_ts != snap_ts.to_integral_value():
+        raise MiningPoolProtocolError(
+            "OCEAN snap_ts must be a non-negative whole second"
+        )
     observed_at = datetime.fromtimestamp(int(snap_ts), UTC)
     workers = result.get("workers")
     if not isinstance(workers, dict):
@@ -85,9 +87,7 @@ def parse_worker_snapshots(
             raise MiningPoolProtocolError("OCEAN worker record is invalid")
         worker = entries[0]
         hashrate = _optional_decimal(worker.get("hashrate_60s"), "hashrate_60s")
-        hashrate_600s = _optional_decimal(
-            worker.get("hashrate_600s"), "hashrate_600s"
-        )
+        hashrate_600s = _optional_decimal(worker.get("hashrate_600s"), "hashrate_600s")
         activity = (
             WorkerActivityStatus.ACTIVE
             if hashrate_600s is not None and hashrate_600s > 0

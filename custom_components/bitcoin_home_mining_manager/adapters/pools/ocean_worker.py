@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from time import monotonic
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from aiohttp import ClientError, ClientResponseError, ClientSession, ClientTimeout
 
@@ -46,7 +46,7 @@ class OceanWorkerProvider(MiningWorkerProvider):
         if request_timeout <= 0 or rate_limit_seconds < 0:
             raise ValueError("timeout must be positive and rate limit non-negative")
         self._session = session
-        self._base_url = base_url.rstrip("/")
+        self._base_url = _normalize_base_url(base_url)
         self._timeout = request_timeout
         self._rate_limit_seconds = rate_limit_seconds
         self._next_request_at = 0.0
@@ -65,9 +65,7 @@ class OceanWorkerProvider(MiningWorkerProvider):
                 hashrate, stats, account_id, datetime.now(UTC)
             )
         except ValueError as err:
-            raise MiningPoolProtocolError(
-                "OCEAN account response is invalid"
-            ) from err
+            raise MiningPoolProtocolError("OCEAN account response is invalid") from err
 
     async def async_get_workers(
         self, account_id: str
@@ -136,6 +134,26 @@ def _encoded_account_id(account_id: str) -> str:
     if not account_id.strip() or account_id != account_id.strip():
         raise ValueError("OCEAN account ID must be non-empty and trimmed")
     return quote(account_id, safe="")
+
+
+def _normalize_base_url(value: str) -> str:
+    parts = urlsplit(value.strip().rstrip("/"))
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError("OCEAN base URL must be an absolute HTTP(S) URL")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("credentials in OCEAN base URL are not supported")
+    if parts.query or parts.fragment:
+        raise ValueError("OCEAN base URL must not contain a query or fragment")
+    hostname = parts.hostname
+    if hostname is None:
+        raise ValueError("OCEAN base URL must contain a hostname")
+    port = f":{parts.port}" if parts.port is not None else ""
+    netloc = f"{hostname.lower()}{port}"
+    if ":" in hostname and not hostname.startswith("["):
+        netloc = f"[{hostname.lower()}]{port}"
+    return urlunsplit(
+        (parts.scheme.lower(), netloc, parts.path.rstrip("/"), "", "")
+    ).rstrip("/")
 
 
 OceanWorkerAdapter = OceanWorkerProvider
