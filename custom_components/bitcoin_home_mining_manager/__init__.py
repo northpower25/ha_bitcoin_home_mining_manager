@@ -164,16 +164,16 @@ async def _async_setup_mempool_entry(
         async_get_clientsession(hass), entry.data[CONF_MEMPOOL_BASE_URL]
     )
     provider_id = entry.data[CONF_PROVIDER_INSTANCE_ID]
-    if provider.provider_instance_id != provider_id:
-        await provider.async_close()
-        raise ConfigEntryNotReady("Mempool provider identity changed")
     currencies = tuple(entry.options.get(CONF_MEMPOOL_CURRENCIES, MEMPOOL_CURRENCIES))
     prices = MempoolPricesCoordinator(hass, provider, currencies, provider_id)
     network = MempoolNetworkCoordinator(hass, provider, provider_id)
     difficulty = MempoolDifficultyCoordinator(hass, provider, provider_id)
+    setup_complete = False
+    remove_update_listener: Callable[[], None] | None = None
     try:
         for coordinator in (prices, network, difficulty):
             await coordinator.async_config_entry_first_refresh()
+        remove_update_listener = entry.add_update_listener(async_reload_entry)
         runtime = MempoolRuntimeData(
             provider,
             prices,
@@ -181,17 +181,20 @@ async def _async_setup_mempool_entry(
             difficulty,
             provider_id,
             entry.data[CONF_MEMPOOL_BASE_URL],
-            entry.add_update_listener(async_reload_entry),
+            remove_update_listener,
         )
         entry.runtime_data = runtime
         integration.entries[entry.entry_id] = runtime
         await hass.config_entries.async_forward_entry_setups(entry, (Platform.SENSOR,))
-    except Exception:
-        integration.entries.pop(entry.entry_id, None)
-        for coordinator in (prices, network, difficulty):
-            await coordinator.async_shutdown()
-        await provider.async_close()
-        raise
+        setup_complete = True
+    finally:
+        if not setup_complete:
+            integration.entries.pop(entry.entry_id, None)
+            for coordinator in (prices, network, difficulty):
+                await coordinator.async_shutdown()
+            await provider.async_close()
+            if remove_update_listener is not None:
+                remove_update_listener()
     return True
 
 

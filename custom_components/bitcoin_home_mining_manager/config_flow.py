@@ -208,12 +208,13 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason="already_configured")
                 self.hass.config_entries.async_update_entry(
                     entry,
-                    unique_id=provider.provider_instance_id,
                     title=f"Mempool ({urlsplit(normalized).netloc})",
                     data={
                         **entry.data,
                         CONF_MEMPOOL_BASE_URL: normalized,
-                        CONF_PROVIDER_INSTANCE_ID: provider.provider_instance_id,
+                        CONF_PROVIDER_INSTANCE_ID: entry.data[
+                            CONF_PROVIDER_INSTANCE_ID
+                        ],
                     },
                 )
                 await self.hass.config_entries.async_reload(entry.entry_id)

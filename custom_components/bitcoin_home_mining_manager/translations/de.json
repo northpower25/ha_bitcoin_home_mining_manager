@@ -16,7 +16,10 @@
     },
     "step": {
       "reconfigure": {
-        "data": {"host": "Host oder IP-Adresse"},
+        "data": {
+          "host": "Host oder IP-Adresse",
+          "mempool_base_url": "Mempool-Basis-URL"
+        },
         "description": "Verwende einen Endpunkt desselben Miners. Eine Fallback-Identität über den Host kann nicht auf einen anderen Host übertragen werden.",
         "title": "Miner-Host aktualisieren"
       },

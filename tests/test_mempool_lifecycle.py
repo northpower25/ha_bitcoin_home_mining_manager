@@ -1,13 +1,19 @@
 """Mempool setup, entity, diagnostic and unload tests."""
 
+import asyncio
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bitcoin_home_mining_manager import (
+    IntegrationData,
+    _async_setup_mempool_entry,
+)
 from custom_components.bitcoin_home_mining_manager.adapters.bitcoin.mempool import (
     provider_instance_id,
 )
@@ -19,6 +25,10 @@ from custom_components.bitcoin_home_mining_manager.const import (
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
 )
+from custom_components.bitcoin_home_mining_manager.coordinators import (
+    MempoolPricesCoordinator,
+)
+from custom_components.bitcoin_home_mining_manager.device_manager import DeviceManager
 from custom_components.bitcoin_home_mining_manager.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -96,3 +106,56 @@ async def test_mempool_lifecycle_entities_and_diagnostics(hass, aioclient_mock) 
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.data[DOMAIN].entries
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_deselected_currency_entity_is_removed(hass, aioclient_mock) -> None:
+    _mock_endpoints(aioclient_mock)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_MEMPOOL_CURRENCIES: ["USD"]}
+    )
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+    assert len(entities) == 8
+    assert all(not entity.unique_id.endswith("btc_price_eur") for entity in entities)
+
+
+async def test_cancelled_setup_closes_provider(
+    hass, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    integration = IntegrationData(device_manager=DeviceManager(), entries={})
+    started = asyncio.Event()
+    blocked = asyncio.Event()
+    close = AsyncMock()
+
+    async def wait_forever(_coordinator: MempoolPricesCoordinator) -> None:
+        started.set()
+        await blocked.wait()
+
+    monkeypatch.setattr(
+        MempoolPricesCoordinator, "async_config_entry_first_refresh", wait_forever
+    )
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.adapters.bitcoin."
+        "mempool.MempoolProvider.async_close",
+        close,
+    )
+
+    setup = asyncio.create_task(_async_setup_mempool_entry(hass, entry, integration))
+    await started.wait()
+    setup.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await setup
+
+    close.assert_awaited_once()
+    assert not integration.entries

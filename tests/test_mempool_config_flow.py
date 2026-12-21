@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant import config_entries
@@ -12,6 +13,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_ENTRY_TYPE,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_PROVIDER_INSTANCE_ID,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
 )
@@ -60,3 +62,42 @@ async def test_mempool_options_preserve_selected_currencies(hass) -> None:
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_MEMPOOL_CURRENCIES] == ["USD", "EUR"]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_mempool_reconfigure_preserves_provider_identity(
+    hass, aioclient_mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old_provider_id = "mempool-stable-instance"
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=old_provider_id,
+        data={
+            CONF_ENTRY_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_MEMPOOL_BASE_URL: "https://old.invalid",
+            CONF_PROVIDER_INSTANCE_ID: old_provider_id,
+        },
+        options={CONF_MEMPOOL_CURRENCIES: ["USD"]},
+    )
+    entry.add_to_hass(hass)
+    aioclient_mock.get("https://new.invalid/api/v1/prices", json=PRICES)
+    reload_entry = AsyncMock()
+    monkeypatch.setattr(hass.config_entries, "async_reload", reload_entry)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_MEMPOOL_BASE_URL: "https://new.invalid"},
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert entry.unique_id == old_provider_id
+    assert entry.data[CONF_PROVIDER_INSTANCE_ID] == old_provider_id
+    assert entry.data[CONF_MEMPOOL_BASE_URL] == "https://new.invalid"
+    reload_entry.assert_awaited_once_with(entry.entry_id)

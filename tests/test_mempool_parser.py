@@ -67,3 +67,8 @@ def test_prices_reject_malformed_values(payload: object) -> None:
 def test_network_rejects_boolean_height() -> None:
     with pytest.raises(BitcoinProviderProtocolError):
         parse_network(True, _fixture("mining_hashrate_3d.json"), datetime.now(UTC))
+
+
+def test_network_rejects_fractional_height() -> None:
+    with pytest.raises(BitcoinProviderProtocolError):
+        parse_network(850000.5, _fixture("mining_hashrate_3d.json"), datetime.now(UTC))

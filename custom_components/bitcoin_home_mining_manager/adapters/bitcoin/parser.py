@@ -36,14 +36,7 @@ def parse_network(
     height_payload: object, hashrate_payload: object, now: datetime
 ) -> BitcoinNetworkSnapshot:
     """Parse block height and the documented 3d mining response."""
-    if isinstance(height_payload, bool):
-        raise BitcoinProviderProtocolError("block height is not an integer")
-    try:
-        height = int(height_payload)
-    except (TypeError, ValueError) as err:
-        raise BitcoinProviderProtocolError("block height is not an integer") from err
-    if height < 0:
-        raise BitcoinProviderProtocolError("block height must be non-negative")
+    height = _integer(height_payload, "block height")
     data = _object(hashrate_payload)
     return BitcoinNetworkSnapshot(
         block_height=height,
@@ -92,9 +85,12 @@ def _integer(value: object, field: str) -> int:
     if isinstance(value, bool):
         raise BitcoinProviderProtocolError(f"{field} is not an integer")
     try:
-        result = int(value)
-    except (TypeError, ValueError) as err:
+        number = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as err:
         raise BitcoinProviderProtocolError(f"{field} is not an integer") from err
+    if not number.is_finite() or number != number.to_integral_value():
+        raise BitcoinProviderProtocolError(f"{field} is not an integer")
+    result = int(number)
     if result < 0:
         raise BitcoinProviderProtocolError(f"{field} must be non-negative")
     return result

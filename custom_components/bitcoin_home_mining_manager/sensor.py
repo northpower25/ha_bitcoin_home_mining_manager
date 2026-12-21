@@ -15,6 +15,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -118,6 +119,20 @@ async def async_setup_entry(
     if entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_MINER) == ENTRY_TYPE_MEMPOOL:
         runtime = entry.runtime_data
         assert isinstance(runtime, MempoolRuntimeData)
+        entity_registry = er.async_get(hass)
+        selected_unique_ids = {
+            f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_{currency.lower()}"
+            for currency in runtime.prices.currencies
+        }
+        price_unique_id_prefix = f"{DOMAIN}:{runtime.provider_instance_id}:btc_price_"
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, entry.entry_id
+        ):
+            if (
+                entity.unique_id.startswith(price_unique_id_prefix)
+                and entity.unique_id not in selected_unique_ids
+            ):
+                entity_registry.async_remove(entity.entity_id)
         entities: list[SensorEntity] = [
             MempoolPriceSensor(runtime, currency)
             for currency in runtime.prices.currencies
