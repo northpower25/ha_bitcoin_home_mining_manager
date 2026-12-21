@@ -24,7 +24,9 @@ AxeOS-style miners through `/api/system/info`.
 - Shared response cache with bounded TTL and in-flight request deduplication
 - Read-only OCEAN pool statistics using an existing Mempool provider, with
   pool hashrate in EH/s, network share, 24-hour/7-day block counts, and latest
-  block height/time
+  block height/time, plus independently configurable polling intervals
+- Home Assistant storage for future worker mappings while the OCEAN worker
+  contract remains explicitly unsupported
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
 

@@ -18,14 +18,15 @@ Results:
 
 - Ruff check: passed
 - Ruff format check: passed, 94 files checked
-- Pytest: 105 passed
-- Python: 3.12.3
-- Home Assistant: 2024.12.0
+- Pytest: 113 passed
+- Python: 3.13.18
+- Home Assistant: 2026.2.3
 
-Project targets remain Python >=3.13 and Home Assistant >=2024.12.0. The test
-environment did not provide Python 3.13, so compatibility with Python 3.13 is
-not claimed as verified. Metadata and synthetic fixtures are not treated as
-release-by-release or real-device compatibility evidence.
+Project targets remain Python >=3.13 and Home Assistant >=2024.12.0. This run
+provides evidence for Python 3.13.18 and Home Assistant 2026.2.3 only; it does
+not establish exact compatibility with Home Assistant 2024.12.0 or every
+subsequent release. Synthetic fixtures are not release-by-release or real-pool
+compatibility evidence.
 
 ## API coverage and follow-up
 
@@ -36,6 +37,19 @@ production endpoint or worker parser is enabled. Real API-contract evidence,
 rate-limit policy confirmation, and anonymized real responses remain required
 before enabling worker/account functionality.
 
-The follow-up adds verification for the six EH/s/block-height/time sensors,
-900/300/3600-second coordinator intervals, persisted `pool_account` entries,
-legacy `ocean` loading, and selected-Mempool unload/reload ordering.
+Validation includes the six EH/s/block-height/time sensors, independent
+900/300/3600-second default intervals, configurable pool intervals, persisted
+`pool_account` entries, legacy `ocean` loading, selected-Mempool unload/reload
+ordering, Home Assistant storage round trips for manual mappings, stale manual
+mappings, duplicate-observation correlation, parser rejection cases, and
+privacy-safe aggregate mapping diagnostics.
+
+## Remaining limitations
+
+- OCEAN worker/account discovery is not verified and remains disabled.
+- No live Mempool or OCEAN response was captured.
+- Home Assistant 2024.12.0 was not executed in this validation run.
+- Worker matching and correlation helpers are tested synthetically but are not
+  active production telemetry.
+- Worker implementation remains tracked in
+  [issue #13](https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues/13).

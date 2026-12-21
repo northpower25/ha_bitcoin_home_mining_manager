@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -17,6 +18,8 @@ from ..models.worker_mapping import (
     WorkerMappingSource,
     WorkerMappingStatus,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class WorkerMatchClassification(StrEnum):
@@ -108,9 +111,7 @@ class HomeAssistantWorkerMappingStore:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize integration-scoped mapping storage."""
-        self._store: Store[dict[str, Any]] = Store(
-            hass, 1, f"{DOMAIN}.worker_mappings"
-        )
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.worker_mappings")
         self._storage = WorkerMappingStorage()
 
     @property
@@ -121,11 +122,14 @@ class HomeAssistantWorkerMappingStore:
     async def async_load(self) -> tuple[WorkerMapping, ...]:
         """Load and validate allow-listed persisted mappings."""
         payload = await self._store.async_load()
-        self._storage = (
-            WorkerMappingStorage.from_dict(payload)
-            if payload is not None
-            else WorkerMappingStorage()
-        )
+        if payload is None:
+            self._storage = WorkerMappingStorage()
+            return ()
+        try:
+            self._storage = WorkerMappingStorage.from_dict(payload)
+        except (KeyError, TypeError, ValueError):
+            self._storage = WorkerMappingStorage()
+            _LOGGER.warning("Discarded invalid persisted worker mappings")
         return self._storage.mappings
 
     async def async_set_manual(self, mapping: WorkerMapping) -> WorkerMapping:

@@ -8,6 +8,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_MEMPOOL_BASE_URL,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
     CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
@@ -94,3 +97,35 @@ async def test_duplicate_ocean_source_is_aborted(hass) -> None:
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_ocean_options_persist_independent_intervals(hass) -> None:
+    source = mempool_entry("source", "Source")
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-source",
+        },
+    )
+    source.add_to_hass(hass)
+    ocean.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(ocean.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_INFO_INTERVAL: 120,
+            CONF_OCEAN_BLOCKS_INTERVAL: 90,
+            CONF_OCEAN_HISTORY_INTERVAL: 7200,
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert ocean.options == {
+        CONF_OCEAN_INFO_INTERVAL: 120,
+        CONF_OCEAN_BLOCKS_INTERVAL: 90,
+        CONF_OCEAN_HISTORY_INTERVAL: 7200,
+    }

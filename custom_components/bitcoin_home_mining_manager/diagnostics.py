@@ -78,9 +78,14 @@ async def async_get_config_entry_diagnostics(
                     else "unavailable"
                 ),
                 "detected_workers": 0,
-                "mapping_statuses": {
-                    mapping.miner_id: mapping.status.value
-                    for mapping in runtime.mappings.mappings
+                "mapping_status_counts": {
+                    status: sum(
+                        mapping.status.value == status
+                        for mapping in runtime.mappings.mappings
+                    )
+                    for status in {
+                        mapping.status.value for mapping in runtime.mappings.mappings
+                    }
                 },
             },
             "privacy": {

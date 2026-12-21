@@ -232,6 +232,8 @@ def _aware(value: object, field: str) -> datetime:
 
 def _timestamp(value: object, field: str) -> datetime:
     number = _decimal(value, field)
+    if number < 0:
+        raise MiningPoolProtocolError(f"{field} must be non-negative")
     try:
         return datetime.fromtimestamp(float(number), UTC)
     except (OverflowError, OSError, ValueError) as err:

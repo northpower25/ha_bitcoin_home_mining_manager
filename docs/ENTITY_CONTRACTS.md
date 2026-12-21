@@ -9,6 +9,10 @@ availability entity `ocean_pool_available`. No OCEAN worker/account entities,
 commands, or alarm controls exist. Missing values are unavailable rather than
 zero.
 
+Pool info, blocks, and history polling can be configured independently from
+the OCEAN entry options. Their stored mappings are aggregate-only in
+diagnostics and are not exposed as entity attributes.
+
 ## Mempool entities (M01)
 
 Mempool entity unique IDs are:

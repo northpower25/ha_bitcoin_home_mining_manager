@@ -71,3 +71,15 @@ def test_stale_and_incompatible_windows_are_not_alarming() -> None:
     assert (
         incompatible.classification is PoolCorrelationClassification.INCOMPATIBLE_WINDOW
     )
+
+
+def test_duplicate_observation_does_not_count_as_corroboration() -> None:
+    observation = (measurement("100"), measurement("50"))
+
+    result = correlate_observations(
+        (observation, observation),
+        observed_at=NOW,
+    )
+
+    assert result.classification is PoolCorrelationClassification.WARMING_UP
+    assert not result.is_alarm

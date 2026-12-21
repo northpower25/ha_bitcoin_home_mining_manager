@@ -32,6 +32,9 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OCEAN pool-account entries now persist as `pool_account`, retain legacy
   `ocean` read compatibility, poll info/blocks/history independently, and
   coordinate unload/reload with their selected Mempool source.
+- OCEAN pool polling intervals are configurable, while dormant worker mappings
+  can persist through Home Assistant storage without exposing account or worker
+  identifiers.
 
 ### Compatibility
 

@@ -45,3 +45,17 @@ account or real pool behavior.
 methods raise `MiningPoolUnsupportedError`. Worker identity models, mappings,
 and conservative pure matching/correlation helpers exist for later evidence,
 but they do not issue requests or create Home Assistant worker entities.
+
+### Discovery record
+
+The supplied OCEAN stats-page reference was treated as an investigation lead,
+not as API evidence. No official endpoint contract could be established in the
+repository or validation environment: endpoint, authentication, parameters,
+response fields, worker ID, units, aggregation windows, limits, and terms of
+use remain unverified. Network access to the supplied OCEAN host was blocked in
+the validation environment, so no page traffic or response was captured.
+
+Until attributable evidence covers every item above, the contract remains
+`CONTRACT_UNVERIFIED` / `UNSUPPORTED`. The remaining discovery and verification
+work is tracked in [issue #13](https://github.com/northpower25/ha_bitcoin_home_mining_manager/issues/13);
+enabling worker calls before that work is complete is explicitly out of scope.

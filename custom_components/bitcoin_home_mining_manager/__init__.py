@@ -268,9 +268,7 @@ async def _async_setup_ocean_entry(
         hass,
         provider,
         provider_id,
-        entry.options.get(
-            CONF_OCEAN_INFO_INTERVAL, DEFAULT_OCEAN_POOL_INFO_INTERVAL
-        ),
+        entry.options.get(CONF_OCEAN_INFO_INTERVAL, DEFAULT_OCEAN_POOL_INFO_INTERVAL),
     )
     blocks = OceanPoolBlocksCoordinator(
         hass,

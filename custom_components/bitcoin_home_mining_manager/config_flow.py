@@ -28,10 +28,10 @@ from .const import (
     CONF_MEMPOOL_PRICE_INTERVAL,
     CONF_MINER_ID,
     CONF_MODEL,
-    CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_OCEAN_BLOCKS_INTERVAL,
     CONF_OCEAN_HISTORY_INTERVAL,
     CONF_OCEAN_INFO_INTERVAL,
+    CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
@@ -39,19 +39,19 @@ from .const import (
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
-    DEFAULT_SCAN_INTERVAL,
     DEFAULT_OCEAN_POOL_BLOCKS_INTERVAL,
     DEFAULT_OCEAN_POOL_HISTORY_INTERVAL,
     DEFAULT_OCEAN_POOL_INFO_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
     ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
+    MAX_OCEAN_POOL_INTERVAL,
     MAX_SCAN_INTERVAL,
     MEMPOOL_CURRENCIES,
-    MAX_OCEAN_POOL_INTERVAL,
     MIN_OCEAN_POOL_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
@@ -501,9 +501,7 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                 for field, _default in fields:
                     interval = user_input[field]
                     if not (
-                        MIN_OCEAN_POOL_INTERVAL
-                        <= interval
-                        <= MAX_OCEAN_POOL_INTERVAL
+                        MIN_OCEAN_POOL_INTERVAL <= interval <= MAX_OCEAN_POOL_INTERVAL
                     ):
                         errors[field] = "invalid_ocean_scan_interval"
                 if not errors:

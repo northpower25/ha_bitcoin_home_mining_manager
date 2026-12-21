@@ -10,6 +10,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_OCEAN_BLOCKS_INTERVAL,
+    CONF_OCEAN_HISTORY_INTERVAL,
+    CONF_OCEAN_INFO_INTERVAL,
     CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
@@ -20,6 +23,10 @@ from custom_components.bitcoin_home_mining_manager.const import (
 )
 from custom_components.bitcoin_home_mining_manager.diagnostics import (
     async_get_config_entry_diagnostics,
+)
+from custom_components.bitcoin_home_mining_manager.models import (
+    WorkerMapping,
+    WorkerMappingSource,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -125,6 +132,20 @@ async def test_ocean_lifecycle_entities_diagnostics_and_shared_provider(
         "CONTRACT_UNVERIFIED/UNSUPPORTED"
     )
     assert BASE_URL not in json.dumps(diagnostics)
+    await ocean.runtime_data.mappings.async_set_manual(
+        WorkerMapping(
+            "synthetic-miner",
+            "ocean",
+            "bc1qsynthetic-private-account",
+            "private-worker",
+            WorkerMappingSource.MANUAL,
+        )
+    )
+    diagnostics = await async_get_config_entry_diagnostics(hass, ocean)
+    serialized = json.dumps(diagnostics)
+    assert "synthetic-private-account" not in serialized
+    assert "private-worker" not in serialized
+    assert diagnostics["data"]["mapping_status_counts"] == {"manual": 1}
 
     assert await hass.config_entries.async_unload(source.entry_id)
     assert ocean.state.value == "not_loaded"
@@ -154,6 +175,11 @@ async def test_ocean_loads_and_reloads_after_selected_mempool_source(
             CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
             CONF_PROVIDER_INSTANCE_ID: "ocean:mempool-ordering",
         },
+        options={
+            CONF_OCEAN_INFO_INTERVAL: 120,
+            CONF_OCEAN_BLOCKS_INTERVAL: 90,
+            CONF_OCEAN_HISTORY_INTERVAL: 7200,
+        },
     )
     ocean.add_to_hass(hass)
     source.add_to_hass(hass)
@@ -161,6 +187,9 @@ async def test_ocean_loads_and_reloads_after_selected_mempool_source(
     assert await hass.config_entries.async_setup(source.entry_id)
     assert ocean.state.value == "loaded"
     old_provider = ocean.runtime_data.provider._mempool
+    assert ocean.runtime_data.info.update_interval.total_seconds() == 120
+    assert ocean.runtime_data.blocks.update_interval.total_seconds() == 90
+    assert ocean.runtime_data.history.update_interval.total_seconds() == 7200
 
     assert await hass.config_entries.async_reload(source.entry_id)
     assert source.state.value == "loaded"

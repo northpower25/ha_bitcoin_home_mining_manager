@@ -74,6 +74,17 @@ def test_recent_blocks_are_sorted_and_reward_is_satoshis() -> None:
     assert all(block.mined_at.tzinfo is UTC for block in blocks)
 
 
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-1"])
+def test_pool_history_rejects_invalid_hashrate(value: str) -> None:
+    with pytest.raises(MiningPoolProtocolError):
+        parse_pool_history([{"timestamp": 1, "avgHashrate": value}], NOW)
+
+
+def test_pool_history_rejects_negative_unix_timestamp() -> None:
+    with pytest.raises(MiningPoolProtocolError):
+        parse_pool_history([{"timestamp": -1, "avgHashrate": 1}], NOW)
+
+
 @pytest.mark.parametrize(
     "payload, parser",
     [
