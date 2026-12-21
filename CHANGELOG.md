@@ -35,6 +35,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OCEAN pool polling intervals are configurable, while dormant worker mappings
   can persist through Home Assistant storage without exposing account or worker
   identifiers.
+- An evidence-derived read-only OCEAN worker/account adapter now documents the
+  official MDK API paths, H/s windows, BTC-to-satoshi handling, one-second
+  spacing, strict errors, and privacy behavior; it remains dormant in Home
+  Assistant pending reviewed lifecycle wiring.
 
 ### Compatibility
 
@@ -46,8 +50,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   data or compatibility evidence.
 - `tests/fixtures/mempool/` contains synthetic fixtures that require real
   Mempool-instance verification; M01 tests perform no live-network calls.
-- OCEAN worker/account APIs are `CONTRACT_UNVERIFIED` / `UNSUPPORTED`; M02 uses
-  only documented Mempool pool endpoints and its OCEAN fixtures are synthetic.
+- OCEAN pool-level data uses documented Mempool endpoints. The worker/account
+  adapter is derived from OCEAN's attributable official MDK client, but live
+  API compatibility, terms, and schema stability remain unverified and its
+  Home Assistant production path is disabled. OCEAN fixtures are synthetic.
 
 ### Fixed
 
@@ -69,5 +75,7 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   entities, services, or control paths.
 - OCEAN M02 collects no account credentials, exposes no worker entities or
   command path, and reuses the existing Mempool HTTP/cache implementation.
+  The dormant worker adapter accepts no credentials and excludes account IDs,
+  raw responses, and upstream details from diagnostics and errors.
 - Configured hosts, raw API payloads, pool data, credentials, and raw
   serial/MAC data are excluded from diagnostics.
