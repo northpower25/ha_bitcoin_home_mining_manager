@@ -1,0 +1,1 @@
+# ha_bitcoin_home_mining_manager
