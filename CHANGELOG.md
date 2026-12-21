@@ -47,6 +47,9 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without changing existing miner identities.
 - Normalize the public Mempool German frontend URL and add provider-specific
   polling and network metric options.
+- Fixed Mempool initialization by normalizing the difficulty endpoint's
+  millisecond retarget timestamp, accepting the documented text block-height
+  response, and isolating optional network metrics.
 
 ### Security
 

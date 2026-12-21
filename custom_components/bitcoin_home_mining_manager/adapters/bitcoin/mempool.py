@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
@@ -23,6 +25,7 @@ from .base import (
     BitcoinProviderProtocolError,
     BitcoinProviderRateLimitError,
     BitcoinProviderTimeoutError,
+    BitcoinProviderUnsupportedError,
 )
 from .parser import parse_difficulty, parse_network, parse_prices
 
@@ -30,6 +33,7 @@ PRICES_ENDPOINT = "/api/v1/prices"
 DIFFICULTY_ENDPOINT = "/api/v1/difficulty-adjustment"
 HEIGHT_ENDPOINT = "/api/blocks/tip/height"
 HASHRATE_ENDPOINT = "/api/v1/mining/hashrate/3d"
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -120,12 +124,42 @@ class MempoolProvider(BitcoinProvider):
                 f"{self.base_url}{endpoint}",
                 timeout=ClientTimeout(total=self._timeout),
             ) as response:
+                content_type = response.headers.get("Content-Type", "").partition(";")[
+                    0
+                ]
+                _LOGGER.debug(
+                    "Mempool response provider=mempool endpoint=%s status=%s "
+                    "content_type=%s",
+                    endpoint,
+                    response.status,
+                    content_type or "unknown",
+                )
                 if response.status == 429:
                     raise BitcoinProviderRateLimitError("Mempool rate limit reached")
+                if response.status in (404, 410):
+                    raise BitcoinProviderUnsupportedError(
+                        f"Mempool endpoint is unsupported: HTTP {response.status}"
+                    )
                 response.raise_for_status()
                 try:
+                    if endpoint == HEIGHT_ENDPOINT:
+                        text = (await response.text()).strip()
+                        try:
+                            return json.loads(text)
+                        except json.JSONDecodeError as err:
+                            raise BitcoinProviderProtocolError(
+                                "Mempool returned invalid block height"
+                            ) from err
                     return await response.json(content_type=None)
                 except (TypeError, ValueError) as err:
+                    _LOGGER.debug(
+                        "Mempool parser failure provider=mempool endpoint=%s "
+                        "status=%s content_type=%s parser=json error=%s",
+                        endpoint,
+                        response.status,
+                        content_type or "unknown",
+                        type(err).__name__,
+                    )
                     raise BitcoinProviderProtocolError(
                         "Mempool returned invalid JSON"
                     ) from err
@@ -137,11 +171,24 @@ class MempoolProvider(BitcoinProvider):
             raise
         except BitcoinProviderProtocolError:
             raise
+        except BitcoinProviderUnsupportedError:
+            raise
         except ClientResponseError as err:
+            _LOGGER.debug(
+                "Mempool HTTP failure provider=mempool endpoint=%s status=%s error=%s",
+                endpoint,
+                err.status,
+                type(err).__name__,
+            )
             raise BitcoinProviderConnectionError(
                 f"Mempool HTTP request failed with status {err.status}"
             ) from err
         except ClientError as err:
+            _LOGGER.debug(
+                "Mempool connection failure provider=mempool endpoint=%s error=%s",
+                endpoint,
+                type(err).__name__,
+            )
             raise BitcoinProviderConnectionError("Mempool connection failed") from err
 
 

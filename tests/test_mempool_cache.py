@@ -8,8 +8,11 @@ import pytest
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from custom_components.bitcoin_home_mining_manager.adapters.bitcoin.base import (
+    BitcoinProviderConnectionError,
+    BitcoinProviderProtocolError,
     BitcoinProviderRateLimitError,
     BitcoinProviderTimeoutError,
+    BitcoinProviderUnsupportedError,
 )
 from custom_components.bitcoin_home_mining_manager.adapters.bitcoin.mempool import (
     MempoolProvider,
@@ -49,6 +52,70 @@ async def test_timeout_is_typed(hass, aioclient_mock) -> None:
 
     with pytest.raises(BitcoinProviderTimeoutError, match="timed out"):
         await provider.async_get_prices(("USD",))
+
+
+async def test_server_error_is_a_transient_connection_failure(
+    hass, aioclient_mock
+) -> None:
+    aioclient_mock.get("https://mempool.invalid/api/v1/prices", status=500)
+    provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
+
+    with pytest.raises(BitcoinProviderConnectionError):
+        await provider.async_get_prices(("USD",))
+
+
+async def test_transient_failure_recovers_on_later_request(
+    hass, aioclient_mock
+) -> None:
+    endpoint = "https://mempool.invalid/api/v1/prices"
+    aioclient_mock.get(endpoint, status=500)
+    provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
+
+    with pytest.raises(BitcoinProviderConnectionError):
+        await provider.async_get_prices(("USD",))
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(endpoint, json=PRICES)
+    snapshot = await provider.async_get_prices(("USD",))
+
+    assert snapshot.price("USD") == 42000.5
+
+
+async def test_missing_endpoint_is_typed_as_unsupported(hass, aioclient_mock) -> None:
+    aioclient_mock.get("https://mempool.invalid/api/v1/prices", status=404)
+    provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
+
+    with pytest.raises(BitcoinProviderUnsupportedError):
+        await provider.async_get_prices(("USD",))
+
+
+async def test_invalid_json_is_a_protocol_failure(hass, aioclient_mock) -> None:
+    aioclient_mock.get(
+        "https://mempool.invalid/api/v1/prices",
+        text="{invalid",
+        headers={"Content-Type": "application/json"},
+    )
+    provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
+
+    with pytest.raises(BitcoinProviderProtocolError):
+        await provider.async_get_prices(("USD",))
+
+
+async def test_block_height_accepts_text_response(hass, aioclient_mock) -> None:
+    aioclient_mock.get(
+        "https://mempool.invalid/api/blocks/tip/height",
+        text="850000\n",
+        headers={"Content-Type": "text/plain"},
+    )
+    aioclient_mock.get(
+        "https://mempool.invalid/api/v1/mining/hashrate/3d",
+        json={"currentHashrate": 1, "currentDifficulty": 2},
+    )
+    provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
+
+    snapshot = await provider.async_get_network()
+
+    assert snapshot.block_height == 850000
 
 
 async def test_cancelled_waiter_does_not_cancel_shared_request(

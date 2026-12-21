@@ -49,6 +49,24 @@ def test_difficulty_fields_are_normalized() -> None:
 
     assert snapshot.remaining_blocks == 1150
     assert snapshot.estimated_retarget.tzinfo is UTC
+    assert snapshot.estimated_retarget == datetime.fromtimestamp(1700500000, UTC)
+
+
+def test_difficulty_allows_missing_optional_fields() -> None:
+    snapshot = parse_difficulty(
+        {"difficultyChange": 1.25, "remainingBlocks": 1150}, datetime.now(UTC)
+    )
+
+    assert snapshot.progress is None
+    assert snapshot.estimated_retarget is None
+
+
+def test_network_allows_missing_optional_metrics() -> None:
+    snapshot = parse_network(850000, {}, datetime.now(UTC))
+
+    assert snapshot.block_height == 850000
+    assert snapshot.hashrate is None
+    assert snapshot.difficulty is None
 
 
 @pytest.mark.parametrize(
