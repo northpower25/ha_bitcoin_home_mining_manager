@@ -156,6 +156,35 @@ class HomeAssistantEntityEnergyAdapter(EnergyAdapter[Any]):
                 currency=self.currency,
                 state=state,
             )
+        if (
+            self.profile is not None
+            and self.profile.tariff_type is TariffType.DYNAMIC_INTERVALS
+        ):
+            try:
+                intervals = self._intervals_from_state(state)
+            except (KeyError, TypeError, ValueError, PriceParseError):
+                return EnergyEntityReading(
+                    self.entity_id,
+                    EnergyReadingStatus.INVALID,
+                    observed_at.astimezone(UTC),
+                    currency=self.currency,
+                    state=state,
+                )
+            status = (
+                EnergyReadingStatus.STALE
+                if datetime.now(UTC) - observed_at
+                > timedelta(seconds=self.max_data_age)
+                else EnergyReadingStatus.VALID
+            )
+            return EnergyEntityReading(
+                entity_id=self.entity_id,
+                status=status,
+                observed_at=observed_at.astimezone(UTC),
+                currency=self.currency,
+                unit=f"{self.currency}/kWh",
+                state=state,
+                detail=str(len(intervals)),
+            )
         try:
             parsed = parse_energy_price(
                 state.state,
@@ -204,7 +233,16 @@ class HomeAssistantEntityEnergyAdapter(EnergyAdapter[Any]):
             EnergyReadingStatus.INVALID: DataQuality.INVALID,
         }[reading.status]
         intervals: tuple[TariffInterval, ...] = ()
-        if reading.status is EnergyReadingStatus.VALID:
+        if (
+            reading.status is EnergyReadingStatus.VALID
+            and self.profile is not None
+            and self.profile.tariff_type is TariffType.DYNAMIC_INTERVALS
+        ):
+            try:
+                intervals = self._intervals_from_state(reading.state)
+            except (KeyError, TypeError, ValueError, PriceParseError):
+                quality = DataQuality.INVALID
+        elif reading.status is EnergyReadingStatus.VALID:
             intervals = (
                 TariffInterval(
                     start=reading.observed_at,
@@ -219,6 +257,51 @@ class HomeAssistantEntityEnergyAdapter(EnergyAdapter[Any]):
             observed_at=reading.observed_at,
             quality=quality,
         )
+
+    def _intervals_from_state(self, state: State | None) -> tuple[TariffInterval, ...]:
+        """Normalize explicitly structured interval attributes."""
+        if state is None:
+            raise PriceParseError("interval state is missing")
+        raw = (
+            state.attributes.get("intervals")
+            or state.attributes.get("prices")
+            or state.attributes.get("forecast")
+        )
+        if not isinstance(raw, list) or not raw:
+            raise PriceParseError("interval attribute must be a non-empty list")
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        result: list[TariffInterval] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise TypeError("each interval must be an object")
+            start = self._parse_timestamp(
+                item.get("start") or item.get("starts_at") or item.get("from")
+            )
+            end = self._parse_timestamp(
+                item.get("end") or item.get("ends_at") or item.get("to")
+            )
+            parsed = parse_energy_price(
+                item.get("price", item.get("value")), unit, self.currency
+            )
+            result.append(
+                TariffInterval(
+                    start=start,
+                    end=end,
+                    price_per_kwh=parsed.value,
+                    currency=parsed.currency,
+                    is_forecast=bool(item.get("is_forecast", True)),
+                )
+            )
+        return tuple(result)
+
+    @staticmethod
+    def _parse_timestamp(value: object) -> datetime:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("interval timestamp is required")
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("interval timestamp must be timezone-aware")
+        return parsed.astimezone(UTC)
 
     async def _state_changed(self, event: Event) -> None:
         """Request a refresh for the watched entity's state event."""

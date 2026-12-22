@@ -8,6 +8,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- M04 read-only energy provider entries with fixed/dynamic/interval/island
+  tariff profiles, deterministic scoped assignments, HA entity listeners,
+  Decimal accounting, aggregation, sensors, diagnostics, translations, and
+  offline contract tests.
 - Bounded asynchronous private-network miner discovery with validated results,
   configured-device labeling, and manual fallback.
 - Diagnostic miner pool entities and persistent miner/worker relationship

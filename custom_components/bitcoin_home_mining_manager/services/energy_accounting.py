@@ -44,7 +44,7 @@ def account_power_energy(
             | {piece_start for piece_start, _, _ in pieces}
             | {piece_end for _, piece_end, _ in pieces}
         )
-        for piece_start, piece_end in zip(boundaries, boundaries[1:]):
+        for piece_start, piece_end in zip(boundaries, boundaries[1:], strict=False):
             tariff = next(
                 (
                     candidate
@@ -168,7 +168,7 @@ def _power_segments(
         {start, end} | {left for left, _, _ in valid} | {right for _, right, _ in valid}
     )
     result: list[tuple[datetime, datetime, PowerMeasurement]] = []
-    for left, right in zip(boundaries, boundaries[1:]):
+    for left, right in zip(boundaries, boundaries[1:], strict=False):
         candidates = [
             item
             for segment_start, segment_end, item in valid

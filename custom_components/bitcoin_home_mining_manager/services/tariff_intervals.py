@@ -65,7 +65,7 @@ def detect_interval_gaps_and_overlaps(
     )
     gaps: list[tuple[datetime, datetime]] = []
     overlaps: list[tuple[datetime, datetime]] = []
-    for left, right in zip(boundaries, boundaries[1:]):
+    for left, right in zip(boundaries, boundaries[1:], strict=False):
         count = sum(item.start <= left and right <= item.end for item in clipped)
         if count == 0:
             gaps.append((left, right))
@@ -116,7 +116,7 @@ def split_tariff_interval(
         }
     )
     result: list[tuple[datetime, datetime, TariffInterval]] = []
-    for left, right in zip(boundaries, boundaries[1:]):
+    for left, right in zip(boundaries, boundaries[1:], strict=False):
         matches = [
             item for item in candidates if item.start <= left and right <= item.end
         ]

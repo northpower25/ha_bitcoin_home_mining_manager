@@ -7,9 +7,14 @@ from custom_components.bitcoin_home_mining_manager.models import (
     EnergyCostSnapshot,
     EnergyQuality,
     EnergySnapshot,
+    MeterSourceType,
+    MinerEnergyAssignment,
 )
 from custom_components.bitcoin_home_mining_manager.services.energy_aggregation import (
     aggregate_energy,
+)
+from custom_components.bitcoin_home_mining_manager.services.meter_selection import (
+    select_energy_meter,
 )
 
 NOW = datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -76,3 +81,30 @@ def test_missing_power_does_not_become_zero() -> None:
 
     assert result.power_w is None
     assert result.quality is EnergyQuality.UNAVAILABLE
+
+
+def test_meter_selection_never_chooses_two_sources() -> None:
+    selected = select_energy_meter(
+        "one",
+        (
+            MinerEnergyAssignment(
+                "one",
+                "model",
+                MeterSourceType.MODEL_ESTIMATE,
+            ),
+            MinerEnergyAssignment(
+                "one",
+                "internal",
+                MeterSourceType.MINER_POWER,
+            ),
+            MinerEnergyAssignment(
+                "one",
+                "calibrated",
+                MeterSourceType.ENERGY_METER,
+                calibrated=True,
+            ),
+        ),
+    )
+
+    assert selected is not None
+    assert selected.source_id == "calibrated"

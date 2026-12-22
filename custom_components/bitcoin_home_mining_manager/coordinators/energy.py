@@ -1,5 +1,7 @@
 """Bounded event-driven coordinator for read-only energy data."""
 
+# ruff: noqa: UP046
+
 import asyncio
 import logging
 from datetime import timedelta
@@ -15,9 +17,7 @@ EnergyDataT = TypeVar("EnergyDataT")
 DEFAULT_ENERGY_READ_TIMEOUT = 10.0
 
 
-class EnergyCoordinator(  # noqa: UP046
-    DataUpdateCoordinator[EnergyDataT], Generic[EnergyDataT]
-):
+class EnergyCoordinator(DataUpdateCoordinator[EnergyDataT], Generic[EnergyDataT]):
     """Coalesce source events while ensuring at most one read is active."""
 
     def __init__(

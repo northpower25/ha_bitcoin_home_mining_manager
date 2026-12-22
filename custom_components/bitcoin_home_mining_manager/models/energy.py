@@ -18,6 +18,50 @@ class MeterSourceType(StrEnum):
     MODEL_ESTIMATE = "model_estimate"
 
 
+@dataclass(frozen=True, slots=True)
+class EnergyCondition:
+    """A future rule condition contract; no rule engine is implemented."""
+
+    condition_id: str
+    target_id: str
+    measurement: str
+    operator: str
+    threshold: Decimal
+    currency: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConditionEvaluation:
+    """One explainable future condition evaluation."""
+
+    condition_id: str
+    target_id: str
+    current_value: Decimal | None
+    threshold: Decimal
+    quality: EnergyQuality
+    evaluated_at: datetime
+    matches: bool | None
+    reason: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "evaluated_at", as_utc(self.evaluated_at))
+
+
+@dataclass(frozen=True, slots=True)
+class EnergyPolicyContext:
+    """Read-only context prepared for a later energy policy engine."""
+
+    target_id: str
+    tariff: str | None
+    observed_at: datetime
+    quality: EnergyQuality
+    conditions: tuple[EnergyCondition, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "observed_at", as_utc(self.observed_at))
+        object.__setattr__(self, "conditions", tuple(self.conditions))
+
+
 CALIBRATED_ENERGY_METER = MeterSourceType.ENERGY_METER
 EXTERNAL_POWER_METER = MeterSourceType.EXTERNAL_POWER_METER
 MINER_INTERNAL_POWER = MeterSourceType.MINER_POWER

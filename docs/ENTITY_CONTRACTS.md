@@ -1,5 +1,32 @@
 # Entity contracts
 
+## M04 energy tariff entities
+
+Energy provider entities use stable unique IDs
+`bitcoin_home_mining_manager:{provider_instance_id}:{entity-key}`. They expose:
+
+| Entity key | Unit | Device class | State class | Availability/data source |
+| --- | --- | --- | --- | --- |
+| `electricity_price_current` | configured currency/kWh | monetary | — | validated current/fixed tariff |
+| `electricity_price_next` | configured currency/kWh | monetary | — | next validated forecast interval |
+| `electricity_price_next_change` | timestamp | timestamp | — | next interval start |
+| `effective_miner_tariff` | — | — | — | tariff profile name |
+| `energy_data_quality` | — | — | — | normalized tariff data quality |
+| `miner_power` | W | power | measurement | selected explicit power source |
+| `miner_energy_total`, `miner_energy_today` | kWh | energy | total increasing / measurement | native/derived accounting contract |
+| `miner_energy_cost_today`, `miner_energy_cost_month` | currency | monetary | total | accounting snapshot |
+| `site_energy_total` | kWh | energy | total increasing | currency-independent site aggregate |
+| `site_energy_cost_today` | currency | monetary | total | single-currency site aggregate |
+| `fleet_power_total` | W | power | measurement | complete fleet power aggregate |
+| `fleet_energy_total` | kWh | energy | total increasing | fleet accounting |
+| `fleet_energy_cost_today`, `fleet_energy_cost_month` | currency | monetary | total | single-currency fleet aggregate |
+
+Unknown or unavailable values stay unavailable and are never represented as
+artificial zero. Cost aggregates with multiple currencies stay unavailable.
+The energy-accounting contract intentionally avoids duplicate use of a shared
+meter. Recorder and utility-meter behavior is deployment-specific and must be
+verified independently.
+
 ## M02 OCEAN pool entities
 
 OCEAN entries expose `ocean_pool_hashrate` (stored internally as H/s and

@@ -234,6 +234,7 @@
           "worker_miner_id": "Miner to associate",
           "worker_id": "OCEAN worker identifier"
           ,"tariff_name": "Tariff name"
+          ,"tariff_type": "Tariff type"
           ,"tariff_enabled": "Tariff enabled"
           ,"fixed_price_per_kwh": "Price per kWh"
           ,"price_entity_id": "Current price entity"

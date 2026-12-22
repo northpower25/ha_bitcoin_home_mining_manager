@@ -3,8 +3,16 @@
 import asyncio
 from unittest.mock import AsyncMock
 
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.bitcoin_home_mining_manager import EnergyRuntimeData
 from custom_components.bitcoin_home_mining_manager.adapters.energy.base import (
     EnergyAdapter,
+)
+from custom_components.bitcoin_home_mining_manager.const import (
+    DOMAIN,
+    ENTRY_TYPE_ENERGY,
 )
 from custom_components.bitcoin_home_mining_manager.coordinators.energy import (
     EnergyCoordinator,
@@ -73,3 +81,38 @@ async def test_coordinator_stop_cancels_queued_read(hass) -> None:
     await coordinator.async_stop()
     assert adapter.active == 0
     await asyncio.gather(start, return_exceptions=True)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_energy_entry_setup_and_unload(hass) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="fixed-energy",
+        data={
+            "provider_type": ENTRY_TYPE_ENERGY,
+            "provider_instance_id": "fixed-energy",
+            "tariff_id": "fixed-energy",
+            "tariff_name": "Fixed",
+            "tariff_type": "fixed",
+            "tariff_currency": "EUR",
+            "fixed_price_per_kwh": "0.28",
+            "fallback_enabled": False,
+            "tariff_enabled": True,
+            "assignment_scope": "global",
+            "assignment_target_id": "global",
+            "assignment_priority": 0,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert isinstance(entry.runtime_data, EnergyRuntimeData)
+    assert (
+        hass.states.get("sensor.mock_title_current_electricity_price").state == "0.28"
+    )
+    assert hass.states.get("sensor.mock_title_energy_data_quality").state == "valid"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.entry_id not in hass.data[DOMAIN].entries

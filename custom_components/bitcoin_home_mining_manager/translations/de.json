@@ -234,6 +234,7 @@
           "worker_miner_id": "Zuzuordnender Miner",
           "worker_id": "OCEAN-Worker-Kennung"
           ,"tariff_name": "Tarifname"
+          ,"tariff_type": "Tarifart"
           ,"tariff_enabled": "Tarif aktiviert"
           ,"fixed_price_per_kwh": "Preis pro kWh"
           ,"price_entity_id": "Entität mit aktuellem Preis"

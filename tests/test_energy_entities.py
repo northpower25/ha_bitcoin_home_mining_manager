@@ -1,5 +1,6 @@
 """Offline tests for read-only Home Assistant energy observations."""
 
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -110,3 +111,37 @@ async def test_entity_adapter_can_translate_profile_to_tariff_snapshot(hass) -> 
     assert snapshot.quality is DataQuality.VALID
     assert len(snapshot.intervals) == 1
     assert snapshot.intervals[0].price_per_kwh == Decimal("0.27")
+
+
+async def test_entity_adapter_parses_explicit_interval_attributes(hass) -> None:
+    start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    profile = TariffProfile(
+        tariff_id="interval-eur",
+        name="Intervals",
+        tariff_type=TariffType.DYNAMIC_INTERVALS,
+        currency="EUR",
+        price_entity_id="sensor.energy_intervals",
+    )
+    hass.states.async_set(
+        profile.price_entity_id,
+        "ready",
+        {
+            ATTR_UNIT_OF_MEASUREMENT: "EUR/kWh",
+            "intervals": [
+                {
+                    "start": start.isoformat(),
+                    "end": (start + timedelta(hours=1)).isoformat(),
+                    "price": "27",
+                    "is_forecast": False,
+                }
+            ],
+        },
+    )
+
+    snapshot = await HomeAssistantEntityEnergyAdapter(
+        hass, profile
+    ).async_get_snapshot()
+
+    assert snapshot.quality is DataQuality.VALID
+    assert snapshot.intervals[0].price_per_kwh == Decimal(27)
+    assert snapshot.intervals[0].is_forecast is False

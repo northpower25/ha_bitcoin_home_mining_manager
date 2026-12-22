@@ -153,6 +153,7 @@ async def async_setup_entry(
                 "electricity_price_next",
                 "electricity_price_next_change",
                 "effective_miner_tariff",
+                "miner_power",
                 "miner_energy_total",
                 "miner_energy_today",
                 "miner_energy_cost_today",
@@ -383,7 +384,16 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             "manufacturer": "Home Assistant",
             "model": "Read-only energy tariff profile",
         }
-        if "energy" in key and "cost" not in key:
+        if key == "miner_power":
+            self._attr_native_unit_of_measurement = "W"
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif key in {
+            "miner_energy_total",
+            "miner_energy_today",
+            "site_energy_total",
+            "fleet_energy_total",
+        }:
             self._attr_native_unit_of_measurement = "kWh"
             self._attr_device_class = SensorDeviceClass.ENERGY
             self._attr_state_class = (

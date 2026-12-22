@@ -905,6 +905,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     list,
                 ):
                     errors[CONF_TARIFF_PRICE_ENTITY] = "invalid_interval_entity"
+                elif tariff_type == TARIFF_TYPE_DYNAMIC_INTERVALS:
+                    pass
                 else:
                     try:
                         price = Decimal(state.state)
@@ -1018,6 +1020,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Create only a fully validated energy tariff entry."""
         if user_input is not None:
+            if not user_input.get(CONF_COMPLETE_CONFIRM):
+                return await self.async_step_energy_review()
             profile = self._energy_profile
             tariff_id = sha256(
                 (
@@ -1456,13 +1460,19 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
         if _provider_type(self.config_entry.data) == ENTRY_TYPE_ENERGY:
-            fixed = self.config_entry.data[CONF_TARIFF_TYPE] in (
+            selected_type = str(
+                user_input.get(CONF_TARIFF_TYPE)
+                if user_input is not None
+                else self.config_entry.options.get(
+                    CONF_TARIFF_TYPE, self.config_entry.data[CONF_TARIFF_TYPE]
+                )
+            )
+            fixed = selected_type in (
                 TARIFF_TYPE_FIXED,
                 TARIFF_TYPE_ISLAND_FIXED,
             )
             if user_input is not None:
                 validated = dict(user_input)
-                field = CONF_TARIFF_FIXED_PRICE if fixed else CONF_TARIFF_FALLBACK_PRICE
                 for price_field in (
                     CONF_TARIFF_FIXED_PRICE,
                     CONF_TARIFF_FALLBACK_PRICE,
@@ -1482,16 +1492,27 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                 if user_input.get(CONF_TARIFF_FALLBACK_ENABLED) and not user_input.get(
                     CONF_TARIFF_FALLBACK_PRICE
                 ):
-                    errors[field] = "fallback_price_required"
-                if (
-                    not fixed
-                    and self.hass.states.get(str(user_input[CONF_TARIFF_PRICE_ENTITY]))
+                    errors[CONF_TARIFF_FALLBACK_PRICE] = "fallback_price_required"
+                if fixed and user_input.get(CONF_TARIFF_FIXED_PRICE) in (None, ""):
+                    errors[CONF_TARIFF_FIXED_PRICE] = "invalid_price"
+                if not fixed and (
+                    not user_input.get(CONF_TARIFF_PRICE_ENTITY)
+                    or self.hass.states.get(str(user_input[CONF_TARIFF_PRICE_ENTITY]))
                     is None
                 ):
                     errors[CONF_TARIFF_PRICE_ENTITY] = "energy_entity_unavailable"
                 if not errors:
                     return self.async_create_entry(title="", data=validated)
             fields: dict[Any, Any] = {
+                vol.Required(
+                    CONF_TARIFF_TYPE, default=selected_type
+                ): selector.SelectSelector(
+                    {
+                        "options": list(ENERGY_TARIFF_TYPES),
+                        "mode": "dropdown",
+                        "translation_key": "tariff_type",
+                    }
+                ),
                 vol.Required(
                     CONF_TARIFF_NAME,
                     default=self.config_entry.options.get(
@@ -1514,10 +1535,19 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                     ),
                 ): selector.BooleanSelector(),
                 vol.Optional(
+                    CONF_TARIFF_FIXED_PRICE,
+                    default=self.config_entry.options.get(
+                        CONF_TARIFF_FIXED_PRICE,
+                        self.config_entry.data.get(CONF_TARIFF_FIXED_PRICE),
+                    ),
+                ): vol.Any(None, vol.Coerce(float)),
+                vol.Optional(CONF_TARIFF_PRICE_ENTITY): selector.EntitySelector(),
+                vol.Optional(CONF_TARIFF_FORECAST_ENTITY): selector.EntitySelector(),
+                vol.Optional(
                     CONF_TARIFF_FALLBACK_PRICE,
                     default=self.config_entry.options.get(
                         CONF_TARIFF_FALLBACK_PRICE,
-                        self.config_entry.data.get(CONF_TARIFF_FALLBACK_PRICE, ""),
+                        self.config_entry.data.get(CONF_TARIFF_FALLBACK_PRICE),
                     ),
                 ): vol.Any(None, vol.Coerce(float)),
                 vol.Required(
@@ -1554,38 +1584,14 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
                         self.config_entry.data.get(CONF_ENERGY_MINER_IDS, []),
                     ),
                 ): selector.SelectSelector(
-                    {"multiple": True, "custom_value": True, "mode": "dropdown"}
+                    {
+                        "options": self._miner_options(),
+                        "multiple": True,
+                        "custom_value": True,
+                        "mode": "dropdown",
+                    }
                 ),
             }
-            if fixed:
-                fields[
-                    vol.Required(
-                        CONF_TARIFF_FIXED_PRICE,
-                        default=self.config_entry.options.get(
-                            CONF_TARIFF_FIXED_PRICE,
-                            self.config_entry.data.get(CONF_TARIFF_FIXED_PRICE, 0),
-                        ),
-                    )
-                ] = vol.Coerce(float)
-            else:
-                fields[
-                    vol.Required(
-                        CONF_TARIFF_PRICE_ENTITY,
-                        default=self.config_entry.options.get(
-                            CONF_TARIFF_PRICE_ENTITY,
-                            self.config_entry.data[CONF_TARIFF_PRICE_ENTITY],
-                        ),
-                    )
-                ] = selector.EntitySelector()
-                fields[
-                    vol.Optional(
-                        CONF_TARIFF_FORECAST_ENTITY,
-                        default=self.config_entry.options.get(
-                            CONF_TARIFF_FORECAST_ENTITY,
-                            self.config_entry.data.get(CONF_TARIFF_FORECAST_ENTITY, ""),
-                        ),
-                    )
-                ] = selector.EntitySelector()
             return self.async_show_form(
                 step_id="init", data_schema=vol.Schema(fields), errors=errors
             )

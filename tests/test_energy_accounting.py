@@ -136,3 +136,31 @@ def test_newer_sample_prevents_double_counting_overlapping_validity() -> None:
     )
 
     assert result.energy_kwh == Decimal("1.5")
+
+
+def test_negative_tariff_produces_negative_cost() -> None:
+    result = account_power_energy(
+        "miner-1",
+        (
+            PowerMeasurement(
+                "miner-1",
+                Decimal(500),
+                START,
+                "sensor.power",
+                valid_for_seconds=3600,
+            ),
+        ),
+        (
+            TariffInterval(
+                START,
+                START + timedelta(hours=1),
+                Decimal("-0.10"),
+                "EUR",
+            ),
+        ),
+        START,
+        START + timedelta(hours=1),
+    )
+
+    assert result.energy_kwh == Decimal("0.5")
+    assert result.cost == Decimal("-0.050")
