@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from typing import Any
@@ -35,7 +35,9 @@ from .const import (
     ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
 )
-from .models import DataQuality, MinerSnapshot
+from .models import AssignmentScope, DataQuality, MinerSnapshot, PowerMeasurement
+from .services.energy_accounting import account_power_energy
+from .services.tariff_resolution import resolve_effective_tariff
 from .services.worker_matching import (
     HomeAssistantWorkerMappingStore,
     parse_ocean_pool_username,
@@ -58,7 +60,7 @@ MINER_DIAGNOSTIC_NAMES = {
 class MinerSensorDescription(SensorEntityDescription):
     """Describes a normalized miner sensor."""
 
-    value_fn: Callable[[MinerSnapshot], Decimal | int | None]
+    value_fn: Callable[[MinerSnapshot], Decimal | int | str | None]
     supported_fn: Callable[[MinerSnapshot], bool]
 
 
@@ -66,10 +68,12 @@ DESCRIPTIONS = (
     MinerSensorDescription(
         key="hashrate",
         translation_key="hashrate",
-        native_unit_of_measurement="H/s",
+        native_unit_of_measurement="GH/s",
         suggested_display_precision=2,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _measurement_value(data, "hashrate"),
+        value_fn=lambda data: _scaled_measurement_value(
+            data, "hashrate", Decimal(1_000_000_000)
+        ),
         supported_fn=lambda data: data.hashrate is not None,
     ),
     MinerSensorDescription(
@@ -127,7 +131,7 @@ DESCRIPTIONS = (
         key="uptime",
         translation_key="uptime",
         native_unit_of_measurement="s",
-        device_class="duration",
+        device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: data.uptime_seconds,
         supported_fn=lambda data: data.uptime_seconds is not None,
@@ -399,7 +403,7 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             self._attr_state_class = (
                 SensorStateClass.TOTAL_INCREASING
                 if key.endswith("total")
-                else SensorStateClass.MEASUREMENT
+                else SensorStateClass.TOTAL
             )
         elif "cost" in key:
             self._attr_native_unit_of_measurement = runtime.profile.currency
@@ -426,6 +430,7 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
         snapshot = self.coordinator.data
         if snapshot is None:
             return None
+        self._record_all_power()
         now = datetime.now(UTC)
         intervals = tuple(snapshot.intervals)
         current = next(
@@ -446,10 +451,190 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             )
             return future[0].start if future else None
         if self._key == "effective_miner_tariff":
-            return self._runtime.profile.name
+            return self._runtime.profile.name if self._selected_miner_ids() else None
         if self._key == "energy_data_quality":
             return snapshot.quality.value
+        accounting = self._accounting()
+        if self._key in {"miner_power", "fleet_power_total"}:
+            return self._current_power()
+        if self._key in {
+            "miner_energy_total",
+            "miner_energy_today",
+            "site_energy_total",
+            "fleet_energy_total",
+        }:
+            return accounting["energy"]
+        if self._key in {
+            "miner_energy_cost_today",
+            "miner_energy_cost_month",
+            "site_energy_cost_today",
+            "fleet_energy_cost_today",
+            "fleet_energy_cost_month",
+        }:
+            return accounting["cost"]
         return None
+
+    def _record_all_power(self) -> None:
+        """Record currently loaded miner samples, including entries loaded later."""
+        for runtime in self._runtime.hass.data[DOMAIN].entries.values():
+            if isinstance(runtime, RuntimeData):
+                self._record_power(runtime)
+
+    def _record_power(self, runtime: RuntimeData) -> None:
+        """Retain validated recent power samples without fabricating missing data."""
+        snapshot = runtime.coordinator.data
+        if snapshot is None or snapshot.power is None:
+            return
+        value = snapshot.power.value
+        if value is None or snapshot.power.quality not in {
+            DataQuality.VALID,
+            DataQuality.ESTIMATED,
+        }:
+            return
+        sample = PowerMeasurement(
+            miner_id=snapshot.identity.miner_id,
+            power_w=value,
+            observed_at=snapshot.observed_at,
+            source_id=snapshot.power.source_id,
+            valid_for_seconds=max(
+                1,
+                int(
+                    (
+                        runtime.coordinator.update_interval or timedelta(seconds=60)
+                    ).total_seconds()
+                    * 2
+                ),
+            ),
+        )
+        if not any(
+            item.miner_id == sample.miner_id
+            and item.observed_at == sample.observed_at
+            and item.source_id == sample.source_id
+            for item in self._runtime.power_samples
+        ):
+            self._runtime.power_samples.append(sample)
+        del self._runtime.power_samples[:-10000]
+
+    def _selected_miner_ids(self) -> tuple[str, ...]:
+        candidates: tuple[str, ...]
+        if self._runtime.assignment.scope is AssignmentScope.GLOBAL:
+            candidates = tuple(
+                item.identity.miner_id
+                for runtime in self._runtime.hass.data[DOMAIN].entries.values()
+                if isinstance(runtime, RuntimeData)
+                and (item := runtime.coordinator.data) is not None
+            )
+        elif self._runtime.assignment.scope is AssignmentScope.MINER:
+            candidates = self._runtime.miner_ids or (
+                self._runtime.assignment.target_id,
+            )
+        else:
+            return ()
+        energy_runtimes = tuple(
+            item
+            for item in self._runtime.hass.data[DOMAIN].entries.values()
+            if isinstance(item, EnergyRuntimeData)
+        )
+        profiles = tuple(item.profile for item in energy_runtimes)
+        assignments = tuple(
+            assignment for item in energy_runtimes for assignment in item.assignments
+        )
+        snapshots = tuple(
+            item.coordinator.data
+            for item in energy_runtimes
+            if item.coordinator.data is not None
+        )
+        now = datetime.now(UTC)
+        return tuple(
+            miner_id
+            for miner_id in candidates
+            if resolve_effective_tariff(
+                miner_id,
+                None,
+                (),
+                profiles,
+                assignments,
+                now,
+                snapshots,
+            ).tariff_id
+            == self._runtime.profile.tariff_id
+        )
+
+    def _current_power(self) -> Decimal | None:
+        """Return power only when every selected miner is currently known."""
+        selected = set(self._selected_miner_ids())
+        if not selected:
+            return None
+        values = []
+        for runtime in self._runtime.hass.data[DOMAIN].entries.values():
+            if not isinstance(runtime, RuntimeData):
+                continue
+            snapshot = runtime.coordinator.data
+            if snapshot is None or snapshot.identity.miner_id not in selected:
+                continue
+            if (
+                snapshot.power is None
+                or snapshot.power.value is None
+                or snapshot.power.quality
+                not in {DataQuality.VALID, DataQuality.ESTIMATED}
+            ):
+                return None
+            values.append(snapshot.power.value)
+        return sum(values, Decimal(0)) if len(values) == len(selected) else None
+
+    def _accounting(self) -> dict[str, Decimal | None]:
+        """Account retained samples with conservative tariff coverage."""
+        now = datetime.now(UTC)
+        if self._key.endswith("month"):
+            period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        elif self._key.endswith("today"):
+            period_start = datetime.combine(now.date(), time.min, UTC)
+        else:
+            period_start = min(
+                (
+                    sample.observed_at
+                    for sample in self._runtime.power_samples
+                    if sample.miner_id in self._selected_miner_ids()
+                ),
+                default=now,
+            )
+        snapshot = self.coordinator.data
+        if snapshot is None or period_start >= now:
+            return {"energy": None, "cost": None}
+        results = []
+        for miner_id in self._selected_miner_ids():
+            result = account_power_energy(
+                miner_id,
+                self._runtime.power_samples,
+                snapshot.intervals,
+                period_start,
+                now,
+                max_sample_age=timedelta(minutes=10),
+            )
+            results.append(result)
+        if (
+            not results
+            or len(results) != len(self._selected_miner_ids())
+            or any(not result.intervals for result in results)
+        ):
+            return {"energy": None, "cost": None}
+        currencies = {
+            result.currency for result in results if result.currency is not None
+        }
+        complete = len(results) == len(self._selected_miner_ids()) and all(
+            result.complete for result in results
+        )
+        return {
+            "energy": sum((item.energy_kwh for item in results), Decimal(0)),
+            "cost": (
+                sum(
+                    (item.cost for item in results if item.cost is not None),
+                    Decimal(0),
+                )
+                if complete and len(currencies) == 1
+                else None
+            ),
+        }
 
     @property
     def available(self) -> bool:
@@ -484,7 +669,7 @@ class MinerSensor(CoordinatorEntity, SensorEntity):
         }
 
     @property
-    def native_value(self) -> Decimal | int | None:
+    def native_value(self) -> Decimal | int | str | None:
         """Return the current normalized value."""
         return self.entity_description.value_fn(self.coordinator.data)
 
@@ -584,6 +769,14 @@ def _measurement_value(snapshot: MinerSnapshot, field: str) -> Decimal | None:
     """Extract a normalized measurement value."""
     measurement = getattr(snapshot, field)
     return None if measurement is None else measurement.value
+
+
+def _scaled_measurement_value(
+    snapshot: MinerSnapshot, field: str, divisor: Decimal
+) -> Decimal | None:
+    """Scale one canonical adapter value for a readable entity unit."""
+    value = _measurement_value(snapshot, field)
+    return value / divisor if value is not None else None
 
 
 class MempoolPriceSensor(CoordinatorEntity, SensorEntity):

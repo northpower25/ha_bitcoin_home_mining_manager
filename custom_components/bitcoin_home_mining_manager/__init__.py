@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -99,6 +99,7 @@ from .models import (
     MinerIdentityConflictError,
     MinerProtocolError,
     MinerTimeoutError,
+    PowerMeasurement,
     TariffAssignment,
     TariffProfile,
     TariffSnapshot,
@@ -186,6 +187,8 @@ class EnergyRuntimeData:
     assignments: tuple[TariffAssignment, ...]
     provider_instance_id: str
     miner_ids: tuple[str, ...]
+    hass: HomeAssistant
+    power_samples: list[PowerMeasurement]
     remove_update_listener: Callable[[], None]
 
 
@@ -394,7 +397,10 @@ async def _async_setup_energy_entry(
             ),
         )
     coordinator = EnergyCoordinator[TariffSnapshot](
-        hass, adapter, str(config[CONF_PROVIDER_INSTANCE_ID])
+        hass,
+        adapter,
+        str(config[CONF_PROVIDER_INSTANCE_ID]),
+        update_interval=timedelta(minutes=1),
     )
     setup_complete = False
     try:
@@ -406,6 +412,8 @@ async def _async_setup_energy_entry(
             assignments=assignments,
             provider_instance_id=str(config[CONF_PROVIDER_INSTANCE_ID]),
             miner_ids=tuple(config.get(CONF_ENERGY_MINER_IDS, ())),
+            hass=hass,
+            power_samples=[],
             remove_update_listener=entry.add_update_listener(async_reload_entry),
         )
         entry.runtime_data = runtime

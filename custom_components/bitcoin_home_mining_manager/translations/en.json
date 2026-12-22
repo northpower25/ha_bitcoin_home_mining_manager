@@ -57,7 +57,7 @@
       },
       "guided_modules": {
         "data": {"setup_modules": "Modules"},
-        "description": "Choose optional modules. Required data sources are added in a safe order and existing entries are reused.",
+        "description": "All supported components are selected initially. Keep that complete order or adjust it; required data sources and existing entries are handled safely.",
         "title": "Guided first-time setup"
       },
       "guided_summary": {

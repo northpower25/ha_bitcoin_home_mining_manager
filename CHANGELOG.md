@@ -88,6 +88,16 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Miner discovery now suggests the private /24 used by the Home Assistant
+  host's local route, and the guided initial setup selects all five integration
+  components by default.
+- Validated OCEAN account and worker observations from miner firmware prefill
+  the corresponding pool and worker setup fields when unambiguous.
+- Miner hashrates are displayed in GH/s while uptime retains Home Assistant's
+  native duration semantics for frontend-friendly formatting.
+- Read-only energy entities now expose conservative current power, retained
+  energy, and tariff-covered daily/monthly fleet cost values without inventing
+  missing samples or aggregating mixed currencies.
 - Split the config flow into provider selection, Miner setup, and Mempool setup
   steps with independent validation and config-entry creation.
 - Mempool setup now persists the explicit `provider_type` contract, creates an

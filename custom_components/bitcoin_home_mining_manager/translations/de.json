@@ -57,7 +57,7 @@
       },
       "guided_modules": {
         "data": {"setup_modules": "Module"},
-        "description": "Wähle optionale Module. Erforderliche Datenquellen werden in sicherer Reihenfolge ergänzt und vorhandene Einträge wiederverwendet.",
+        "description": "Zu Beginn sind alle unterstützten Komponenten ausgewählt. Behalte die vollständige Reihenfolge bei oder passe sie an; Abhängigkeiten und vorhandene Einträge werden sicher berücksichtigt.",
         "title": "Geführte Ersteinrichtung"
       },
       "guided_summary": {

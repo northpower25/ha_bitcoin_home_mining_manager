@@ -19,6 +19,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     ENTRY_TYPE_MEMPOOL,
 )
 from custom_components.bitcoin_home_mining_manager.models import (
+    MinerPoolConfiguration,
     WorkerMapping,
     WorkerMappingSource,
 )
@@ -81,6 +82,26 @@ async def test_module_selection_requires_at_least_one_module(hass) -> None:
 
     assert result["step_id"] == "guided_modules"
     assert result["errors"] == {"base": "no_components"}
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_guided_setup_preselects_every_component(hass) -> None:
+    result = await _start_guided_flow(hass)
+
+    modules = next(
+        value.config
+        for marker, value in result["data_schema"].schema.items()
+        if marker.schema == CONF_SETUP_MODULES
+    )
+
+    assert set(next(iter(result["data_schema"].schema)).default()) == {
+        "mempool",
+        "miner",
+        "pool_account",
+        "workers",
+        "energy",
+    }
+    assert len(modules["options"]) == 5
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -179,6 +200,58 @@ async def test_pool_flow_is_limited_to_selected_mempool_dependency(hass) -> None
         if marker.schema == "ocean_mempool_entry_id"
     )
     assert [item["value"] for item in source["options"]] == ["first"]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_pool_flow_prefills_account_from_validated_miner_firmware(hass) -> None:
+    source = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id="source",
+        state=ConfigEntryState.LOADED,
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+            CONF_PROVIDER_INSTANCE_ID: "mempool:source",
+        },
+    )
+    miner = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id="miner-entry",
+        state=ConfigEntryState.LOADED,
+        data={
+            CONF_PROVIDER_TYPE: "miner",
+            CONF_PROVIDER_INSTANCE_ID: "miner:one",
+            "miner_id": "miner:one",
+        },
+    )
+    miner.runtime_data = SimpleNamespace(
+        coordinator=SimpleNamespace(
+            data=SimpleNamespace(
+                identity=SimpleNamespace(miner_id="miner:one"),
+                pool_configurations=(
+                    MinerPoolConfiguration(
+                        0, "ocean.xyz", 3334, "account-one.worker-one"
+                    ),
+                ),
+            )
+        )
+    )
+    for entry in (source, miner):
+        entry.add_to_hass(hass)
+
+    result = await _start_guided_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_MODULES: ["pool_account"]}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+
+    account_marker = next(
+        marker
+        for marker in result["data_schema"].schema
+        if marker.schema == "ocean_account_id"
+    )
+    assert account_marker.default() == "account-one"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

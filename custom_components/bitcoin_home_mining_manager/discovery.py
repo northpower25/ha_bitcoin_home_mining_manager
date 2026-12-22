@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+from contextlib import suppress
 from dataclasses import dataclass
 
 from aiohttp import ClientSession
@@ -45,13 +46,11 @@ def normalize_discovery_network(value: str) -> ipaddress.IPv4Network:
 
 
 async def async_suggest_local_network() -> str:
-    """Derive one conservative /24 from the host's non-loopback private IPv4."""
+    """Derive a bounded /24 from the interface Home Assistant routes locally."""
     loop = asyncio.get_running_loop()
-    addresses = await loop.getaddrinfo(
-        socket.gethostname(), None, family=socket.AF_INET, type=socket.SOCK_STREAM
-    )
-    for *_, sockaddr in addresses:
-        address = ipaddress.ip_address(sockaddr[0])
+    source_address = await loop.run_in_executor(None, _local_route_address)
+    with suppress(ValueError):
+        address = ipaddress.ip_address(source_address)
         if (
             isinstance(address, ipaddress.IPv4Address)
             and address.is_private
@@ -59,6 +58,16 @@ async def async_suggest_local_network() -> str:
         ):
             return str(ipaddress.ip_network(f"{address}/24", strict=False))
     return "192.168.1.0/24"
+
+
+def _local_route_address() -> str:
+    """Resolve the outbound interface without sending any network traffic."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route_socket:
+            route_socket.connect(("192.0.2.1", 9))
+            return str(route_socket.getsockname()[0])
+    except OSError:
+        return "127.0.0.1"
 
 
 async def async_discover_miners(
