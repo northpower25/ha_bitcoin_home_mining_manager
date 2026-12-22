@@ -81,8 +81,15 @@ async def test_offline_setup_is_retried(hass, aioclient_mock) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(
+    ("scope", "target"),
+    [
+        ("global", "global"),
+        ("site", "home"),
+    ],
+)
 async def test_energy_entry_exposes_configured_miner_fleet_power(
-    hass, aioclient_mock
+    hass, aioclient_mock, scope, target
 ) -> None:
     aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
     miner = config_entry()
@@ -103,8 +110,9 @@ async def test_energy_entry_exposes_configured_miner_fleet_power(
             "fixed_price_per_kwh": "0.28",
             "fallback_enabled": False,
             "tariff_enabled": True,
-            "assignment_scope": "global",
-            "assignment_target_id": "global",
+            "assignment_scope": scope,
+            "assignment_target_id": target,
+            "energy_miner_ids": [miner.data[CONF_MINER_ID]] if scope == "site" else [],
             "assignment_priority": 0,
         },
     )
