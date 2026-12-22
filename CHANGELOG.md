@@ -93,8 +93,8 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   components by default.
 - Validated OCEAN account and worker observations from miner firmware prefill
   the corresponding pool and worker setup fields when unambiguous.
-- Miner hashrates are displayed in GH/s and uptime in days, hours, and minutes;
-  OCEAN accounts are linked to their selected Mempool data device.
+- Miner hashrates are displayed in GH/s while uptime retains Home Assistant's
+  native duration semantics for frontend-friendly formatting.
 - Read-only energy entities now expose conservative current power, retained
   energy, and tariff-covered daily/monthly fleet cost values without inventing
   missing samples or aggregating mixed currencies.

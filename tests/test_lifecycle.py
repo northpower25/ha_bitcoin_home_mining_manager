@@ -20,6 +20,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_SCAN_INTERVAL,
     CONF_STABLE_HARDWARE_ID,
     DOMAIN,
+    ENTRY_TYPE_ENERGY,
     LEGACY_CONF_ENTRY_TYPE,
 )
 
@@ -54,7 +55,10 @@ async def test_setup_reload_and_unload(hass, aioclient_mock) -> None:
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.mock_title_hashrate") is not None
+    hashrate = hass.states.get("sensor.mock_title_hashrate")
+    assert hashrate.state == "1200.5"
+    assert hashrate.attributes["unit_of_measurement"] == "GH/s"
+    assert hass.states.get("sensor.mock_title_uptime").state == "86400"
     assert len(hass.states.async_entity_ids("sensor")) == 15
     assert len(hass.states.async_entity_ids("binary_sensor")) == 1
 
@@ -74,6 +78,41 @@ async def test_offline_setup_is_retried(hass, aioclient_mock) -> None:
 
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_energy_entry_exposes_configured_miner_fleet_power(
+    hass, aioclient_mock
+) -> None:
+    aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
+    miner = config_entry()
+    miner.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(miner.entry_id)
+    await hass.async_block_till_done()
+
+    energy = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="fixed-energy",
+        data={
+            "provider_type": ENTRY_TYPE_ENERGY,
+            "provider_instance_id": "fixed-energy",
+            "tariff_id": "fixed-energy",
+            "tariff_name": "Fixed",
+            "tariff_type": "fixed",
+            "tariff_currency": "EUR",
+            "fixed_price_per_kwh": "0.28",
+            "fallback_enabled": False,
+            "tariff_enabled": True,
+            "assignment_scope": "global",
+            "assignment_target_id": "global",
+            "assignment_priority": 0,
+        },
+    )
+    energy.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(energy.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.mock_title_fleet_power_total").state == "17.5"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

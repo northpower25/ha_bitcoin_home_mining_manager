@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -151,7 +151,6 @@ class OceanRuntimeData:
     history: OceanPoolHistoryCoordinator
     provider_instance_id: str
     mempool_entry_id: str
-    mempool_provider_instance_id: str
     remove_update_listener: Callable[[], None]
     mappings: HomeAssistantWorkerMappingStore
     worker_provider: OceanWorkerProvider | None
@@ -398,7 +397,10 @@ async def _async_setup_energy_entry(
             ),
         )
     coordinator = EnergyCoordinator[TariffSnapshot](
-        hass, adapter, str(config[CONF_PROVIDER_INSTANCE_ID])
+        hass,
+        adapter,
+        str(config[CONF_PROVIDER_INSTANCE_ID]),
+        update_interval=timedelta(minutes=1),
     )
     setup_complete = False
     try:
@@ -519,7 +521,6 @@ async def _async_setup_ocean_entry(
             history,
             provider_id,
             mempool_entry_id,
-            source.provider_instance_id,
             remove_update_listener,
             integration.mappings,
             worker_provider,

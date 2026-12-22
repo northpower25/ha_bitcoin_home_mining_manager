@@ -37,6 +37,7 @@ from .const import (
 )
 from .models import AssignmentScope, DataQuality, MinerSnapshot, PowerMeasurement
 from .services.energy_accounting import account_power_energy
+from .services.tariff_resolution import resolve_effective_tariff
 from .services.worker_matching import (
     HomeAssistantWorkerMappingStore,
     parse_ocean_pool_username,
@@ -129,7 +130,10 @@ DESCRIPTIONS = (
     MinerSensorDescription(
         key="uptime",
         translation_key="uptime",
-        value_fn=lambda data: _format_uptime(data.uptime_seconds),
+        native_unit_of_measurement="s",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: data.uptime_seconds,
         supported_fn=lambda data: data.uptime_seconds is not None,
     ),
 )
@@ -377,14 +381,6 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
         super().__init__(runtime.coordinator)
         self._runtime = runtime
         self._key = key
-        self._remove_miner_listeners = []
-        for runtime_entry in runtime.hass.data[DOMAIN].entries.values():
-            if not isinstance(runtime_entry, RuntimeData):
-                continue
-            self._record_power(runtime_entry)
-            self._remove_miner_listeners.append(
-                runtime_entry.coordinator.async_add_listener(self._miner_updated)
-            )
         self._attr_translation_key = key
         self._attr_unique_id = f"{DOMAIN}:{runtime.provider_instance_id}:{key}"
         self._attr_device_info = {
@@ -407,7 +403,7 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             self._attr_state_class = (
                 SensorStateClass.TOTAL_INCREASING
                 if key.endswith("total")
-                else SensorStateClass.MEASUREMENT
+                else SensorStateClass.TOTAL
             )
         elif "cost" in key:
             self._attr_native_unit_of_measurement = runtime.profile.currency
@@ -428,19 +424,13 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = None
                 self._attr_state_class = None
 
-    async def async_will_remove_from_hass(self) -> None:
-        """Detach miner coordinator listeners owned by this entity."""
-        for remove_listener in self._remove_miner_listeners:
-            remove_listener()
-        self._remove_miner_listeners.clear()
-        await super().async_will_remove_from_hass()
-
     @property
     def native_value(self) -> Decimal | str | datetime | None:
         """Expose available tariff values; measurements remain unavailable."""
         snapshot = self.coordinator.data
         if snapshot is None:
             return None
+        self._record_all_power()
         now = datetime.now(UTC)
         intervals = tuple(snapshot.intervals)
         current = next(
@@ -461,7 +451,7 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             )
             return future[0].start if future else None
         if self._key == "effective_miner_tariff":
-            return self._runtime.profile.name
+            return self._runtime.profile.name if self._selected_miner_ids() else None
         if self._key == "energy_data_quality":
             return snapshot.quality.value
         accounting = self._accounting()
@@ -484,12 +474,11 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             return accounting["cost"]
         return None
 
-    def _miner_updated(self) -> None:
-        """Record one new miner sample and update this energy entity."""
+    def _record_all_power(self) -> None:
+        """Record currently loaded miner samples, including entries loaded later."""
         for runtime in self._runtime.hass.data[DOMAIN].entries.values():
             if isinstance(runtime, RuntimeData):
                 self._record_power(runtime)
-        self.async_write_ha_state()
 
     def _record_power(self, runtime: RuntimeData) -> None:
         """Retain validated recent power samples without fabricating missing data."""
@@ -527,16 +516,49 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
         del self._runtime.power_samples[:-10000]
 
     def _selected_miner_ids(self) -> tuple[str, ...]:
+        candidates: tuple[str, ...]
         if self._runtime.assignment.scope is AssignmentScope.GLOBAL:
-            return tuple(
+            candidates = tuple(
                 item.identity.miner_id
                 for runtime in self._runtime.hass.data[DOMAIN].entries.values()
                 if isinstance(runtime, RuntimeData)
                 and (item := runtime.coordinator.data) is not None
             )
-        if self._runtime.assignment.scope is AssignmentScope.MINER:
-            return self._runtime.miner_ids or (self._runtime.assignment.target_id,)
-        return ()
+        elif self._runtime.assignment.scope is AssignmentScope.MINER:
+            candidates = self._runtime.miner_ids or (
+                self._runtime.assignment.target_id,
+            )
+        else:
+            return ()
+        energy_runtimes = tuple(
+            item
+            for item in self._runtime.hass.data[DOMAIN].entries.values()
+            if isinstance(item, EnergyRuntimeData)
+        )
+        profiles = tuple(item.profile for item in energy_runtimes)
+        assignments = tuple(
+            assignment for item in energy_runtimes for assignment in item.assignments
+        )
+        snapshots = tuple(
+            item.coordinator.data
+            for item in energy_runtimes
+            if item.coordinator.data is not None
+        )
+        now = datetime.now(UTC)
+        return tuple(
+            miner_id
+            for miner_id in candidates
+            if resolve_effective_tariff(
+                miner_id,
+                None,
+                (),
+                profiles,
+                assignments,
+                now,
+                snapshots,
+            ).tariff_id
+            == self._runtime.profile.tariff_id
+        )
 
     def _current_power(self) -> Decimal | None:
         """Return power only when every selected miner is currently known."""
@@ -564,9 +586,7 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
         """Account retained samples with conservative tariff coverage."""
         now = datetime.now(UTC)
         if self._key.endswith("month"):
-            period_start = now.replace(
-                day=1, hour=0, minute=0, second=0, microsecond=0
-            )
+            period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         elif self._key.endswith("today"):
             period_start = datetime.combine(now.date(), time.min, UTC)
         else:
@@ -591,14 +611,19 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
                 now,
                 max_sample_age=timedelta(minutes=10),
             )
-            if result.intervals:
-                results.append(result)
-        if not results:
+            results.append(result)
+        if (
+            not results
+            or len(results) != len(self._selected_miner_ids())
+            or any(not result.intervals for result in results)
+        ):
             return {"energy": None, "cost": None}
         currencies = {
             result.currency for result in results if result.currency is not None
         }
-        complete = all(result.complete for result in results)
+        complete = len(results) == len(self._selected_miner_ids()) and all(
+            result.complete for result in results
+        )
         return {
             "energy": sum((item.energy_kwh for item in results), Decimal(0)),
             "cost": (
@@ -752,22 +777,6 @@ def _scaled_measurement_value(
     """Scale one canonical adapter value for a readable entity unit."""
     value = _measurement_value(snapshot, field)
     return value / divisor if value is not None else None
-
-
-def _format_uptime(seconds: int | None) -> str | None:
-    """Format uptime without exposing a large second count."""
-    if seconds is None:
-        return None
-    minutes, _remaining_seconds = divmod(seconds, 60)
-    hours, minutes = divmod(minutes, 60)
-    days, hours = divmod(hours, 24)
-    parts = []
-    if days:
-        parts.append(f"{days} d")
-    if hours:
-        parts.append(f"{hours} h")
-    parts.append(f"{minutes} min")
-    return " ".join(parts)
 
 
 class MempoolPriceSensor(CoordinatorEntity, SensorEntity):
@@ -1160,7 +1169,6 @@ def _ocean_account_device_info(runtime: OceanRuntimeData) -> dict[str, Any]:
         "identifiers": {(DOMAIN, runtime.provider_instance_id)},
         "manufacturer": "OCEAN",
         "model": "Mining account",
-        "via_device": (DOMAIN, runtime.mempool_provider_instance_id),
     }
 
 

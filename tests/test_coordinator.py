@@ -92,9 +92,7 @@ def test_miner_entities_use_readable_hashrate_and_uptime(hass) -> None:
         SNAPSHOT.identity.miner_id,
         5,
     )
-    coordinator.async_set_updated_data(
-        replace(SNAPSHOT, uptime_seconds=90_061)
-    )
+    coordinator.async_set_updated_data(replace(SNAPSHOT, uptime_seconds=90_061))
 
     by_key = {description.key: description for description in DESCRIPTIONS}
     hashrate = MinerSensor(coordinator, by_key["hashrate"])
@@ -102,7 +100,8 @@ def test_miner_entities_use_readable_hashrate_and_uptime(hass) -> None:
 
     assert hashrate.native_value == Decimal("1200.5")
     assert hashrate.native_unit_of_measurement == "GH/s"
-    assert uptime.native_value == "1 d 1 h 1 min"
+    assert uptime.native_value == 90_061
+    assert uptime.native_unit_of_measurement == "s"
 
 
 @pytest.mark.parametrize("interval", [0, 4, 301])

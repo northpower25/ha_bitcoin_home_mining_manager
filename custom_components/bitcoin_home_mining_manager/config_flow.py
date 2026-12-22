@@ -541,7 +541,12 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._detected_ocean_identities()
             )
             for choice, (account_id, worker_id, _entry_id) in choices.items()
-            if account_id == detected_account and worker_id == detected_worker
+            if account_id == detected_account
+            and worker_id
+            in {
+                detected_worker,
+                f"{detected_account}.{detected_worker}",
+            }
         ]
         default_miner = (
             detected[0][0]
