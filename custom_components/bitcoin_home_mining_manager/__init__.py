@@ -99,6 +99,7 @@ from .models import (
     MinerIdentityConflictError,
     MinerProtocolError,
     MinerTimeoutError,
+    PowerMeasurement,
     TariffAssignment,
     TariffProfile,
     TariffSnapshot,
@@ -150,6 +151,7 @@ class OceanRuntimeData:
     history: OceanPoolHistoryCoordinator
     provider_instance_id: str
     mempool_entry_id: str
+    mempool_provider_instance_id: str
     remove_update_listener: Callable[[], None]
     mappings: HomeAssistantWorkerMappingStore
     worker_provider: OceanWorkerProvider | None
@@ -186,6 +188,8 @@ class EnergyRuntimeData:
     assignments: tuple[TariffAssignment, ...]
     provider_instance_id: str
     miner_ids: tuple[str, ...]
+    hass: HomeAssistant
+    power_samples: list[PowerMeasurement]
     remove_update_listener: Callable[[], None]
 
 
@@ -406,6 +410,8 @@ async def _async_setup_energy_entry(
             assignments=assignments,
             provider_instance_id=str(config[CONF_PROVIDER_INSTANCE_ID]),
             miner_ids=tuple(config.get(CONF_ENERGY_MINER_IDS, ())),
+            hass=hass,
+            power_samples=[],
             remove_update_listener=entry.add_update_listener(async_reload_entry),
         )
         entry.runtime_data = runtime
@@ -513,6 +519,7 @@ async def _async_setup_ocean_entry(
             history,
             provider_id,
             mempool_entry_id,
+            source.provider_instance_id,
             remove_update_listener,
             integration.mappings,
             worker_provider,

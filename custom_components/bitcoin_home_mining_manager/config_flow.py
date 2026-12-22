@@ -131,6 +131,7 @@ from .services.setup_planner import (
     select_existing_entry,
 )
 from .services.setup_resume import SetupPlanStore
+from .services.worker_matching import parse_ocean_pool_username
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -358,7 +359,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_SETUP_MODULES, default=[]
+                        CONF_SETUP_MODULES,
+                        default=[module.value for module in SetupModule],
                     ): selector.SelectSelector(
                         {
                             "options": [
@@ -533,6 +535,28 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         "label": f"{worker.worker_id} ({entry.title})",
                     }
                 )
+        detected = [
+            (miner_id, choice)
+            for detected_account, detected_worker, miner_id in (
+                self._detected_ocean_identities()
+            )
+            for choice, (account_id, worker_id, _entry_id) in choices.items()
+            if account_id == detected_account and worker_id == detected_worker
+        ]
+        default_miner = (
+            detected[0][0]
+            if len(detected) == 1
+            else str(user_input.get(CONF_WORKER_MINER_ID) or "")
+            if user_input is not None
+            else None
+        )
+        default_worker = (
+            detected[0][1]
+            if len(detected) == 1
+            else str(user_input.get(CONF_GUIDED_WORKER) or "")
+            if user_input is not None
+            else None
+        )
         if user_input is not None:
             miner_id = str(user_input.get(CONF_WORKER_MINER_ID) or "")
             worker_choice = str(user_input.get(CONF_GUIDED_WORKER) or "")
@@ -596,10 +620,16 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="guided_workers",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(CONF_WORKER_MINER_ID): selector.SelectSelector(
-                        {"options": miners, "mode": "dropdown"}
-                    ),
-                    vol.Optional(CONF_GUIDED_WORKER): selector.SelectSelector(
+                    (
+                        vol.Optional(CONF_WORKER_MINER_ID)
+                        if default_miner is None
+                        else vol.Optional(CONF_WORKER_MINER_ID, default=default_miner)
+                    ): selector.SelectSelector({"options": miners, "mode": "dropdown"}),
+                    (
+                        vol.Optional(CONF_GUIDED_WORKER)
+                        if default_worker is None
+                        else vol.Optional(CONF_GUIDED_WORKER, default=default_worker)
+                    ): selector.SelectSelector(
                         {"options": worker_options, "mode": "dropdown"}
                     ),
                 }
@@ -1254,9 +1284,17 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     errors={"base": "cannot_connect"},
                 )
             return await self._async_create_ocean_entry(source, account_id)
+        detected = self._detected_ocean_identities()
+        detected_account = (
+            next(iter({account for account, _worker, _miner in detected}))
+            if len({account for account, _worker, _miner in detected}) == 1
+            else None
+        )
         return self.async_show_form(
             step_id="ocean",
-            data_schema=self._ocean_source_schema(sources),
+            data_schema=self._ocean_source_schema(
+                sources, default_account_id=detected_account
+            ),
         )
 
     async def _async_create_ocean_entry(
@@ -1491,6 +1529,24 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
             None,
         )
+
+    def _detected_ocean_identities(self) -> tuple[tuple[str, str, str], ...]:
+        """Return unambiguous OCEAN observations from configured miner firmware."""
+        identities: set[tuple[str, str, str]] = set()
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if _provider_type(entry.data) != ENTRY_TYPE_MINER:
+                continue
+            runtime = getattr(entry, "runtime_data", None)
+            snapshot = getattr(getattr(runtime, "coordinator", None), "data", None)
+            if snapshot is None:
+                continue
+            for configuration in snapshot.pool_configurations:
+                parsed = parse_ocean_pool_username(
+                    configuration.host, configuration.username
+                )
+                if parsed is not None:
+                    identities.add((*parsed, snapshot.identity.miner_id))
+        return tuple(sorted(identities))
 
     async def _async_abort_if_unique_id_configured(self) -> None:
         """Abort duplicate flows across supported Home Assistant versions."""
