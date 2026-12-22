@@ -312,7 +312,25 @@ class HomeAssistantEntityEnergyAdapter(EnergyAdapter[Any]):
     async def _registry_changed(self, event: Event) -> None:
         """Request a refresh if the configured entity's registry entry changed."""
         data = event.data
-        if data.get("entity_id") == self.entity_id:
+        entity_id = data.get("entity_id")
+        changes = data.get("changes")
+        renamed = (
+            changes.get("entity_id")
+            if isinstance(changes, dict) and isinstance(changes.get("entity_id"), dict)
+            else None
+        )
+        if (
+            isinstance(renamed, dict)
+            and renamed.get("old_value") == self.entity_id
+            and isinstance(renamed.get("new_value"), str)
+        ):
+            self._remove_state_listener()
+            self.entity_id = renamed["new_value"]
+            self._remove_state_listener = async_track_state_change_event(
+                self.hass, (self.entity_id,), self._state_changed
+            )
+            await self._notify()
+        elif entity_id == self.entity_id:
             await self._notify()
 
     async def _notify(self) -> None:

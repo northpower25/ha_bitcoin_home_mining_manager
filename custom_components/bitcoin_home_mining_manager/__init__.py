@@ -183,6 +183,7 @@ class EnergyRuntimeData:
     coordinator: EnergyCoordinator[TariffSnapshot]
     profile: TariffProfile
     assignment: TariffAssignment
+    assignments: tuple[TariffAssignment, ...]
     provider_instance_id: str
     miner_ids: tuple[str, ...]
     remove_update_listener: Callable[[], None]
@@ -363,13 +364,25 @@ async def _async_setup_energy_entry(
     """Set up one independently managed, read-only tariff profile."""
     config = {**entry.data, **entry.options}
     profile = _tariff_profile(config)
-    assignment = TariffAssignment(
-        assignment_id=f"{profile.tariff_id}:assignment",
-        tariff_id=profile.tariff_id,
-        scope=AssignmentScope(str(config[CONF_ASSIGNMENT_SCOPE])),
-        target_id=str(config[CONF_ASSIGNMENT_TARGET_ID]),
-        priority=int(config.get(CONF_ASSIGNMENT_PRIORITY, 0)),
+    scope = AssignmentScope(str(config[CONF_ASSIGNMENT_SCOPE]))
+    targets = (
+        tuple(config.get(CONF_ENERGY_MINER_IDS, ()))
+        if scope is AssignmentScope.MINER
+        else ()
     )
+    if not targets:
+        targets = (str(config[CONF_ASSIGNMENT_TARGET_ID]),)
+    assignments = tuple(
+        TariffAssignment(
+            assignment_id=f"{profile.tariff_id}:assignment:{target}",
+            tariff_id=profile.tariff_id,
+            scope=scope,
+            target_id=target,
+            priority=int(config.get(CONF_ASSIGNMENT_PRIORITY, 0)),
+        )
+        for target in targets
+    )
+    assignment = assignments[0]
     if profile.tariff_type in {TariffType.FIXED, TariffType.ISLAND_FIXED}:
         adapter = FixedTariffEnergyAdapter(profile)
     else:
@@ -390,6 +403,7 @@ async def _async_setup_energy_entry(
             coordinator=coordinator,
             profile=profile,
             assignment=assignment,
+            assignments=assignments,
             provider_instance_id=str(config[CONF_PROVIDER_INSTANCE_ID]),
             miner_ids=tuple(config.get(CONF_ENERGY_MINER_IDS, ())),
             remove_update_listener=entry.add_update_listener(async_reload_entry),

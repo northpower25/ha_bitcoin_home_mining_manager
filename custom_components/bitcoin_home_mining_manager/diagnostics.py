@@ -50,6 +50,7 @@ async def async_get_config_entry_diagnostics(
                 "provider_instance_id": runtime.provider_instance_id,
                 "tariff_type": runtime.profile.tariff_type.value,
                 "assignment_scope": runtime.assignment.scope.value,
+                "assignment_count": len(runtime.assignments),
                 "assignment_status": (
                     "conflict"
                     if runtime.assignment.scope.value == "group"
