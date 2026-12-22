@@ -755,16 +755,6 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_route_guided_step(self, provider_type: str) -> FlowResult:
         """Hand one plan step to its existing validated provider path."""
-        if provider_type == "workers" and any(
-            item["data"].get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_POOL_ACCOUNT
-            for item in getattr(self, "_guided_pending_entries", {}).values()
-        ):
-            plan = mark_step_skipped(
-                self._guided_plan, self._active_guided_step_id()
-            )
-            self._guided_plan = plan
-            await SetupPlanStore(self.hass).async_save(plan)
-            return await self.async_step_guided_summary()
         if provider_type == ENTRY_TYPE_MEMPOOL:
             return await self.async_step_mempool()
         if provider_type == ENTRY_TYPE_MINER:

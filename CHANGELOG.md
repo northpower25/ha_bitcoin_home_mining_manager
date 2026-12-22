@@ -99,6 +99,9 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Guided initial setup now defaults to the guided path and retains the active
+  step while collecting entries, so Miner, pool-account, worker, and energy
+  setup advance in order instead of returning to Miner.
 - Miner discovery now suggests the private /24 used by the Home Assistant
   host's local route, and the guided initial setup selects all five integration
   components by default.

@@ -17,6 +17,8 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
     CONF_MINER_METHOD,
+    CONF_OCEAN_ACCOUNT_ID,
+    CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SETUP_MODULES,
@@ -64,9 +66,7 @@ async def test_user_flow_offers_guided_setup_without_unrelated_fields(hass) -> N
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_completed_miner_step_advances_to_pool_account(
-    hass, monkeypatch
-) -> None:
+async def test_completed_miner_step_advances_to_pool_account(hass, monkeypatch) -> None:
     base_url = "https://mempool.invalid"
 
     async def validate_prices(_self, _currencies):
@@ -99,10 +99,19 @@ async def test_completed_miner_step_advances_to_pool_account(
         probe_snapshot,
     )
 
+    async def validate_ocean_account(_self, _account_id):
+        return None
+
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow."
+        "BitcoinMiningConfigFlow._async_validate_ocean_account",
+        validate_ocean_account,
+    )
+
     result = await _start_guided_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_SETUP_MODULES: ["miner", "pool_account"]},
+        {CONF_SETUP_MODULES: ["miner", "pool_account", "workers", "energy"]},
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
@@ -133,6 +142,25 @@ async def test_completed_miner_step_advances_to_pool_account(
         result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
     )
     assert result["step_id"] == "ocean"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: "__guided_pending_mempool__",
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-account",
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "guided_workers"
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "guided_summary"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "energy"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
