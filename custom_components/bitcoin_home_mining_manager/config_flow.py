@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from inspect import signature
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
@@ -720,17 +721,22 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 pending_source = data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID)
                 if pending_source in created:
                     data[CONF_OCEAN_MEMPOOL_ENTRY_ID] = created[pending_source]
-            entry = config_entries.ConfigEntry(
-                data=data,
-                discovery_keys=MappingProxyType({}),
-                domain=DOMAIN,
-                minor_version=1,
-                options=value["options"],
-                source=config_entries.SOURCE_USER,
-                title=value["title"],
-                unique_id=data.get(CONF_PROVIDER_INSTANCE_ID, data.get(CONF_MINER_ID)),
-                version=2,
-            )
+            entry_args = {
+                "data": data,
+                "discovery_keys": MappingProxyType({}),
+                "domain": DOMAIN,
+                "minor_version": 1,
+                "options": value["options"],
+                "source": config_entries.SOURCE_USER,
+                "title": value["title"],
+                "unique_id": data.get(
+                    CONF_PROVIDER_INSTANCE_ID, data.get(CONF_MINER_ID)
+                ),
+                "version": 2,
+            }
+            if "subentries_data" in signature(config_entries.ConfigEntry).parameters:
+                entry_args["subentries_data"] = None
+            entry = config_entries.ConfigEntry(**entry_args)
             await self.hass.config_entries.async_add(entry)
             if data.get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_MEMPOOL:
                 created["__guided_pending_mempool__"] = entry.entry_id
