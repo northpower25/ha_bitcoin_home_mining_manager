@@ -30,6 +30,9 @@ from .const import (
     CONF_ENERGY_MINER_IDS,
     CONF_ENERGY_SITE_ID,
     CONF_FIRMWARE_FAMILY,
+    CONF_GUIDED_ACTION,
+    CONF_GUIDED_REUSE_ENTRY,
+    CONF_GUIDED_WORKER,
     CONF_HOST,
     CONF_IDENTITY_SOURCE,
     CONF_MEMPOOL_BASE_URL,
@@ -51,6 +54,7 @@ from .const import (
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
+    CONF_SETUP_MODULES,
     CONF_STABLE_HARDWARE_ID,
     CONF_TARIFF_CURRENCY,
     CONF_TARIFF_ENABLED,
@@ -89,6 +93,11 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MINER_METHOD_DISCOVERY,
     MINER_METHOD_MANUAL,
+    SETUP_MODULE_ENERGY,
+    SETUP_MODULE_MEMPOOL,
+    SETUP_MODULE_MINER,
+    SETUP_MODULE_POOL_ACCOUNT,
+    SETUP_MODULE_WORKERS,
     TARIFF_TYPE_DYNAMIC_INTERVALS,
     TARIFF_TYPE_FIXED,
     TARIFF_TYPE_ISLAND_FIXED,
@@ -109,6 +118,19 @@ from .models import (
     WorkerMapping,
     WorkerMappingSource,
 )
+from .models.setup_plan import SetupModule, SetupPlan, SetupStepStatus
+from .services.setup_inventory import inventory_entries
+from .services.setup_planner import (
+    add_miner_step,
+    create_setup_plan,
+    mark_step_completed,
+    mark_step_in_progress,
+    mark_step_skipped,
+    next_step,
+    reconcile_setup_plan,
+    select_existing_entry,
+)
+from .services.setup_resume import SetupPlanStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -119,6 +141,7 @@ PROVIDER_SCHEMA = vol.Schema(
         ): selector.SelectSelector(
             {
                 "options": [
+                    ENTRY_TYPE_COMPLETE,
                     ENTRY_TYPE_MINER,
                     ENTRY_TYPE_MEMPOOL,
                     ENTRY_TYPE_POOL_ACCOUNT,
@@ -294,13 +317,339 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if provider_type == ENTRY_TYPE_MEMPOOL:
                 return await self.async_step_mempool()
             if provider_type == ENTRY_TYPE_COMPLETE:
-                return self.async_abort(reason="guided_setup_deferred")
+                return await self.async_step_guided_setup()
             if provider_type == ENTRY_TYPE_ENERGY:
                 return await self.async_step_energy()
             if provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
                 return await self.async_step_ocean()
             return await self.async_step_miner()
         return self.async_show_form(step_id="user", data_schema=PROVIDER_SCHEMA)
+
+    async def async_step_guided_setup(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Resume a persisted plan or select modules for a new plan."""
+        store = SetupPlanStore(self.hass)
+        plan = await store.async_load()
+        if plan is None:
+            return await self.async_step_guided_modules(user_input)
+        reconciled = reconcile_setup_plan(plan, inventory_entries(self.hass))
+        await store.async_save(reconciled)
+        self._guided_plan = reconciled
+        return await self.async_step_guided_summary()
+
+    async def async_step_guided_modules(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Persist only module choices and derive a sanitized setup plan."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            selected = tuple(
+                SetupModule(module) for module in user_input[CONF_SETUP_MODULES]
+            )
+            if selected:
+                plan = create_setup_plan(selected, inventory_entries(self.hass))
+                await SetupPlanStore(self.hass).async_save(plan)
+                self._guided_plan = plan
+                return await self.async_step_guided_summary()
+            errors["base"] = "no_components"
+        return self.async_show_form(
+            step_id="guided_modules",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_SETUP_MODULES, default=[]
+                    ): selector.SelectSelector(
+                        {
+                            "options": [
+                                SETUP_MODULE_MEMPOOL,
+                                SETUP_MODULE_MINER,
+                                SETUP_MODULE_POOL_ACCOUNT,
+                                SETUP_MODULE_WORKERS,
+                                SETUP_MODULE_ENERGY,
+                            ],
+                            "multiple": True,
+                            "mode": "list",
+                            "translation_key": "setup_module",
+                        }
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_guided_summary(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Show reconciled progress and safely route the next one-entry action."""
+        plan: SetupPlan = self._guided_plan
+        step = next_step(plan)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            action = user_input[CONF_GUIDED_ACTION]
+            if action == "restart":
+                await SetupPlanStore(self.hass).async_clear()
+                return await self.async_step_guided_modules()
+            if action == "finish":
+                if step is not None:
+                    errors["base"] = "guided_incomplete"
+                else:
+                    await SetupPlanStore(self.hass).async_clear()
+                    return self.async_abort(reason="guided_setup_complete")
+            elif action == "add_miner":
+                plan = add_miner_step(plan, inventory_entries(self.hass))
+                self._guided_plan = plan
+                await SetupPlanStore(self.hass).async_save(plan)
+                step = next_step(plan)
+            if action in ("continue", "add_miner") and step is not None and not errors:
+                if step.action == "select_existing":
+                    return await self.async_step_guided_reuse()
+                if step.status is SetupStepStatus.BLOCKED:
+                    errors["base"] = "guided_blocked"
+                else:
+                    plan = mark_step_in_progress(plan, step.step_id)
+                    self._guided_plan = plan
+                    await SetupPlanStore(self.hass).async_save(plan)
+                    return await self._async_route_guided_step(step.provider_type)
+        completed = sum(
+            item.status
+            in (
+                SetupStepStatus.COMPLETED,
+                SetupStepStatus.REUSED,
+                SetupStepStatus.SKIPPED,
+            )
+            for item in plan.steps
+        )
+        actions = ["continue"]
+        if step is None:
+            actions = ["finish"]
+            if SetupModule.MINER in plan.selected_modules:
+                actions.insert(0, "add_miner")
+        actions.append("restart")
+        return self.async_show_form(
+            step_id="guided_summary",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_GUIDED_ACTION): selector.SelectSelector(
+                        {
+                            "options": actions,
+                            "mode": "list",
+                            "translation_key": "guided_action",
+                        }
+                    )
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "completed": str(completed),
+                "total": str(len(plan.steps)),
+                "next": self._guided_step_label(step) if step else "complete",
+                "status": str(plan.completion_status),
+            },
+        )
+
+    async def async_step_guided_reuse(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Require an explicit choice when several existing sources are suitable."""
+        plan = self._guided_plan
+        step = next_step(plan)
+        if step is None or step.action != "select_existing":
+            return await self.async_step_guided_summary()
+        entries = {
+            entry.entry_id: entry
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if entry.entry_id in step.candidate_entry_ids
+        }
+        if user_input is not None:
+            selected = str(user_input[CONF_GUIDED_REUSE_ENTRY])
+            if selected in entries:
+                plan = select_existing_entry(plan, step.step_id, selected)
+                self._guided_plan = plan
+                await SetupPlanStore(self.hass).async_save(plan)
+                return await self.async_step_guided_summary()
+            return await self.async_step_guided_reuse()
+        return self.async_show_form(
+            step_id="guided_reuse",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_GUIDED_REUSE_ENTRY): selector.SelectSelector(
+                        {
+                            "options": [
+                                {
+                                    "value": entry.entry_id,
+                                    "label": entry.title or entry.entry_id,
+                                }
+                                for entry in entries.values()
+                            ],
+                            "mode": "dropdown",
+                        }
+                    )
+                }
+            ),
+        )
+
+    async def async_step_guided_workers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Explicitly confirm one available miner/worker mapping."""
+        errors: dict[str, str] = {}
+        integration = self.hass.data.get(DOMAIN)
+        miners = [
+            {
+                "value": entry.data[CONF_MINER_ID],
+                "label": entry.title or entry.data[CONF_MINER_ID],
+            }
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if _provider_type(entry.data) == ENTRY_TYPE_MINER
+            and isinstance(entry.data.get(CONF_MINER_ID), str)
+        ]
+        choices: dict[str, tuple[str, str, str]] = {}
+        worker_options: list[dict[str, str]] = []
+        required_pool_entry_id = self._guided_dependency_entry_id(
+            ENTRY_TYPE_POOL_ACCOUNT
+        )
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if (
+                not _is_pool_account_type(_provider_type(entry.data))
+                or required_pool_entry_id is not None
+                and entry.entry_id != required_pool_entry_id
+            ):
+                continue
+            runtime = getattr(entry, "runtime_data", None)
+            account = getattr(runtime, "account", None)
+            if account is None or account.data is None:
+                continue
+            for worker in account.data.workers:
+                key = f"{entry.entry_id}:{worker.worker_id}"
+                choices[key] = (
+                    entry.data[CONF_OCEAN_ACCOUNT_ID],
+                    worker.worker_id,
+                    entry.entry_id,
+                )
+                worker_options.append(
+                    {
+                        "value": key,
+                        "label": f"{worker.worker_id} ({entry.title})",
+                    }
+                )
+        if user_input is not None:
+            miner_id = str(user_input.get(CONF_WORKER_MINER_ID) or "")
+            worker_choice = str(user_input.get(CONF_GUIDED_WORKER) or "")
+            if not miner_id and not worker_choice:
+                plan = mark_step_skipped(
+                    self._guided_plan, self._guided_plan.current_step_id or ""
+                )
+                self._guided_plan = plan
+                await SetupPlanStore(self.hass).async_save(plan)
+                return await self.async_step_guided_summary()
+            if not miner_id:
+                errors[CONF_WORKER_MINER_ID] = "incomplete_worker_mapping"
+            elif not worker_choice or worker_choice not in choices:
+                errors[CONF_GUIDED_WORKER] = "incomplete_worker_mapping"
+            elif integration is None:
+                errors["base"] = "worker_assignment_unavailable"
+            elif not errors:
+                account_id, worker_id, _entry_id = choices[worker_choice]
+                conflict = next(
+                    (
+                        mapping
+                        for mapping in integration.mappings.mappings
+                        if mapping.pool_id == "ocean"
+                        and mapping.account_id == account_id
+                        and mapping.worker_id == worker_id
+                        and mapping.miner_id != miner_id
+                        and mapping.source is WorkerMappingSource.MANUAL
+                    ),
+                    None,
+                )
+                if conflict is not None:
+                    errors[CONF_GUIDED_WORKER] = "worker_already_assigned"
+                elif any(
+                    mapping.miner_id == miner_id
+                    and mapping.pool_id == "ocean"
+                    and mapping.account_id == account_id
+                    and mapping.worker_id != worker_id
+                    and mapping.source is WorkerMappingSource.MANUAL
+                    for mapping in integration.mappings.mappings
+                ):
+                    errors[CONF_WORKER_MINER_ID] = "worker_assignment_conflict"
+                else:
+                    await integration.mappings.async_set_manual(
+                        WorkerMapping(
+                            miner_id,
+                            "ocean",
+                            account_id,
+                            worker_id,
+                            WorkerMappingSource.MANUAL,
+                        ),
+                        replace=True,
+                    )
+                    plan = mark_step_completed(
+                        self._guided_plan,
+                        self._guided_plan.current_step_id or "",
+                    )
+                    self._guided_plan = plan
+                    await SetupPlanStore(self.hass).async_save(plan)
+                    return await self.async_step_guided_summary()
+        return self.async_show_form(
+            step_id="guided_workers",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_WORKER_MINER_ID): selector.SelectSelector(
+                        {"options": miners, "mode": "dropdown"}
+                    ),
+                    vol.Optional(CONF_GUIDED_WORKER): selector.SelectSelector(
+                        {"options": worker_options, "mode": "dropdown"}
+                    ),
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "available": str(len(worker_options)),
+                "miners": str(len(miners)),
+            },
+        )
+
+    async def _async_route_guided_step(self, provider_type: str) -> FlowResult:
+        """Hand one plan step to its existing validated provider path."""
+        if provider_type == ENTRY_TYPE_MEMPOOL:
+            return await self.async_step_mempool()
+        if provider_type == ENTRY_TYPE_MINER:
+            return await self.async_step_miner()
+        if provider_type == ENTRY_TYPE_POOL_ACCOUNT:
+            return await self.async_step_ocean()
+        if provider_type == ENTRY_TYPE_ENERGY:
+            return await self.async_step_energy()
+        if provider_type == "workers":
+            return await self.async_step_guided_workers()
+        return self.async_abort(reason="unknown")
+
+    @staticmethod
+    def _guided_step_label(step) -> str:
+        """Return a non-technical summary label for one next action."""
+        if step is None:
+            return "complete"
+        if step.action == "review_existing":
+            return f"review_{step.provider_type}"
+        if step.action == "select_existing":
+            return f"select_{step.provider_type}"
+        return step.provider_type
+
+    def _guided_dependency_entry_id(self, provider_type: str) -> str | None:
+        """Return the explicitly completed provider used by this plan."""
+        plan = getattr(self, "_guided_plan", None)
+        if plan is None:
+            return None
+        return next(
+            (
+                step.completed_entry_id
+                for step in plan.steps
+                if step.provider_type == provider_type
+                and step.status in (SetupStepStatus.COMPLETED, SetupStepStatus.REUSED)
+            ),
+            None,
+        )
 
     async def async_step_miner_no_results(
         self, user_input: dict[str, Any] | None = None
@@ -1043,12 +1392,28 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def _mempool_sources(self) -> list[config_entries.ConfigEntry]:
         """Return configured Mempool entries in deterministic order."""
+        entries = (
+            entry
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL
+        )
+        plan = getattr(self, "_guided_plan", None)
+        current_step = (
+            next(
+                (step for step in plan.steps if step.step_id == plan.current_step_id),
+                None,
+            )
+            if plan is not None
+            else None
+        )
+        if (
+            current_step is not None
+            and current_step.provider_type == ENTRY_TYPE_POOL_ACCOUNT
+        ):
+            selected_id = self._guided_dependency_entry_id(ENTRY_TYPE_MEMPOOL)
+            entries = (entry for entry in entries if entry.entry_id == selected_id)
         return sorted(
-            (
-                entry
-                for entry in self.hass.config_entries.async_entries(DOMAIN)
-                if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL
-            ),
+            entries,
             key=lambda entry: (entry.title, entry.entry_id),
         )
 

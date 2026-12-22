@@ -41,9 +41,35 @@ tariff sources, and assignments before replacement. Reconfigure preserves the
 miner, Mempool, pool-account, or tariff identity and reloads only the changed
 entry. Existing unique IDs and entity IDs are not migrated implicitly.
 
-## Guided setup boundary
+## Guided first-time setup
 
-A future guided setup milestone depends on the accepted multi-entry
-coordination contract in [CONFIG_ENTRY_CONTRACTS.md](CONFIG_ENTRY_CONTRACTS.md).
-Until an officially supported multi-entry mechanism is selected, each
-independent provider must complete through its native one-entry path.
+The first dialog also offers **Guided first-time setup**. The guided flow is a
+coordinator, not a monolithic provider entry. It stores a versioned,
+allow-listed setup plan in Home Assistant storage and can persist only module
+choices, step state, stable entry IDs, and stable provider identities. It never
+stores hosts, URLs, account IDs, form values, or credentials.
+
+The module selector supports Mempool, miners, pool accounts, worker
+assignments, and energy tariffs. Dependencies are expanded deterministically:
+Mempool precedes OCEAN, and workers require a miner and pool account. Loaded
+entries with one suitable identity are reused; multiple suitable entries
+require an explicit selection. Existing unloaded or failed entries are shown as
+blocked rather than bypassed with a duplicate.
+
+Each provider step hands off to the same native one-entry validation and
+creation path used by its independent setup option. A successful
+provider-entry creation ends that Home Assistant flow. Reopening the guided
+setup reconciles the persisted plan with current config entries and offers the
+next action. A canceled provider flow therefore has no provider-side effect.
+Completed entries are retained if a later step fails or is canceled.
+
+Worker assignment is only a manual, explicit action over successfully loaded
+OCEAN worker observations. It uses the existing integration-scoped mapping
+store and allows the relationship to be skipped. Additional miners are added
+one entry at a time through **Add another miner**; no multi-entry background
+write is used.
+
+Home Assistant 2024.12 flow lifecycle remains the boundary: it creates one
+entry per user flow and does not provide a supported atomic multi-entry
+transaction for these paths. The guided plan is the native resume strategy and
+must not be treated as a second provider config entry.

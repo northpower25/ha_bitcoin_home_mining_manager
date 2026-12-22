@@ -20,6 +20,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     DOMAIN,
+    ENTRY_TYPE_COMPLETE,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_OCEAN,
     ENTRY_TYPE_POOL_ACCOUNT,
@@ -279,7 +280,7 @@ async def test_reconfigure_rejects_ocean_account_identity_change(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_guided_setup_is_deferred_until_multi_entry_acceptance(hass) -> None:
+async def test_guided_setup_replaces_deferred_entry_point(hass) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -288,6 +289,11 @@ async def test_guided_setup_is_deferred_until_multi_entry_acceptance(hass) -> No
         for marker, value in result["data_schema"].schema.items()
         if marker.schema == CONF_PROVIDER_TYPE
     )
-    assert "complete" not in selector_config["options"]
+    assert "complete" in selector_config["options"]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_COMPLETE}
+    )
+    assert result["step_id"] == "guided_modules"
 
     assert not hass.config_entries.async_entries(DOMAIN)

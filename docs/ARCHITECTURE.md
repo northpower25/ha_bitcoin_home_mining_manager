@@ -14,6 +14,10 @@
 | `models/` | Define immutable identity, measurement, capability, and error contracts. |
 | `services/aggregation.py` | Pure, internal fleet aggregation helper; currently not registered with Home Assistant. |
 | `services/worker_matching.py` | Persist conservative manual mappings and reconcile provider-specific automatic OCEAN matches. |
+| `models/setup_plan.py` | Define the versioned, typed guided-setup plan and deterministic status values. |
+| `services/setup_inventory.py` | Build a sanitized read-only inventory of provider entries and availability. |
+| `services/setup_planner.py` / `setup_dependencies.py` | Resolve module prerequisites, reusable entries, progress, and the next action. |
+| `services/setup_resume.py` | Persist one allow-listed setup plan in Home Assistant storage and reject malformed/obsolete data. |
 | `adapters/energy/` | Read existing Home Assistant price entities or fixed tariffs without writes or provider API clients. |
 | `coordinators/energy.py` | Serialize event-driven tariff refreshes and bound listener/read lifetime. |
 | `services/energy_*`, `services/tariff_*` | Resolve assignments and compute gap-aware, currency-safe energy and cost results. |
@@ -28,10 +32,12 @@ validation only probes AxeOS identity; Mempool validation only reads the
 documented price endpoint. Config entries persist an explicit `provider_type`,
 while legacy entries with no type continue to resolve as miners.
 
-Multi-entry coordination is a separate milestone. The supported Home
-Assistant 2024.12 flow lifecycle creates one entry per flow. Guided setup must
-not instantiate `ConfigEntry` directly or write unrelated entries through
-private APIs. The flow state and persistence boundary are specified in
+The supported Home Assistant 2024.12 flow lifecycle creates one entry per
+flow. Guided setup coordinates rather than combines those entries. It stores a
+versioned plan, inventories current entry state, and routes exactly one action
+through an existing provider flow. It never instantiates `ConfigEntry` directly
+or writes unrelated entries through private APIs. The flow state and
+persistence boundary are specified in
 [SETUP_FLOW.md](SETUP_FLOW.md) and
 [CONFIG_ENTRY_CONTRACTS.md](CONFIG_ENTRY_CONTRACTS.md).
 
