@@ -85,19 +85,19 @@ class MempoolProvider(BitcoinProvider):
             self._async_cached_get(HASHRATE_ENDPOINT),
         )
         fees, mempool, rewards, tip_hash = await asyncio.gather(
-            self._async_optional_get((
-                FEES_ENDPOINT,
-                FEES_RECOMMENDED_ENDPOINT,
-            )),
+            self._async_optional_get(
+                (
+                    FEES_ENDPOINT,
+                    FEES_RECOMMENDED_ENDPOINT,
+                )
+            ),
             self._async_optional_get(MEMPOOL_ENDPOINT),
             self._async_optional_get(REWARD_STATS_ENDPOINT),
             self._async_optional_get(TIP_HASH_ENDPOINT),
         )
         block = None
         if isinstance(tip_hash, str) and re.fullmatch(r"[0-9a-fA-F]{64}", tip_hash):
-            block = await self._async_optional_get(
-                f"/api/v1/block/{tip_hash.strip()}"
-            )
+            block = await self._async_optional_get(f"/api/v1/block/{tip_hash.strip()}")
         return parse_network(
             height,
             mining,

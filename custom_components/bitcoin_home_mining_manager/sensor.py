@@ -1055,7 +1055,7 @@ class MempoolMetricSensor(CoordinatorEntity, SensorEntity):
             "avg_tx_fee": 0,
             "total_miners_reward": 4,
         }.get(key)
-        if device_class is SensorDeviceClass.TIMESTAMP:
+        if device_class is SensorDeviceClass.TIMESTAMP or key == "latest_block_miner":
             self._attr_state_class = None
         self._attr_unique_id = f"{DOMAIN}:{provider_id}:{key}"
         self._attr_device_info = {
@@ -1105,9 +1105,7 @@ class OceanPoolSensor(CoordinatorEntity, SensorEntity):
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = device_class
         self._attr_suggested_display_precision = (
-            3
-            if key in {"ocean_pool_hashrate", "ocean_network_share"}
-            else None
+            3 if key in {"ocean_pool_hashrate", "ocean_network_share"} else None
         )
         if device_class is SensorDeviceClass.TIMESTAMP:
             self._attr_state_class = None

@@ -1,6 +1,7 @@
 """AxeOS fixture contract tests."""
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -122,8 +123,8 @@ def test_nerdqaxe_optional_telemetry_is_normalized() -> None:
     snapshot = parse_snapshot(payload, parse_identity(payload, "miner.local"))
 
     assert snapshot.frequency.value == 700
-    assert snapshot.voltage.value == 11.48
-    assert snapshot.current.value == 8.95
+    assert snapshot.voltage.value == Decimal("11.48")
+    assert snapshot.current.value == Decimal("8.950")
     assert snapshot.fan_speed_percent.value == 57
     assert snapshot.fan_rpm_2.value == 1920
     assert snapshot.hashrate_1d.value == 5_513_180_000_000

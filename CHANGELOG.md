@@ -9,8 +9,9 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - A native guided first-time setup that inventories and reuses independent
-  provider entries, resolves module dependencies, persists a sanitized plan,
-  and resumes safely after each ordinary one-entry provider flow.
+  provider entries, resolves module dependencies, collects all validated form
+  data in one flow, and creates the independent entries only after final
+  confirmation.
 - Explicit worker-assignment confirmation and additional-miner actions without
   private config-entry registry writes or a monolithic setup entry.
 - Documented native provider-flow state, independent config-entry identities,
@@ -70,6 +71,16 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   automatic mappings become stale instead of being deleted.
 - Config-entry version 2 migration normalizes legacy provider types without
   changing existing entry, device, or entity identities.
+- Mempool fee, mempool-size, reward-statistics, and latest-miner entities,
+  including EH/s and percentage display scaling with bounded precision.
+- OCEAN account and worker hashrates now display as GH/s with bounded
+  precision, while pool hashrate remains EH/s.
+- Additional read-only NerdQAxe-style AxeOS telemetry for hashrate windows,
+  electrical values, dual fans, difficulty counters, firmware diagnostics,
+  WiFi, Stratum connection, and fallback-pool state.
+- Site/group energy assignments and partial, explicitly measured energy cost
+  intervals no longer remain unavailable solely because a full period has
+  not elapsed.
 
 ### Compatibility
 

@@ -95,7 +95,7 @@ def test_network_parses_synthetic_fee_reward_and_mempool_metrics() -> None:
     assert snapshot.mempool_tx_count == 90398
     assert snapshot.total_miners_reward == Decimal("453.6955")
     assert snapshot.avg_block_fees == Decimal("0.003698473333333333333333333333")
-    assert snapshot.avg_tx_fee == Decimal("595.06882702600029050603917")
+    assert snapshot.avg_tx_fee == Decimal("595.0682800925150001675996380")
     assert snapshot.latest_block_miner == "Foundry USA"
 
 

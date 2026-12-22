@@ -62,7 +62,7 @@
       },
       "guided_summary": {
         "data": {"guided_action": "Nächste Aktion"},
-        "description": "{completed} von {total} Einrichtungsaktionen abgeschlossen. Status: {status}. Als Nächstes: {next}. Anbietereinträge werden nur über ihre normalen validierten Flows angelegt.",
+        "description": "{completed} von {total} Einrichtungsaktionen erfasst. Status: {status}. Als Nächstes: {next}. Anbietereinträge werden erst nach der abschließenden Bestätigung angelegt.",
         "title": "Einrichtungsfortschritt"
       },
       "guided_reuse": {

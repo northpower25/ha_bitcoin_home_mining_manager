@@ -31,12 +31,11 @@ bidirectional `via_device` relationships.
 
 ## Multi-entry boundary
 
-Home Assistant 2024.12 config flows create one entry per user flow. Provider
-flows therefore do not use private config-entry constructors or registry
-writes to create unrelated entries in the background. Guided setup coordinates
-these ordinary one-entry flows with an integration storage plan. It hands the
-next step to the normal validated provider path, persists no provider secrets,
-and reconciles the plan after the flow is reopened.
+Ordinary provider flows continue to create one entry. Guided setup reuses each
+provider's validated forms, but keeps the accepted form values only in memory
+until its final confirmation. It then creates the independent entries through
+Home Assistant's config-entry setup API in dependency order. The flow does not
+persist provider secrets in the sanitized setup plan.
 
 The plan is not a config entry and is not authoritative for provider
 operation. A config entry can be reused only after inventory confirms its
@@ -48,4 +47,5 @@ rewrite provider entries.
 
 Options and reconfigure operations validate atomically, update only their own
 entry, and reload only that entry. Cancellation or validation failure performs
-no persistence. Provider setup creates no entry until its final confirmation.
+no persistence. Guided provider setup creates no entry until its final confirmation; ordinary
+provider flows retain their one-entry confirmation behavior.

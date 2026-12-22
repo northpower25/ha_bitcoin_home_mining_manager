@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -126,7 +127,6 @@ from .services.setup_planner import (
     mark_step_completed,
     mark_step_in_progress,
     mark_step_skipped,
-    next_step,
     reconcile_setup_plan,
     select_existing_entry,
 )
@@ -260,7 +260,9 @@ def _validate_energy_source(
 
 
 def _validate_energy_assignment(
-    hass: HomeAssistant, user_input: dict[str, Any]
+    hass: HomeAssistant,
+    user_input: dict[str, Any],
+    additional_miner_ids: set[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Normalize one deterministic tariff assignment."""
     errors: dict[str, str] = {}
@@ -284,6 +286,7 @@ def _validate_energy_assignment(
             if _provider_type(entry.data) == ENTRY_TYPE_MINER
             and isinstance(entry.data.get(CONF_MINER_ID), str)
         }
+        configured.update(additional_miner_ids or ())
         if not miners and target:
             miners = [target]
         if not miners:
@@ -350,6 +353,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if selected:
                 plan = create_setup_plan(selected, inventory_entries(self.hass))
+                self._guided_pending_entries = {}
                 await SetupPlanStore(self.hass).async_save(plan)
                 self._guided_plan = plan
                 return await self.async_step_guided_summary()
@@ -385,24 +389,26 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Show reconciled progress and safely route the next one-entry action."""
         plan: SetupPlan = self._guided_plan
-        step = next_step(plan)
+        step = self._next_guided_step()
         errors: dict[str, str] = {}
         if user_input is not None:
             action = user_input[CONF_GUIDED_ACTION]
             if action == "restart":
                 await SetupPlanStore(self.hass).async_clear()
+                self._guided_pending_entries = {}
                 return await self.async_step_guided_modules()
             if action == "finish":
                 if step is not None:
                     errors["base"] = "guided_incomplete"
                 else:
+                    await self._async_finalize_guided_entries()
                     await SetupPlanStore(self.hass).async_clear()
                     return self.async_abort(reason="guided_setup_complete")
             elif action == "add_miner":
                 plan = add_miner_step(plan, inventory_entries(self.hass))
                 self._guided_plan = plan
                 await SetupPlanStore(self.hass).async_save(plan)
-                step = next_step(plan)
+                step = self._next_guided_step()
             if action in ("continue", "add_miner") and step is not None and not errors:
                 if step.action == "select_existing":
                     return await self.async_step_guided_reuse()
@@ -413,7 +419,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._guided_plan = plan
                     await SetupPlanStore(self.hass).async_save(plan)
                     return await self._async_route_guided_step(step.provider_type)
-        completed = sum(
+        completed = len(getattr(self, "_guided_pending_entries", {})) + sum(
             item.status
             in (
                 SetupStepStatus.COMPLETED,
@@ -450,12 +456,30 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
+    def _next_guided_step(self):
+        """Return the first plan step not collected in this flow."""
+        pending = getattr(self, "_guided_pending_entries", {})
+        return next(
+            (
+                step
+                for step in self._guided_plan.steps
+                if step.status
+                not in (
+                    SetupStepStatus.COMPLETED,
+                    SetupStepStatus.REUSED,
+                    SetupStepStatus.SKIPPED,
+                )
+                and step.step_id not in pending
+            ),
+            None,
+        )
+
     async def async_step_guided_reuse(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Require an explicit choice when several existing sources are suitable."""
         plan = self._guided_plan
-        step = next_step(plan)
+        step = self._next_guided_step()
         if step is None or step.action != "select_existing":
             return await self.async_step_guided_summary()
         entries = {
@@ -646,8 +670,83 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
+    async def _async_create_provider_entry(
+        self,
+        *,
+        title: str,
+        data: dict[str, Any],
+        options: dict[str, Any] | None = None,
+    ) -> FlowResult:
+        """Defer a validated guided entry until final confirmation."""
+        plan = getattr(self, "_guided_plan", None)
+        step_id = getattr(plan, "current_step_id", None) if plan is not None else None
+        if step_id is None:
+            return self.async_create_entry(
+                title=title, data=data, options=options or {}
+            )
+        pending = getattr(self, "_guided_pending_entries", None)
+        if pending is None:
+            pending = {}
+            self._guided_pending_entries = pending
+        pending[step_id] = {
+            "title": title,
+            "data": data,
+            "options": options or {},
+        }
+        return await self.async_step_guided_summary()
+
+    async def _async_finalize_guided_entries(self) -> None:
+        """Create all collected entries in dependency order."""
+        pending = getattr(self, "_guided_pending_entries", {})
+        if not pending:
+            return
+        created: dict[str, str] = {}
+        provider_order = {
+            ENTRY_TYPE_MEMPOOL: 0,
+            ENTRY_TYPE_MINER: 1,
+            ENTRY_TYPE_POOL_ACCOUNT: 2,
+            ENTRY_TYPE_ENERGY: 3,
+            "workers": 4,
+        }
+        ordered = sorted(
+            pending.items(),
+            key=lambda item: provider_order[
+                item[1]["data"].get(CONF_PROVIDER_TYPE, "workers")
+            ],
+        )
+        for _step_id, value in ordered:
+            data = dict(value["data"])
+            if data.get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_POOL_ACCOUNT:
+                pending_source = data.get(CONF_OCEAN_MEMPOOL_ENTRY_ID)
+                if pending_source in created:
+                    data[CONF_OCEAN_MEMPOOL_ENTRY_ID] = created[pending_source]
+            entry = config_entries.ConfigEntry(
+                data=data,
+                discovery_keys=MappingProxyType({}),
+                domain=DOMAIN,
+                minor_version=1,
+                options=value["options"],
+                source=config_entries.SOURCE_USER,
+                title=value["title"],
+                unique_id=data.get(CONF_PROVIDER_INSTANCE_ID, data.get(CONF_MINER_ID)),
+                version=2,
+            )
+            await self.hass.config_entries.async_add(entry)
+            if data.get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_MEMPOOL:
+                created["__guided_pending_mempool__"] = entry.entry_id
+
     async def _async_route_guided_step(self, provider_type: str) -> FlowResult:
         """Hand one plan step to its existing validated provider path."""
+        if provider_type == "workers" and any(
+            item["data"].get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_POOL_ACCOUNT
+            for item in getattr(self, "_guided_pending_entries", {}).values()
+        ):
+            plan = mark_step_skipped(
+                self._guided_plan, self._guided_plan.current_step_id or ""
+            )
+            self._guided_plan = plan
+            await SetupPlanStore(self.hass).async_save(plan)
+            return await self.async_step_guided_summary()
         if provider_type == ENTRY_TYPE_MEMPOOL:
             return await self.async_step_mempool()
         if provider_type == ENTRY_TYPE_MINER:
@@ -718,7 +817,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 host = str(user_input[CONF_HOST])
                 await self.async_set_unique_id(snapshot.identity.miner_id)
                 await self._async_abort_if_unique_id_configured()
-                return self.async_create_entry(
+                return await self._async_create_provider_entry(
                     title=_entry_title(snapshot.identity),
                     data=_identity_data(host, snapshot.identity),
                 )
@@ -789,7 +888,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="unknown")
             await self.async_set_unique_id(result.snapshot.identity.miner_id)
             await self._async_abort_if_unique_id_configured()
-            return self.async_create_entry(
+            return await self._async_create_provider_entry(
                 title=_entry_title(result.snapshot.identity),
                 data=_identity_data(result.host, result.snapshot.identity),
             )
@@ -854,7 +953,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(provider.provider_instance_id)
             await self._async_abort_if_unique_id_configured()
             _LOGGER.debug("Creating %s config entry", ENTRY_TYPE_MEMPOOL)
-            return self.async_create_entry(
+            return await self._async_create_provider_entry(
                 title=f"Mempool ({urlsplit(normalized).netloc})",
                 data={
                     CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
@@ -1002,7 +1101,9 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Select one deterministic assignment scope for the tariff."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            validated, errors = _validate_energy_assignment(self.hass, user_input)
+            validated, errors = _validate_energy_assignment(
+                self.hass, user_input, self._pending_miner_ids()
+            )
             if not errors:
                 self._energy_profile.update(validated)
                 return await self.async_step_energy_review()
@@ -1012,6 +1113,13 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if _provider_type(entry.data) == ENTRY_TYPE_MINER
             and entry.data.get(CONF_MINER_ID)
         ]
+        configured_ids = {
+            option["value"] for option in miner_options if "value" in option
+        }
+        miner_options.extend(
+            {"value": miner_id, "label": miner_id}
+            for miner_id in self._pending_miner_ids() - configured_ids
+        )
         values = self._energy_profile
         if user_input is not None:
             values = {**values, **user_input}
@@ -1062,6 +1170,15 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    def _pending_miner_ids(self) -> set[str]:
+        """Return validated miners collected for deferred setup."""
+        return {
+            str(item["data"][CONF_MINER_ID])
+            for item in getattr(self, "_guided_pending_entries", {}).values()
+            if item["data"].get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_MINER
+            and item["data"].get(CONF_MINER_ID)
+        }
+
     async def async_step_energy_review(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -1110,7 +1227,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_TARIFF_ID: tariff_id,
                 CONF_TARIFF_ENABLED: bool(profile.get(CONF_TARIFF_ENABLED, True)),
             }
-            return self.async_create_entry(
+            return await self._async_create_provider_entry(
                 title=str(profile[CONF_TARIFF_NAME]),
                 data=data,
                 options={},
@@ -1321,7 +1438,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ocean_id = _ocean_account_provider_id(account_id)
         await self.async_set_unique_id(ocean_id)
         await self._async_abort_if_unique_id_configured()
-        return self.async_create_entry(
+        return await self._async_create_provider_entry(
             title=f"OCEAN account ({ocean_id[-8:]})",
             data={
                 CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
@@ -1455,10 +1572,24 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ):
             selected_id = self._guided_dependency_entry_id(ENTRY_TYPE_MEMPOOL)
             entries = (entry for entry in entries if entry.entry_id == selected_id)
-        return sorted(
-            entries,
-            key=lambda entry: (entry.title, entry.entry_id),
+        sources = list(
+            sorted(
+                entries,
+                key=lambda entry: (entry.title, entry.entry_id),
+            )
         )
+        if any(
+            item["data"].get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_MEMPOOL
+            for item in getattr(self, "_guided_pending_entries", {}).values()
+        ):
+            sources.append(
+                SimpleNamespace(
+                    entry_id="__guided_pending_mempool__",
+                    title="New Mempool source",
+                    data={CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL},
+                )
+            )
+        return sources
 
     @staticmethod
     def _ocean_source_schema(

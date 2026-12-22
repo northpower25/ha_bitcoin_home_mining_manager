@@ -63,28 +63,7 @@ def _entry() -> MockConfigEntry:
     )
 
 
-def _mock_endpoints(aioclient_mock, network_response: object = None) -> None:
-    aioclient_mock.get(f"{BASE_URL}/api/v1/prices", json=_fixture("prices.json"))
-    aioclient_mock.get(
-        f"{BASE_URL}/api/blocks/tip/height",
-        text=str(_fixture("height.json")),
-        headers={"Content-Type": "text/plain"},
-    )
-    if network_response is None:
-        aioclient_mock.get(
-            f"{BASE_URL}/api/v1/mining/hashrate/3d",
-            json=_fixture("mining_hashrate_3d.json"),
-        )
-    else:
-        aioclient_mock.get(
-            f"{BASE_URL}/api/v1/mining/hashrate/3d",
-            text=network_response,
-            headers={"Content-Type": "application/json"},
-        )
-    aioclient_mock.get(
-        f"{BASE_URL}/api/v1/difficulty-adjustment",
-        json=_fixture("difficulty_adjustment.json"),
-    )
+def _mock_optional_network_endpoints(aioclient_mock) -> None:
     aioclient_mock.get(
         f"{BASE_URL}/api/v1/fees/precise",
         json={
@@ -112,6 +91,31 @@ def _mock_endpoints(aioclient_mock, network_response: object = None) -> None:
         f"{BASE_URL}/api/v1/block/{tip_hash}",
         json={"extras": {"pool": {"name": "Foundry USA"}}},
     )
+
+
+def _mock_endpoints(aioclient_mock, network_response: object = None) -> None:
+    aioclient_mock.get(f"{BASE_URL}/api/v1/prices", json=_fixture("prices.json"))
+    aioclient_mock.get(
+        f"{BASE_URL}/api/blocks/tip/height",
+        text=str(_fixture("height.json")),
+        headers={"Content-Type": "text/plain"},
+    )
+    if network_response is None:
+        aioclient_mock.get(
+            f"{BASE_URL}/api/v1/mining/hashrate/3d",
+            json=_fixture("mining_hashrate_3d.json"),
+        )
+    else:
+        aioclient_mock.get(
+            f"{BASE_URL}/api/v1/mining/hashrate/3d",
+            text=network_response,
+            headers={"Content-Type": "application/json"},
+        )
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/difficulty-adjustment",
+        json=_fixture("difficulty_adjustment.json"),
+    )
+    _mock_optional_network_endpoints(aioclient_mock)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -168,12 +172,13 @@ async def test_mempool_lifecycle_entities_and_diagnostics(hass, aioclient_mock) 
         entity for entity in entities if entity.unique_id.endswith(":network_hashrate")
     )
     network_state = hass.states.get(network_hashrate.entity_id)
-    assert network_state.state == "420.000"
+    assert network_state.state == "420"
     assert network_state.attributes["unit_of_measurement"] == "EH/s"
     progress = next(
         entity for entity in entities if entity.unique_id.endswith(":retarget_progress")
     )
-    assert hass.states.get(progress.entity_id).state == "42.500"
+    progress_state = hass.states.get(progress.entity_id)
+    assert progress_state.state == "42.5"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.data[DOMAIN].entries
@@ -311,6 +316,7 @@ async def test_price_protocol_failure_loads_without_retry_loop(
         f"{BASE_URL}/api/v1/difficulty-adjustment",
         json=_fixture("difficulty_adjustment.json"),
     )
+    _mock_optional_network_endpoints(aioclient_mock)
     entry = _entry()
     entry.add_to_hass(hass)
 

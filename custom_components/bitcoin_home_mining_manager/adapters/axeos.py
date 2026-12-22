@@ -399,9 +399,7 @@ def _numeric_measurement(
     decimal_value = Decimal(str(number))
     if not decimal_value.is_finite():
         raise MinerInvalidDataError(f"{source_id} must be finite")
-    if (unit_from, unit_to) == ("mV", "V"):
-        decimal_value /= 1000
-    elif (unit_from, unit_to) == ("mA", "A"):
+    if (unit_from, unit_to) in {("mV", "V"), ("mA", "A")}:
         decimal_value /= 1000
     elif unit_from != unit_to:
         decimal_value = convert_unit(decimal_value, unit_from, unit_to)

@@ -62,7 +62,7 @@
       },
       "guided_summary": {
         "data": {"guided_action": "Next action"},
-        "description": "{completed} of {total} setup actions complete. Status: {status}. Next: {next}. Provider entries are created only through their normal validated flows.",
+        "description": "{completed} of {total} setup actions collected. Status: {status}. Next: {next}. Provider entries are created only after final confirmation.",
         "title": "Setup progress"
       },
       "guided_reuse": {
