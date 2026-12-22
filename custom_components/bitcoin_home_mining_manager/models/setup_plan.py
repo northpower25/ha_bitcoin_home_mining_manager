@@ -8,6 +8,12 @@ from enum import StrEnum
 from typing import Any
 
 SETUP_PLAN_SCHEMA_VERSION = 1
+_PLAN_PROVIDER_TYPES = frozenset(
+    ("mempool", "miner", "pool_account", "workers", "energy")
+)
+_PLAN_ACTIONS = frozenset(
+    ("configure", "assign", "reuse_existing", "select_existing", "review_existing")
+)
 
 
 class SetupModule(StrEnum):
@@ -55,6 +61,7 @@ class SetupPlanStep:
     error_code: str | None = None
     completed_entry_id: str | None = None
     candidate_entry_ids: tuple[str, ...] = ()
+    baseline_entry_ids: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize only allow-listed plan fields."""
@@ -68,21 +75,35 @@ class SetupPlanStep:
             "error_code": self.error_code,
             "completed_entry_id": self.completed_entry_id,
             "candidate_entry_ids": list(self.candidate_entry_ids),
+            "baseline_entry_ids": list(self.baseline_entry_ids),
         }
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> SetupPlanStep:
         """Restore and validate one allow-listed step."""
+        step_id = str(value["step_id"])
+        provider_type = str(value["provider_type"])
+        action = str(value["action"])
+        if not step_id or provider_type not in _PLAN_PROVIDER_TYPES:
+            raise ValueError("invalid setup plan step identity")
+        if action not in _PLAN_ACTIONS:
+            raise ValueError("invalid setup plan action")
+        dependencies = _string_tuple(value.get("dependencies", ()))
+        if any(dependency not in _PLAN_PROVIDER_TYPES for dependency in dependencies):
+            raise ValueError("invalid setup plan dependency")
+        candidate_entry_ids = _string_tuple(value.get("candidate_entry_ids", ()))
+        baseline_entry_ids = _string_tuple(value.get("baseline_entry_ids", ()))
         return cls(
-            step_id=str(value["step_id"]),
-            provider_type=str(value["provider_type"]),
-            action=str(value["action"]),
+            step_id=step_id,
+            provider_type=provider_type,
+            action=action,
             target_identity=_optional_string(value.get("target_identity")),
-            dependencies=_string_tuple(value.get("dependencies", ())),
+            dependencies=dependencies,
             status=SetupStepStatus(value["status"]),
             error_code=_optional_string(value.get("error_code")),
             completed_entry_id=_optional_string(value.get("completed_entry_id")),
-            candidate_entry_ids=_string_tuple(value.get("candidate_entry_ids", ())),
+            candidate_entry_ids=candidate_entry_ids,
+            baseline_entry_ids=baseline_entry_ids,
         )
 
 
@@ -118,18 +139,25 @@ class SetupPlan:
         version = int(value["schema_version"])
         if version != SETUP_PLAN_SCHEMA_VERSION:
             raise ValueError("unsupported setup plan schema")
+        steps = tuple(SetupPlanStep.from_dict(step) for step in value.get("steps", ()))
+        selected_modules = tuple(
+            SetupModule(module) for module in value["selected_modules"]
+        )
+        if not selected_modules or len({step.step_id for step in steps}) != len(steps):
+            raise ValueError("invalid setup plan structure")
+        current_step_id = _optional_string(value.get("current_step_id"))
+        if current_step_id is not None and current_step_id not in {
+            step.step_id for step in steps
+        }:
+            raise ValueError("invalid current setup step")
         return cls(
             plan_id=str(value["plan_id"]),
             schema_version=version,
             created_at=_parse_datetime(value["created_at"]),
             updated_at=_parse_datetime(value["updated_at"]),
-            selected_modules=tuple(
-                SetupModule(module) for module in value["selected_modules"]
-            ),
-            steps=tuple(
-                SetupPlanStep.from_dict(step) for step in value.get("steps", ())
-            ),
-            current_step_id=_optional_string(value.get("current_step_id")),
+            selected_modules=selected_modules,
+            steps=steps,
+            current_step_id=current_step_id,
             completion_status=SetupCompletionStatus(value["completion_status"]),
         )
 

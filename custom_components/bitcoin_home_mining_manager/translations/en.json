@@ -23,6 +23,7 @@
       "guided_blocked": "Resolve the existing provider error before continuing.",
       "incomplete_worker_mapping": "Select both a miner and a worker, or leave both empty.",
       "worker_already_assigned": "This worker already has a manual miner assignment.",
+      "worker_assignment_conflict": "This miner already has a different manual worker assignment.",
       "worker_assignment_unavailable": "Load the pool account and refresh its workers before assigning one.",
       "invalid_tariff_name": "Enter a tariff name.",
       "invalid_price": "Enter a finite numeric price.",

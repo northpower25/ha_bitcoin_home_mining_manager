@@ -106,6 +106,7 @@ def reconcile_setup_plan(
 ) -> SetupPlan:
     """Reconstruct progress from durable entries after a flow interruption."""
     known_ids = {entry.entry_id for entry in inventory}
+    inventory_by_id = {entry.entry_id: entry for entry in inventory}
     changed: list[SetupPlanStep] = []
     reusable_by_provider = {
         provider: entries_for_provider(inventory, provider)
@@ -118,7 +119,11 @@ def reconcile_setup_plan(
         if entry_id is not None and entry_id not in known_ids:
             status = SetupStepStatus.BLOCKED
             error_code = "completed_entry_missing"
-        elif entry_id is not None and status in TERMINAL_STATUSES:
+        elif entry_id is not None and not inventory_by_id[entry_id].reusable:
+            status = SetupStepStatus.BLOCKED
+            error_code = "completed_entry_unavailable"
+        elif status in TERMINAL_STATUSES:
+            changed.append(step)
             continue
         elif status in (
             SetupStepStatus.PENDING,
@@ -126,32 +131,61 @@ def reconcile_setup_plan(
             SetupStepStatus.BLOCKED,
             SetupStepStatus.FAILED,
         ):
-            reusable = tuple(
+            eligible = tuple(
                 item
                 for item in reusable_by_provider[step.provider_type]
-                if item.reusable
+                if item.reusable and item.entry_id not in step.baseline_entry_ids
             )
-            if len(reusable) == 1 and step.action != "select_existing":
-                selected = reusable[0]
+            if len(eligible) == 1 and step.action != "select_existing":
+                selected = eligible[0]
                 status = SetupStepStatus.REUSED
                 entry_id = selected.entry_id
                 error_code = None
-            elif len(reusable) > 1:
+            elif len(eligible) > 1:
                 status = SetupStepStatus.PENDING
                 step = replace(
                     step,
                     action="select_existing",
-                    candidate_entry_ids=tuple(item.entry_id for item in reusable),
+                    candidate_entry_ids=tuple(item.entry_id for item in eligible),
                 )
                 entry_id = None
                 error_code = None
+            elif step.action == "select_existing":
+                status = SetupStepStatus.PENDING
+                if len(eligible) == 1:
+                    selected = eligible[0]
+                    status = SetupStepStatus.REUSED
+                    entry_id = selected.entry_id
+                    error_code = None
+                    step = replace(
+                        step,
+                        action="reuse_existing",
+                        candidate_entry_ids=(selected.entry_id,),
+                    )
+                elif eligible:
+                    step = replace(
+                        step,
+                        candidate_entry_ids=tuple(item.entry_id for item in eligible),
+                    )
+                else:
+                    step = replace(
+                        step,
+                        action="configure",
+                        candidate_entry_ids=(),
+                    )
+                    entry_id = None
+                    error_code = None
             elif status is SetupStepStatus.IN_PROGRESS:
                 status = SetupStepStatus.PENDING
                 error_code = None
             elif status in (SetupStepStatus.BLOCKED, SetupStepStatus.FAILED):
-                status = SetupStepStatus.PENDING
-                step = replace(step, action="configure")
-                error_code = None
+                if reusable_by_provider[step.provider_type]:
+                    status = SetupStepStatus.BLOCKED
+                    error_code = "existing_entry_unavailable"
+                else:
+                    status = SetupStepStatus.PENDING
+                    step = replace(step, action="configure")
+                    error_code = None
         changed.append(
             replace(
                 step,
@@ -236,22 +270,27 @@ def mark_step_skipped(
     return _refresh_plan(replace(plan, steps=steps), now=now)
 
 
-def add_miner_step(plan: SetupPlan, *, now: datetime | None = None) -> SetupPlan:
+def add_miner_step(
+    plan: SetupPlan,
+    inventory: tuple[InventoryEntry, ...],
+    *,
+    now: datetime | None = None,
+) -> SetupPlan:
     """Append one explicit additional-miner action without duplicating identities."""
-    ordinal = 1 + sum(
-        step.provider_type == ENTRY_TYPE_MINER for step in plan.steps
-    )
+    ordinal = 1 + sum(step.provider_type == ENTRY_TYPE_MINER for step in plan.steps)
     step = SetupPlanStep(
         step_id=f"{ENTRY_TYPE_MINER}-{ordinal}",
         provider_type=ENTRY_TYPE_MINER,
         action="configure",
+        baseline_entry_ids=tuple(
+            entry.entry_id
+            for entry in entries_for_provider(inventory, ENTRY_TYPE_MINER)
+        ),
     )
     return _refresh_plan(replace(plan, steps=(*plan.steps, step)), now=now)
 
 
-def complete_setup_plan(
-    plan: SetupPlan, *, now: datetime | None = None
-) -> SetupPlan:
+def complete_setup_plan(plan: SetupPlan, *, now: datetime | None = None) -> SetupPlan:
     """Finalize only when every plan step is terminal."""
     if any(step.status not in TERMINAL_STATUSES for step in plan.steps):
         raise ValueError("setup plan has incomplete steps")
@@ -269,18 +308,13 @@ def next_step(plan: SetupPlan) -> SetupPlanStep | None:
     )
 
 
-def _refresh_plan(
-    plan: SetupPlan, *, now: datetime | None = None
-) -> SetupPlan:
+def _refresh_plan(plan: SetupPlan, *, now: datetime | None = None) -> SetupPlan:
     timestamp = now or datetime.now(UTC)
     step = next_step(plan)
     statuses = {item.status for item in plan.steps}
     if all(item.status in TERMINAL_STATUSES for item in plan.steps):
         completion = SetupCompletionStatus.COMPLETED
-    elif (
-        SetupStepStatus.FAILED in statuses
-        or SetupStepStatus.BLOCKED in statuses
-    ):
+    elif SetupStepStatus.FAILED in statuses or SetupStepStatus.BLOCKED in statuses:
         completion = SetupCompletionStatus.PARTIAL
     elif SetupStepStatus.IN_PROGRESS in statuses:
         completion = SetupCompletionStatus.IN_PROGRESS
@@ -297,14 +331,16 @@ def _refresh_plan(
 
 
 def _provider_types(plan: SetupPlan) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(
-        provider
-        for provider in (
-            ENTRY_TYPE_MEMPOOL,
-            ENTRY_TYPE_MINER,
-            ENTRY_TYPE_POOL_ACCOUNT,
-            "workers",
-            ENTRY_TYPE_ENERGY,
+    return tuple(
+        dict.fromkeys(
+            provider
+            for provider in (
+                ENTRY_TYPE_MEMPOOL,
+                ENTRY_TYPE_MINER,
+                ENTRY_TYPE_POOL_ACCOUNT,
+                "workers",
+                ENTRY_TYPE_ENERGY,
+            )
+            if any(step.provider_type == provider for step in plan.steps)
         )
-        if any(step.provider_type == provider for step in plan.steps)
-    ))
+    )

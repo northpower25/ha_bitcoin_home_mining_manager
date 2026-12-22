@@ -24,6 +24,7 @@
       ,"guided_blocked": "Behebe zuerst den Fehler des vorhandenen Anbieters."
       ,"incomplete_worker_mapping": "Wähle Miner und Worker gemeinsam aus oder lasse beide Felder leer."
       ,"worker_already_assigned": "Dieser Worker ist bereits manuell einem Miner zugeordnet."
+      ,"worker_assignment_conflict": "Dieser Miner hat bereits eine andere manuelle Worker-Zuordnung."
       ,"worker_assignment_unavailable": "Lade das Pool-Konto und aktualisiere die Worker vor der Zuordnung."
       ,"invalid_discovery_network": "Gib ein privates IPv4-Netz mit höchstens 254 Hosts ein."
       ,"no_miners_found": "Kein unterstützter Miner hat geantwortet. Korrigiere das Netz oder verwende die manuelle Eingabe."

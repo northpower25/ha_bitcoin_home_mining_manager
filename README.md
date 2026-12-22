@@ -11,7 +11,7 @@ AxeOS-style miners through `/api/system/info`.
 ## Features
 
 - Multi-step UI setup with independent Mempool, Home Miner, pool-account, and
-  energy paths
+  energy paths, plus a resumable guided first-time setup
 - Provider-specific host/URL validation and stable duplicate checks
 - Multiple independently polled config entries
 - Configurable 5–300 second polling interval (30 seconds by default)
@@ -63,9 +63,11 @@ Mining Manager**, and restart Home Assistant. Alternatively, copy
 `custom_components` directory. See [installation.md](docs/installation.md).
 
 Then open **Settings > Devices & services > Add integration**, search for
-**Bitcoin Home Mining Manager**, and select **Home Miner**, **Bitcoin network
-/ Mempool**, **OCEAN mining pool**, or **Electricity tariff and energy
-management**. After a Mempool source exists, select **OCEAN mining pool**.
+**Bitcoin Home Mining Manager**, and select **Guided first-time setup** or one
+of **Home Miner**, **Bitcoin network / Mempool**, **OCEAN mining pool**, and
+**Electricity tariff and energy management**. Guided setup inventories
+existing entries and resumes after each ordinary one-entry provider flow.
+It never creates unrelated entries in the background.
 Miner setup only asks for and probes the trusted local host or IP
 address. Mempool setup independently validates a base URL and selected
 currencies; it does not require a miner.
@@ -97,6 +99,8 @@ contains the corresponding field. No fleet or control entities are registered.
 - [M04 energy entity contract](docs/providers/ENERGY_ENTITY_CONTRACT.md)
 - [M04 test report](docs/M04_TEST_REPORT.md)
 - [Native setup flow](docs/SETUP_FLOW.md)
+- [Guided setup implementation](docs/GUIDED_SETUP_IMPLEMENTATION.md)
+- [Guided setup test report](docs/GUIDED_SETUP_TEST_REPORT.md)
 - [Config-entry contracts](docs/CONFIG_ENTRY_CONTRACTS.md)
 - [M02 OCEAN Phase-A contract report](docs/M02_PHASE_A_CONTRACT_REPORT.md)
 - [M02 OCEAN API issue supplement](docs/M02_OCEAN_ISSUE_SUPPLEMENT.md)

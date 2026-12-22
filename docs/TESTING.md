@@ -5,9 +5,10 @@
 The config-flow tests exercise each independent provider path, duplicate
 checks, field-level validation failures, options persistence, and
 provider-specific reconfiguration. HTTP and state observations use offline
-fixtures only. Guided multi-entry setup is outside the current foundation test
-matrix and remains deferred until the supported coordination design is
-accepted.
+fixtures only. Guided setup tests cover module prerequisites, existing-entry
+inventory decisions, explicit reuse selection, plan serialization, interrupted
+flow reconciliation, blocked entries, and safe cancellation. They do not
+simulate an unsupported atomic multi-entry transaction.
 
 The exact project targets are Home Assistant 2024.12.0 or newer and Python 3.13
 or newer. A local test run must report its exact installed versions; synthetic
@@ -53,6 +54,8 @@ The tests cover:
 - Fleet aggregation and weighted efficiency calculations.
 - Home Assistant user flow, duplicate config entry, connection failure, and
   invalid polling-option handling.
+- Guided setup module selection, dependency order, explicit multi-source reuse,
+  additional-miner steps, missing-entry detection, and restart behavior.
 - Home Assistant setup, sensor/binary-sensor creation, reload, and unload.
 - Coordinator timeout classification, recovery, and invalid intervals.
 - Diagnostics exclusion of host, pool, wallet, and raw provider data.

@@ -8,6 +8,11 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A native guided first-time setup that inventories and reuses independent
+  provider entries, resolves module dependencies, persists a sanitized plan,
+  and resumes safely after each ordinary one-entry provider flow.
+- Explicit worker-assignment confirmation and additional-miner actions without
+  private config-entry registry writes or a monolithic setup entry.
 - Documented native provider-flow state, independent config-entry identities,
   and the Home Assistant 2024.12 one-entry-per-flow boundary.
 - Provider-specific energy reconfiguration and shared setup/options validation

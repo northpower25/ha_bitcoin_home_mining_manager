@@ -397,7 +397,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await SetupPlanStore(self.hass).async_clear()
                     return self.async_abort(reason="guided_setup_complete")
             elif action == "add_miner":
-                plan = add_miner_step(plan)
+                plan = add_miner_step(plan, inventory_entries(self.hass))
                 self._guided_plan = plan
                 await SetupPlanStore(self.hass).async_save(plan)
                 step = next_step(plan)
@@ -473,9 +473,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="guided_reuse",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_GUIDED_REUSE_ENTRY
-                    ): selector.SelectSelector(
+                    vol.Required(CONF_GUIDED_REUSE_ENTRY): selector.SelectSelector(
                         {
                             "options": [
                                 {
@@ -560,6 +558,15 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
                 if conflict is not None:
                     errors[CONF_GUIDED_WORKER] = "worker_already_assigned"
+                elif any(
+                    mapping.miner_id == miner_id
+                    and mapping.pool_id == "ocean"
+                    and mapping.account_id == account_id
+                    and mapping.worker_id != worker_id
+                    and mapping.source is WorkerMappingSource.MANUAL
+                    for mapping in integration.mappings.mappings
+                ):
+                    errors[CONF_WORKER_MINER_ID] = "worker_assignment_conflict"
                 else:
                     await integration.mappings.async_set_manual(
                         WorkerMapping(

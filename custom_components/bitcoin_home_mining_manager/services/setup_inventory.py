@@ -11,7 +11,6 @@ from homeassistant.core import HomeAssistant
 from ..const import (
     CONF_ENTRY_TYPE,
     CONF_MINER_ID,
-    CONF_OCEAN_ACCOUNT_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_TARIFF_ID,
     DOMAIN,
@@ -55,7 +54,10 @@ def inventory_entries(hass: HomeAssistant) -> tuple[InventoryEntry, ...]:
     """Inventory integration entries without exposing connection data."""
     return tuple(
         sorted(
-            (_inventory_entry(entry) for entry in hass.config_entries.async_entries(DOMAIN)),
+            (
+                _inventory_entry(entry)
+                for entry in hass.config_entries.async_entries(DOMAIN)
+            ),
             key=lambda item: (item.provider_type, item.display_name, item.entry_id),
         )
     )
@@ -65,11 +67,7 @@ def entries_for_provider(
     inventory: tuple[InventoryEntry, ...], provider_type: str
 ) -> tuple[InventoryEntry, ...]:
     """Return entries for one normalized provider identity."""
-    return tuple(
-        entry
-        for entry in inventory
-        if entry.provider_type == provider_type
-    )
+    return tuple(entry for entry in inventory if entry.provider_type == provider_type)
 
 
 def _inventory_entry(entry: ConfigEntry) -> InventoryEntry:
