@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "Diese Datenquelle ist bereits konfiguriert.",
+      "guided_setup_deferred": "Die geführte Einrichtung ist bis zur Abnahme der Multi-Entry-Architektur nicht verfügbar.",
       "mempool_required": "Konfiguriere vor OCEAN eine Mempool-Datenquelle.",
       "reconfigure_successful": "Die Datenquelle wurde aktualisiert.",
       "unknown": "Ein unerwarteter Fehler ist aufgetreten."
@@ -11,6 +12,7 @@
       "invalid_currency": "Wähle mindestens eine unterstützte Währung.",
       "invalid_url": "Gib eine absolute HTTP- oder HTTPS-Mempool-URL ein.",
       "identity_conflict": "Der Host identifiziert einen anderen Miner.",
+      "account_identity_conflict": "Die bestehende OCEAN-Identität ist an ein anderes Konto gebunden.",
       "invalid_account_id": "Gib eine nicht leere, getrimmte OCEAN-Konto- oder Wallet-Kennung ein.",
       "unknown_source": "Wähle eine konfigurierte Mempool-Datenquelle.",
       "invalid_response": "Der Miner hat eine ungültige Antwort geliefert.",
@@ -25,6 +27,8 @@
       ,"invalid_interval_entity": "Die Entität liefert keine validierte Intervallliste."
       ,"missing_assignment_target": "Gib ein Ziel für diese Zuordnung ein."
       ,"fallback_price_required": "Aktiviere den Fallback nur mit einem expliziten Preis."
+      ,"invalid_max_data_age": "Wähle ein maximales Datenalter von 1 bis 86400 Sekunden."
+      ,"unknown_miner": "Wähle einen konfigurierten Miner aus."
     },
     "step": {
       "reconfigure": {
@@ -83,7 +87,8 @@
         "data": {
           "tariff_name": "Tarifname",
           "tariff_type": "Tarifart",
-          "tariff_currency": "Währung"
+          "tariff_currency": "Währung",
+          "tariff_enabled": "Tarif aktiviert"
         },
         "description": "Lege einen schreibgeschützten Stromtarif ohne externe Anbieter-API an.",
         "title": "Stromtarif und Energieverwaltung hinzufügen"
@@ -181,8 +186,7 @@
         "miner": "Home Miner",
         "mempool": "Bitcoin-Netzwerk / Mempool",
         "pool_account": "OCEAN-Mining-Pool",
-        "energy": "Stromtarif und Energieverwaltung",
-        "complete": "Vollständige Einrichtung"
+        "energy": "Stromtarif und Energieverwaltung"
       }
     },
     "tariff_type": {
@@ -216,6 +220,9 @@
       ,"invalid_price": "Gib einen endlichen numerischen Preis ein."
       ,"energy_entity_unavailable": "Die ausgewählte Preisentität ist nicht verfügbar."
       ,"fallback_price_required": "Aktiviere den Fallback nur mit einem expliziten Preis."
+      ,"invalid_max_data_age": "Wähle ein maximales Datenalter von 1 bis 86400 Sekunden."
+      ,"missing_assignment_target": "Gib ein Ziel für diese Zuordnung ein."
+      ,"unknown_miner": "Wähle einen konfigurierten Miner aus."
     },
     "step": {
       "init": {
@@ -235,6 +242,7 @@
           "worker_id": "OCEAN-Worker-Kennung"
           ,"tariff_name": "Tarifname"
           ,"tariff_type": "Tarifart"
+          ,"tariff_currency": "Währung"
           ,"tariff_enabled": "Tarif aktiviert"
           ,"fixed_price_per_kwh": "Preis pro kWh"
           ,"price_entity_id": "Entität mit aktuellem Preis"

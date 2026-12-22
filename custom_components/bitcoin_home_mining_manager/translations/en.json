@@ -4,7 +4,8 @@
       "already_configured": "This data source is already configured.",
       "mempool_required": "Configure a Mempool source before adding OCEAN.",
       "reconfigure_successful": "The data source was updated.",
-      "unknown": "An unexpected error occurred."
+      "unknown": "An unexpected error occurred.",
+      "guided_setup_deferred": "Guided setup is not available until the multi-entry architecture is accepted."
     },
     "error": {
       "cannot_connect": "Unable to connect to the selected data source.",
@@ -16,13 +17,18 @@
       "invalid_response": "The miner returned an invalid response.",
       "unsupported_firmware": "This firmware is not supported.",
       "unknown": "An unexpected error occurred.",
-      "no_components": "Select at least one component."
-      ,"invalid_tariff_name": "Enter a tariff name."
-      ,"invalid_price": "Enter a finite numeric price."
-      ,"energy_entity_unavailable": "The selected price entity is not available."
-      ,"invalid_interval_entity": "The entity does not expose a validated interval list."
-      ,"missing_assignment_target": "Enter a target for this assignment."
-      ,"fallback_price_required": "Enable a fallback only with an explicit fallback price."
+      "no_components": "Select at least one component.",
+      "invalid_tariff_name": "Enter a tariff name.",
+      "invalid_price": "Enter a finite numeric price.",
+      "energy_entity_unavailable": "The selected price entity is not available.",
+      "invalid_interval_entity": "The entity does not expose a validated interval list.",
+      "missing_assignment_target": "Enter a target for this assignment.",
+      "fallback_price_required": "Enable a fallback only with an explicit fallback price.",
+      "invalid_discovery_network": "Enter a private IPv4 network containing no more than 254 hosts.",
+      "no_miners_found": "No supported miner responded. Correct the network or use manual entry.",
+      "invalid_max_data_age": "Choose a maximum data age from 1 to 86400 seconds.",
+      "unknown_miner": "Select a configured miner.",
+      "account_identity_conflict": "The existing OCEAN identity is bound to another account."
     },
     "step": {
       "reconfigure": {
@@ -44,7 +50,7 @@
       },
       "miner": {
         "data": {
-          "host": "Miner host or IP address"
+          "miner_method": "How should the miner be added?"
         },
         "description": "Add a read-only local AxeOS miner.",
         "title": "Add Home Miner"
@@ -61,7 +67,8 @@
         "data": {
           "tariff_name": "Tariff name",
           "tariff_type": "Tariff type",
-          "tariff_currency": "Currency"
+          "tariff_currency": "Currency",
+          "tariff_enabled": "Tariff enabled"
         },
         "description": "Create a read-only electricity tariff profile without an external provider API.",
         "title": "Add tariff and energy management"
@@ -88,7 +95,9 @@
         "title": "Assign tariff"
       },
       "energy_review": {
-        "data": {"complete_confirm": "Create tariff profile"},
+        "data": {
+          "complete_confirm": "Create tariff profile"
+        },
         "description": "Tariff: {tariff}. Type: {tariff_type}. Currency: {currency}. Scope: {scope}. Target: {target}.",
         "title": "Review tariff and assignment"
       },
@@ -127,7 +136,8 @@
           "ocean_mempool_entry_id": "Shared Mempool source",
           "ocean_account_id": "OCEAN account or wallet"
         },
-        "title": "Configure OCEAN account"
+        "title": "Configure OCEAN account",
+        "description": "Miner-firmware account suggestion: {detected_account}. It can be corrected before the connection check."
       },
       "complete_summary": {
         "data": {
@@ -135,6 +145,42 @@
         },
         "description": "Components are stored separately so their identities and devices can be changed independently.",
         "title": "Review complete setup"
+      },
+      "miner_manual": {
+        "data": {
+          "host": "Miner host or IP address"
+        },
+        "description": "The API is validated before the device can be adopted.",
+        "title": "Add miner manually"
+      },
+      "miner_discovery": {
+        "data": {
+          "miner_discovery_network": "Private IPv4 network"
+        },
+        "description": "Only a bounded private subnet is searched. The response is validated against a supported firmware API.",
+        "title": "Discover miners"
+      },
+      "miner_no_results": {
+        "data": {
+          "miner_method": "Continue by"
+        },
+        "description": "No supported miner was found. Repeat the bounded local search or enter a host manually.",
+        "title": "No miners found"
+      },
+      "miner_select": {
+        "data": {
+          "host": "Discovered miner"
+        },
+        "description": "Review the validated device details and select one miner. Configured devices are identified.",
+        "title": "Select discovered miner"
+      },
+      "complete_workers": {
+        "data": {
+          "worker_miner_id": "Miner to associate",
+          "worker_id": "OCEAN worker"
+        },
+        "description": "Unique automatic proposals: {automatic}. Keep, correct, or omit the relationship; conflicts require an explicit choice.",
+        "title": "Review worker relationship"
       }
     }
   },
@@ -144,8 +190,7 @@
         "miner": "Home Miner",
         "mempool": "Bitcoin network / Mempool",
         "pool_account": "OCEAN mining pool",
-        "energy": "Electricity tariff and energy management",
-        "complete": "Complete setup"
+        "energy": "Electricity tariff and energy management"
       }
     },
     "tariff_type": {
@@ -163,6 +208,12 @@
         "group": "Miner group",
         "miner": "Individual miner"
       }
+    },
+    "miner_method": {
+      "options": {
+        "discovery": "Search local network",
+        "manual": "Enter host or IP address"
+      }
     }
   },
   "options": {
@@ -174,10 +225,13 @@
       "worker_assignment_unavailable": "Load the pool account and refresh its workers before assigning one.",
       "unknown_miner": "Select a configured miner.",
       "unknown_worker": "Select a worker returned by the pool account.",
-      "worker_already_assigned": "This worker already has a manual miner assignment."
-      ,"invalid_price": "Enter a finite numeric price."
-      ,"energy_entity_unavailable": "The selected price entity is not available."
-      ,"fallback_price_required": "Enable a fallback only with an explicit fallback price."
+      "worker_already_assigned": "This worker already has a manual miner assignment.",
+      "invalid_price": "Enter a finite numeric price.",
+      "energy_entity_unavailable": "The selected price entity is not available.",
+      "fallback_price_required": "Enable a fallback only with an explicit fallback price.",
+      "invalid_discovery_network": "Enter a private IPv4 network containing no more than 254 hosts.",
+      "invalid_max_data_age": "Choose a maximum data age from 1 to 86400 seconds.",
+      "missing_assignment_target": "Enter a target for this assignment."
     },
     "step": {
       "init": {
@@ -193,19 +247,21 @@
           "ocean_account_interval": "OCEAN account polling interval (seconds)",
           "scan_interval": "Polling interval (seconds)",
           "worker_miner_id": "Miner to associate",
-          "worker_id": "OCEAN worker identifier"
-          ,"tariff_name": "Tariff name"
-          ,"tariff_type": "Tariff type"
-          ,"tariff_enabled": "Tariff enabled"
-          ,"fixed_price_per_kwh": "Price per kWh"
-          ,"price_entity_id": "Current price entity"
-          ,"forecast_entity_id": "Optional forecast entity"
-          ,"fallback_enabled": "Use explicit fallback"
-          ,"fallback_price_per_kwh": "Fallback price per kWh"
-          ,"energy_max_data_age": "Maximum data age (seconds)"
-          ,"assignment_scope": "Assignment scope"
-          ,"assignment_target_id": "Assignment target"
-          ,"energy_miner_ids": "Associated miners"
+          "worker_id": "OCEAN worker identifier",
+          "tariff_name": "Tariff name",
+          "tariff_type": "Tariff type",
+          "tariff_enabled": "Tariff enabled",
+          "fixed_price_per_kwh": "Price per kWh",
+          "price_entity_id": "Current price entity",
+          "forecast_entity_id": "Optional forecast entity",
+          "fallback_enabled": "Use explicit fallback",
+          "fallback_price_per_kwh": "Fallback price per kWh",
+          "energy_max_data_age": "Maximum data age (seconds)",
+          "assignment_scope": "Assignment scope",
+          "assignment_target_id": "Assignment target",
+          "energy_miner_ids": "Associated miners",
+          "miner_discovery_network": "Preferred private discovery network",
+          "tariff_currency": "Currency"
         },
         "title": "Data source options"
       }
@@ -213,68 +269,218 @@
   },
   "entity": {
     "binary_sensor": {
-      "miner_online": {"name": "Miner online"},
-      "ocean_pool_available": {"name": "OCEAN pool data available"},
-      "ocean_api_available": {"name": "OCEAN account API available"}
+      "miner_online": {
+        "name": "Miner online"
+      },
+      "ocean_pool_available": {
+        "name": "OCEAN pool data available"
+      },
+      "ocean_api_available": {
+        "name": "OCEAN account API available"
+      }
     },
     "sensor": {
-      "accepted_shares": {"name": "Accepted shares"},
-      "chip_temperature": {"name": "Chip temperature"},
-      "fan_speed": {"name": "Fan speed"},
-      "hashrate": {"name": "Hashrate"},
-      "block_height": {"name": "Block height"},
-      "btc_price_eur": {"name": "Bitcoin price"},
-      "btc_price_usd": {"name": "Bitcoin price"},
-      "difficulty_adjustment": {"name": "Difficulty adjustment"},
-      "estimated_retarget": {"name": "Estimated retarget"},
-      "network_difficulty": {"name": "Network difficulty"},
-      "network_hashrate": {"name": "Network hashrate"},
-      "ocean_blocks_24h": {"name": "Blocks in 24 hours"},
-      "ocean_blocks_7d": {"name": "Blocks in 7 days"},
-      "ocean_pool_hashrate": {"name": "Pool hashrate"},
-      "ocean_account_hashrate_60s": {"name": "Account hashrate (60 seconds)"},
-      "ocean_account_hashrate_300s": {"name": "Account hashrate (5 minutes)"},
-      "ocean_account_hashrate_600s": {"name": "Account hashrate (10 minutes)"},
-      "ocean_account_hashrate_1800s": {"name": "Account hashrate (30 minutes)"},
-      "ocean_account_hashrate_3600s": {"name": "Account hashrate (1 hour)"},
-      "ocean_account_hashrate_43200s": {"name": "Account hashrate (12 hours)"},
-      "ocean_account_hashrate_86400s": {"name": "Account hashrate (24 hours)"},
-      "ocean_active_worker_count": {"name": "Active workers"},
-      "ocean_account_last_update": {"name": "Last successful account update"},
-      "ocean_account_data_quality": {"name": "Account data quality"},
-      "ocean_worker_hashrate_60s": {"name": "Worker hashrate (60 seconds)"},
-      "ocean_worker_hashrate_300s": {"name": "Worker hashrate (5 minutes)"},
-      "ocean_worker_hashrate_600s": {"name": "Worker hashrate (10 minutes)"},
-      "ocean_worker_hashrate_1800s": {"name": "Worker hashrate (30 minutes)"},
-      "ocean_worker_hashrate_3600s": {"name": "Worker hashrate (1 hour)"},
-      "ocean_worker_hashrate_43200s": {"name": "Worker hashrate (12 hours)"},
-      "ocean_worker_hashrate_86400s": {"name": "Worker hashrate (24 hours)"},
-      "ocean_worker_activity": {"name": "Worker activity"},
-      "ocean_last_block_height": {"name": "Last block height"},
-      "ocean_last_block_time": {"name": "Last block time"},
-      "ocean_network_share": {"name": "Network share"},
-      "retarget_progress": {"name": "Retarget progress"},
-      "retarget_remaining_blocks": {"name": "Blocks remaining"},
-      "power": {"name": "Power"},
-      "rejected_shares": {"name": "Rejected shares"},
-      "uptime": {"name": "Uptime"},
-      "vr_temperature": {"name": "VR temperature"}
-      ,"electricity_price_current": {"name": "Current electricity price"}
-      ,"electricity_price_next": {"name": "Next electricity price"}
-      ,"electricity_price_next_change": {"name": "Next price change"}
-      ,"effective_miner_tariff": {"name": "Effective miner tariff"}
-      ,"miner_power": {"name": "Miner power"}
-      ,"miner_energy_total": {"name": "Miner energy total"}
-      ,"miner_energy_today": {"name": "Miner energy today"}
-      ,"miner_energy_cost_today": {"name": "Miner cost today"}
-      ,"miner_energy_cost_month": {"name": "Miner cost this month"}
-      ,"site_energy_total": {"name": "Site energy total"}
-      ,"site_energy_cost_today": {"name": "Site cost today"}
-      ,"fleet_power_total": {"name": "Fleet power total"}
-      ,"fleet_energy_total": {"name": "Fleet energy total"}
-      ,"fleet_energy_cost_today": {"name": "Fleet cost today"}
-      ,"fleet_energy_cost_month": {"name": "Fleet cost this month"}
-      ,"energy_data_quality": {"name": "Energy data quality"}
+      "accepted_shares": {
+        "name": "Accepted shares"
+      },
+      "chip_temperature": {
+        "name": "Chip temperature"
+      },
+      "fan_speed": {
+        "name": "Fan speed"
+      },
+      "hashrate": {
+        "name": "Hashrate"
+      },
+      "block_height": {
+        "name": "Block height"
+      },
+      "btc_price_eur": {
+        "name": "Bitcoin price"
+      },
+      "btc_price_usd": {
+        "name": "Bitcoin price"
+      },
+      "difficulty_adjustment": {
+        "name": "Difficulty adjustment"
+      },
+      "estimated_retarget": {
+        "name": "Estimated retarget"
+      },
+      "network_difficulty": {
+        "name": "Network difficulty"
+      },
+      "network_hashrate": {
+        "name": "Network hashrate"
+      },
+      "ocean_blocks_24h": {
+        "name": "Blocks in 24 hours"
+      },
+      "ocean_blocks_7d": {
+        "name": "Blocks in 7 days"
+      },
+      "ocean_pool_hashrate": {
+        "name": "Pool hashrate"
+      },
+      "ocean_account_hashrate_60s": {
+        "name": "Account hashrate (60 seconds)"
+      },
+      "ocean_account_hashrate_300s": {
+        "name": "Account hashrate (5 minutes)"
+      },
+      "ocean_account_hashrate_600s": {
+        "name": "Account hashrate (10 minutes)"
+      },
+      "ocean_account_hashrate_1800s": {
+        "name": "Account hashrate (30 minutes)"
+      },
+      "ocean_account_hashrate_3600s": {
+        "name": "Account hashrate (1 hour)"
+      },
+      "ocean_account_hashrate_43200s": {
+        "name": "Account hashrate (12 hours)"
+      },
+      "ocean_account_hashrate_86400s": {
+        "name": "Account hashrate (24 hours)"
+      },
+      "ocean_active_worker_count": {
+        "name": "Active workers"
+      },
+      "ocean_account_last_update": {
+        "name": "Last successful account update"
+      },
+      "ocean_account_data_quality": {
+        "name": "Account data quality"
+      },
+      "ocean_worker_hashrate_60s": {
+        "name": "Worker hashrate (60 seconds)"
+      },
+      "ocean_worker_hashrate_300s": {
+        "name": "Worker hashrate (5 minutes)"
+      },
+      "ocean_worker_hashrate_600s": {
+        "name": "Worker hashrate (10 minutes)"
+      },
+      "ocean_worker_hashrate_1800s": {
+        "name": "Worker hashrate (30 minutes)"
+      },
+      "ocean_worker_hashrate_3600s": {
+        "name": "Worker hashrate (1 hour)"
+      },
+      "ocean_worker_hashrate_43200s": {
+        "name": "Worker hashrate (12 hours)"
+      },
+      "ocean_worker_hashrate_86400s": {
+        "name": "Worker hashrate (24 hours)"
+      },
+      "ocean_worker_activity": {
+        "name": "Worker activity"
+      },
+      "ocean_last_block_height": {
+        "name": "Last block height"
+      },
+      "ocean_last_block_time": {
+        "name": "Last block time"
+      },
+      "ocean_network_share": {
+        "name": "Network share"
+      },
+      "retarget_progress": {
+        "name": "Retarget progress"
+      },
+      "retarget_remaining_blocks": {
+        "name": "Blocks remaining"
+      },
+      "power": {
+        "name": "Power"
+      },
+      "rejected_shares": {
+        "name": "Rejected shares"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "vr_temperature": {
+        "name": "VR temperature"
+      },
+      "electricity_price_current": {
+        "name": "Current electricity price"
+      },
+      "electricity_price_next": {
+        "name": "Next electricity price"
+      },
+      "electricity_price_next_change": {
+        "name": "Next price change"
+      },
+      "effective_miner_tariff": {
+        "name": "Effective miner tariff"
+      },
+      "miner_power": {
+        "name": "Miner power"
+      },
+      "miner_energy_total": {
+        "name": "Miner energy total"
+      },
+      "miner_energy_today": {
+        "name": "Miner energy today"
+      },
+      "miner_energy_cost_today": {
+        "name": "Miner cost today"
+      },
+      "miner_energy_cost_month": {
+        "name": "Miner cost this month"
+      },
+      "site_energy_total": {
+        "name": "Site energy total"
+      },
+      "site_energy_cost_today": {
+        "name": "Site cost today"
+      },
+      "fleet_power_total": {
+        "name": "Fleet power total"
+      },
+      "fleet_energy_total": {
+        "name": "Fleet energy total"
+      },
+      "fleet_energy_cost_today": {
+        "name": "Fleet cost today"
+      },
+      "fleet_energy_cost_month": {
+        "name": "Fleet cost this month"
+      },
+      "energy_data_quality": {
+        "name": "Energy data quality"
+      },
+      "miner_primary_pool": {
+        "name": "Primary mining pool"
+      },
+      "miner_stratum_port": {
+        "name": "Stratum port"
+      },
+      "miner_pool_username": {
+        "name": "Pool username"
+      },
+      "miner_pool_account": {
+        "name": "Detected pool account"
+      },
+      "miner_pool_worker": {
+        "name": "Detected worker"
+      },
+      "miner_assignment_status": {
+        "name": "Worker assignment status"
+      },
+      "miner_assignment_validated_at": {
+        "name": "Last assignment confirmation"
+      },
+      "ocean_worker_assigned_miner": {
+        "name": "Assigned miner"
+      },
+      "ocean_worker_assigned_status": {
+        "name": "Miner assignment status"
+      },
+      "ocean_worker_assigned_validated_at": {
+        "name": "Last miner assignment confirmation"
+      }
     }
   }
 }

@@ -10,8 +10,8 @@ AxeOS-style miners through `/api/system/info`.
 
 ## Features
 
-- Multi-step UI setup with independent components or one connected complete
-  Mempool, Home Miner, and pool-account path
+- Multi-step UI setup with independent Mempool, Home Miner, pool-account, and
+  energy paths
 - Provider-specific host/URL validation and stable duplicate checks
 - Multiple independently polled config entries
 - Configurable 5–300 second polling interval (30 seconds by default)
@@ -96,6 +96,8 @@ contains the corresponding field. No fleet or control entities are registered.
 - [M04 energy implementation](docs/M04_IMPLEMENTATION.md)
 - [M04 energy entity contract](docs/providers/ENERGY_ENTITY_CONTRACT.md)
 - [M04 test report](docs/M04_TEST_REPORT.md)
+- [Native setup flow](docs/SETUP_FLOW.md)
+- [Config-entry contracts](docs/CONFIG_ENTRY_CONTRACTS.md)
 - [M02 OCEAN Phase-A contract report](docs/M02_PHASE_A_CONTRACT_REPORT.md)
 - [M02 OCEAN API issue supplement](docs/M02_OCEAN_ISSUE_SUPPLEMENT.md)
 - [OCEAN provider contract](docs/providers/OCEAN_API_CONTRACT.md)

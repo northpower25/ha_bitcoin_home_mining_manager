@@ -8,6 +8,11 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Documented native provider-flow state, independent config-entry identities,
+  and the Home Assistant 2024.12 one-entry-per-flow boundary.
+- Provider-specific energy reconfiguration and shared setup/options validation
+  for source values, availability, fallback prices, data age, and assignments.
+- English and German validation parity for setup and options flows.
 - M04 read-only energy provider entries with fixed/dynamic/interval/island
   tariff profiles, deterministic scoped assignments, HA entity listeners,
   Decimal accounting, aggregation, sensors, diagnostics, translations, and

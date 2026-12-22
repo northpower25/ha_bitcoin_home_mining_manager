@@ -1,5 +1,19 @@
 # Testing
 
+## Native config-flow regression coverage
+
+The config-flow tests exercise each independent provider path, duplicate
+checks, field-level validation failures, options persistence, and
+provider-specific reconfiguration. HTTP and state observations use offline
+fixtures only. Guided multi-entry setup is outside the current foundation test
+matrix and remains deferred until the supported coordination design is
+accepted.
+
+The exact project targets are Home Assistant 2024.12.0 or newer and Python 3.13
+or newer. A local test run must report its exact installed versions; synthetic
+fixtures do not verify compatibility with real miner firmware, Mempool
+instances, OCEAN accounts, or energy entities.
+
 M02 tests use synthetic `tests/fixtures/ocean/` data. Coverage includes malformed
 and partial payloads, UTC normalization, units and satoshi rewards, cache
 reuse, evidence-derived OCEAN account/worker parsing and request policy,

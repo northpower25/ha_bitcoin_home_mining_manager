@@ -119,7 +119,7 @@ async def test_options_reject_invalid_interval(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_discovery_marks_existing_and_validates_before_adoption(
+async def test_discovery_aborts_when_only_existing_devices_are_found(
     hass, monkeypatch
 ) -> None:
     identity = parse_identity(PAYLOAD, "10.0.0.2")
@@ -157,13 +157,8 @@ async def test_discovery_marks_existing_and_validates_before_adoption(
         result["flow_id"], {CONF_MINER_DISCOVERY_NETWORK: "10.0.0.0/24"}
     )
 
-    assert result["step_id"] == "miner_select"
-    selector_config = next(
-        value.config
-        for marker, value in result["data_schema"].schema.items()
-        if marker.schema == "host"
-    )
-    assert "configured" in selector_config["options"][0]["label"]
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
