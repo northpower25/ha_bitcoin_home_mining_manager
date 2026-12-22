@@ -139,7 +139,7 @@ _LOGGER = logging.getLogger(__name__)
 PROVIDER_SCHEMA = vol.Schema(
     {
         vol.Required(
-            CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER
+            CONF_PROVIDER_TYPE, default=ENTRY_TYPE_COMPLETE
         ): selector.SelectSelector(
             {
                 "options": [
