@@ -8,6 +8,13 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- M03 read-only Lit mining dashboard and Lovelace card, with English/German
+  views, coordinator-backed WebSocket snapshots, conservative unknown-state
+  handling, bounded accessible charts, card editor, and two versioned shipped
+  frontend artifacts. No provider or device HTTP requests are made by the UI.
+  Lovelace detail views validate snapshot-backed miner/pool selections, the
+  sidebar includes diagnostics, and optional history charts remain unavailable
+  until a Recorder entity allow-list is part of the backend contract.
 - A native guided first-time setup that inventories and reuses independent
   provider entries, resolves module dependencies, collects all validated form
   data in one flow, and creates the independent entries only after final

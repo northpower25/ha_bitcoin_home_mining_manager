@@ -93,6 +93,7 @@ from .coordinators import (
 )
 from .coordinators.energy import EnergyCoordinator
 from .device_manager import DeviceManager
+from .frontend import async_register_frontend
 from .models import (
     AssignmentScope,
     MinerConnectionError,
@@ -112,6 +113,10 @@ from .services.worker_matching import (
     HomeAssistantWorkerMappingStore,
     WorkerMatchClassification,
     match_ocean_pool_configurations,
+)
+from .websocket_api import (
+    async_dashboard_entries_changed,
+    async_register_websocket_commands,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,6 +216,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         hass.data[DOMAIN] = IntegrationData(
             device_manager=DeviceManager(), entries={}, mappings=mappings
         )
+    async_register_websocket_commands(hass)
+    await async_register_frontend(hass)
     return True
 
 
@@ -282,6 +289,7 @@ async def async_setup_entry(
         integration.entries.pop(entry.entry_id, None)
         await coordinator.async_shutdown()
         raise
+    async_dashboard_entries_changed(hass)
     return True
 
 
@@ -324,6 +332,7 @@ async def async_unload_entry(
         integration.entries.pop(entry.entry_id, None)
         await runtime.coordinator.async_shutdown()
         runtime.remove_update_listener()
+        async_dashboard_entries_changed(hass)
         return True
     if is_ocean:
         runtime = entry.runtime_data
@@ -342,6 +351,7 @@ async def async_unload_entry(
         if runtime.worker_provider is not None:
             await runtime.worker_provider.async_close()
         runtime.remove_update_listener()
+        async_dashboard_entries_changed(hass)
         return True
     if is_mempool:
         runtime = entry.runtime_data
@@ -351,11 +361,13 @@ async def async_unload_entry(
             await coordinator.async_shutdown()
         await runtime.provider.async_close()
         runtime.remove_update_listener()
+        async_dashboard_entries_changed(hass)
         return True
     integration.device_manager.unregister(entry.entry_id)
     integration.entries.pop(entry.entry_id, None)
     await entry.runtime_data.coordinator.async_shutdown()
     entry.runtime_data.remove_update_listener()
+    async_dashboard_entries_changed(hass)
     return True
 
 
@@ -424,6 +436,7 @@ async def _async_setup_energy_entry(
         if not setup_complete:
             integration.entries.pop(entry.entry_id, None)
             await coordinator.async_shutdown()
+    async_dashboard_entries_changed(hass)
     return True
 
 
@@ -554,6 +567,7 @@ async def _async_setup_ocean_entry(
                 await worker_provider.async_close()
             if remove_update_listener is not None:
                 remove_update_listener()
+    async_dashboard_entries_changed(hass)
     return True
 
 
@@ -624,6 +638,7 @@ async def _async_setup_mempool_entry(
             await provider.async_close()
             if remove_update_listener is not None:
                 remove_update_listener()
+    async_dashboard_entries_changed(hass)
     return True
 
 
