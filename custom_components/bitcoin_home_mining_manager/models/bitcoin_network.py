@@ -13,6 +13,17 @@ class BitcoinNetworkSnapshot:
     hashrate: Decimal | None
     difficulty: Decimal | None
     observed_at: datetime
+    fastest_fee: Decimal | None = None
+    half_hour_fee: Decimal | None = None
+    hour_fee: Decimal | None = None
+    economy_fee: Decimal | None = None
+    minimum_fee: Decimal | None = None
+    mempool_size: int | None = None
+    mempool_tx_count: int | None = None
+    total_miners_reward: Decimal | None = None
+    avg_block_fees: Decimal | None = None
+    avg_tx_fee: Decimal | None = None
+    latest_block_miner: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

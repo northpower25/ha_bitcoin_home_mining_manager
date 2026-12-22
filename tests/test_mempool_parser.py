@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -67,6 +68,35 @@ def test_network_allows_missing_optional_metrics() -> None:
     assert snapshot.block_height == 850000
     assert snapshot.hashrate is None
     assert snapshot.difficulty is None
+
+
+def test_network_parses_synthetic_fee_reward_and_mempool_metrics() -> None:
+    snapshot = parse_network(
+        850000,
+        _fixture("mining_hashrate_3d.json"),
+        datetime.now(UTC),
+        fees_payload={
+            "fastestFee": "1.0",
+            "halfHourFee": "0.5",
+            "hourFee": "0.2",
+            "economyFee": "0.2",
+            "minimumFee": "0.1",
+        },
+        mempool_payload={"count": 90398, "vsize": 39108110},
+        reward_payload={
+            "totalReward": 45_369_550_000,
+            "totalFee": 53_258_016,
+            "totalTx": 89499,
+        },
+        block_payload={"extras": {"pool": {"name": "Foundry USA"}}},
+    )
+
+    assert snapshot.fastest_fee == Decimal("1.0")
+    assert snapshot.mempool_tx_count == 90398
+    assert snapshot.total_miners_reward == Decimal("453.6955")
+    assert snapshot.avg_block_fees == Decimal("0.003698473333333333333333333333")
+    assert snapshot.avg_tx_fee == Decimal("595.06882702600029050603917")
+    assert snapshot.latest_block_miner == "Foundry USA"
 
 
 @pytest.mark.parametrize(

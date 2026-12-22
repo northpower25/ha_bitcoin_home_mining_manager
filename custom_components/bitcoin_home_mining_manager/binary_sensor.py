@@ -38,7 +38,13 @@ async def async_setup_entry(
             entities.append(OceanApiAvailability(runtime))
         async_add_entities(entities)
         return
-    async_add_entities([MinerConnectivity(entry.runtime_data.coordinator)])
+    coordinator = entry.runtime_data.coordinator
+    entities: list[BinarySensorEntity] = [MinerConnectivity(coordinator)]
+    if coordinator.data.stratum_connected is not None:
+        entities.append(MinerPoolState(coordinator, "stratum_connected"))
+    if coordinator.data.using_fallback_pool is not None:
+        entities.append(MinerPoolState(coordinator, "using_fallback_pool"))
+    async_add_entities(entities)
 
 
 class MinerConnectivity(CoordinatorEntity, BinarySensorEntity):
@@ -73,6 +79,31 @@ class MinerConnectivity(CoordinatorEntity, BinarySensorEntity):
         if state is MinerConnectionState.UNKNOWN:
             return None
         return state is MinerConnectionState.ONLINE
+
+
+class MinerPoolState(CoordinatorEntity, BinarySensorEntity):
+    """Expose explicit read-only firmware pool state."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: MinerDataUpdateCoordinator, field: str) -> None:
+        super().__init__(coordinator)
+        self._field = field
+        identity = coordinator.data.identity
+        self._attr_translation_key = field
+        self._attr_unique_id = f"{identity.miner_id}:{field}"
+        if field == "stratum_connected":
+            self._attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, identity.miner_id)},
+            "manufacturer": identity.manufacturer,
+            "model": identity.model,
+            "sw_version": identity.firmware_version,
+        }
+
+    @property
+    def is_on(self) -> bool | None:
+        return getattr(self.coordinator.data, self._field)
 
 
 class OceanPoolAvailability(CoordinatorEntity, BinarySensorEntity):

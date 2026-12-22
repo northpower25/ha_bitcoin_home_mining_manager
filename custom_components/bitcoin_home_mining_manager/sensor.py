@@ -35,7 +35,13 @@ from .const import (
     ENTRY_TYPE_POOL_ACCOUNT,
     LEGACY_CONF_ENTRY_TYPE,
 )
-from .models import AssignmentScope, DataQuality, MinerSnapshot, PowerMeasurement
+from .models import (
+    AssignmentScope,
+    DataQuality,
+    Measurement,
+    MinerSnapshot,
+    PowerMeasurement,
+)
 from .services.energy_accounting import account_power_energy
 from .services.tariff_resolution import resolve_effective_tariff
 from .services.worker_matching import (
@@ -77,6 +83,50 @@ DESCRIPTIONS = (
         supported_fn=lambda data: data.hashrate is not None,
     ),
     MinerSensorDescription(
+        key="hashrate_1m",
+        translation_key="hashrate_1m",
+        native_unit_of_measurement="GH/s",
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _scaled_measurement_value(
+            data, "hashrate_1m", Decimal(1_000_000_000)
+        ),
+        supported_fn=lambda data: data.hashrate_1m is not None,
+    ),
+    MinerSensorDescription(
+        key="hashrate_10m",
+        translation_key="hashrate_10m",
+        native_unit_of_measurement="GH/s",
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _scaled_measurement_value(
+            data, "hashrate_10m", Decimal(1_000_000_000)
+        ),
+        supported_fn=lambda data: data.hashrate_10m is not None,
+    ),
+    MinerSensorDescription(
+        key="hashrate_1h",
+        translation_key="hashrate_1h",
+        native_unit_of_measurement="GH/s",
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _scaled_measurement_value(
+            data, "hashrate_1h", Decimal(1_000_000_000)
+        ),
+        supported_fn=lambda data: data.hashrate_1h is not None,
+    ),
+    MinerSensorDescription(
+        key="hashrate_1d",
+        translation_key="hashrate_1d",
+        native_unit_of_measurement="GH/s",
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _scaled_measurement_value(
+            data, "hashrate_1d", Decimal(1_000_000_000)
+        ),
+        supported_fn=lambda data: data.hashrate_1d is not None,
+    ),
+    MinerSensorDescription(
         key="power",
         translation_key="power",
         native_unit_of_measurement="W",
@@ -110,6 +160,144 @@ DESCRIPTIONS = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _measurement_value(data, "fan_speed"),
         supported_fn=lambda data: data.fan_speed is not None,
+    ),
+    MinerSensorDescription(
+        key="fan_speed_percent",
+        translation_key="fan_speed_percent",
+        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _measurement_value(data, "fan_speed_percent"),
+        supported_fn=lambda data: data.fan_speed_percent is not None,
+    ),
+    MinerSensorDescription(
+        key="fan_rpm",
+        translation_key="fan_rpm",
+        native_unit_of_measurement="RPM",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _measurement_value(data, "fan_rpm"),
+        supported_fn=lambda data: data.fan_rpm is not None,
+    ),
+    MinerSensorDescription(
+        key="fan_speed_2_percent",
+        translation_key="fan_speed_2_percent",
+        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _measurement_value(data, "fan_speed_2_percent"),
+        supported_fn=lambda data: data.fan_speed_2_percent is not None,
+    ),
+    MinerSensorDescription(
+        key="fan_rpm_2",
+        translation_key="fan_rpm_2",
+        native_unit_of_measurement="RPM",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _measurement_value(data, "fan_rpm_2"),
+        supported_fn=lambda data: data.fan_rpm_2 is not None,
+    ),
+    MinerSensorDescription(
+        key="frequency",
+        translation_key="frequency",
+        native_unit_of_measurement="MHz",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _measurement_value(data, "frequency"),
+        supported_fn=lambda data: data.frequency is not None,
+    ),
+    MinerSensorDescription(
+        key="voltage",
+        translation_key="voltage",
+        native_unit_of_measurement="V",
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda data: _measurement_value(data, "voltage"),
+        supported_fn=lambda data: data.voltage is not None,
+    ),
+    MinerSensorDescription(
+        key="current",
+        translation_key="current",
+        native_unit_of_measurement="A",
+        device_class=SensorDeviceClass.CURRENT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda data: _measurement_value(data, "current"),
+        supported_fn=lambda data: data.current is not None,
+    ),
+    MinerSensorDescription(
+        key="core_voltage",
+        translation_key="core_voltage",
+        native_unit_of_measurement="mV",
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: _measurement_value(data, "core_voltage"),
+        supported_fn=lambda data: data.core_voltage is not None,
+    ),
+    MinerSensorDescription(
+        key="core_voltage_actual",
+        translation_key="core_voltage_actual",
+        native_unit_of_measurement="mV",
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: _measurement_value(data, "core_voltage_actual"),
+        supported_fn=lambda data: data.core_voltage_actual is not None,
+    ),
+    MinerSensorDescription(
+        key="best_difficulty",
+        translation_key="best_difficulty",
+        state_class=SensorStateClass.TOTAL,
+        value_fn=lambda data: data.best_difficulty,
+        supported_fn=lambda data: data.best_difficulty is not None,
+    ),
+    MinerSensorDescription(
+        key="best_session_difficulty",
+        translation_key="best_session_difficulty",
+        state_class=SensorStateClass.TOTAL,
+        value_fn=lambda data: data.best_session_difficulty,
+        supported_fn=lambda data: data.best_session_difficulty is not None,
+    ),
+    MinerSensorDescription(
+        key="found_blocks",
+        translation_key="found_blocks",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_fn=lambda data: data.found_blocks,
+        supported_fn=lambda data: data.found_blocks is not None,
+    ),
+    MinerSensorDescription(
+        key="total_found_blocks",
+        translation_key="total_found_blocks",
+        state_class=SensorStateClass.TOTAL,
+        value_fn=lambda data: data.total_found_blocks,
+        supported_fn=lambda data: data.total_found_blocks is not None,
+    ),
+    MinerSensorDescription(
+        key="hostname",
+        translation_key="hostname",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.hostname,
+        supported_fn=lambda data: data.hostname is not None,
+    ),
+    MinerSensorDescription(
+        key="wifi_rssi",
+        translation_key="wifi_rssi",
+        native_unit_of_measurement="dBm",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: _measurement_value(data, "wifi_rssi"),
+        supported_fn=lambda data: data.wifi_rssi is not None,
+    ),
+    MinerSensorDescription(
+        key="device_model",
+        translation_key="device_model",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.identity.model,
+        supported_fn=lambda data: bool(data.identity.model),
+    ),
+    MinerSensorDescription(
+        key="firmware_version",
+        translation_key="firmware_version",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.identity.firmware_version,
+        supported_fn=lambda data: data.identity.firmware_version is not None,
     ),
     MinerSensorDescription(
         key="accepted_shares",
@@ -276,8 +464,24 @@ async def async_setup_entry(
         network_metrics = entry.options.get(CONF_MEMPOOL_ENABLE_NETWORK, True)
         metric_definitions = (
             ("block_height", "block_height", "blocks", None),
-            ("network_hashrate", "network_hashrate", "H/s", None),
+            ("network_hashrate", "network_hashrate", "EH/s", None),
             ("network_difficulty", "network_difficulty", None, None),
+            ("fastest_fee", "fastest_fee", "sat/vB", None),
+            ("half_hour_fee", "half_hour_fee", "sat/vB", None),
+            ("hour_fee", "hour_fee", "sat/vB", None),
+            ("economy_fee", "economy_fee", "sat/vB", None),
+            ("minimum_fee", "minimum_fee", "sat/vB", None),
+            ("mempool_size", "mempool_size", "vB", None),
+            ("mempool_tx_count", "mempool_tx_count", "transactions", None),
+            ("avg_block_fees", "avg_block_fees", "BTC", None),
+            ("avg_tx_fee", "avg_tx_fee", "sats", None),
+            (
+                "total_miners_reward",
+                "total_miners_reward",
+                "BTC",
+                None,
+            ),
+            ("latest_block_miner", "latest_block_miner", None, None),
         )
         difficulty_definitions = (
             ("difficulty_adjustment", "difficulty_adjustment", "%", None),
@@ -528,6 +732,11 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             candidates = self._runtime.miner_ids or (
                 self._runtime.assignment.target_id,
             )
+        elif self._runtime.assignment.scope in (
+            AssignmentScope.SITE,
+            AssignmentScope.GROUP,
+        ):
+            candidates = self._runtime.miner_ids
         else:
             return ()
         energy_runtimes = tuple(
@@ -545,13 +754,23 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
             if item.coordinator.data is not None
         )
         now = datetime.now(UTC)
+        site_id = (
+            self._runtime.assignment.target_id
+            if self._runtime.assignment.scope is AssignmentScope.SITE
+            else None
+        )
+        group_ids = (
+            (self._runtime.assignment.target_id,)
+            if self._runtime.assignment.scope is AssignmentScope.GROUP
+            else ()
+        )
         return tuple(
             miner_id
             for miner_id in candidates
             if resolve_effective_tariff(
                 miner_id,
-                None,
-                (),
+                site_id,
+                group_ids,
                 profiles,
                 assignments,
                 now,
@@ -621,9 +840,6 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
         currencies = {
             result.currency for result in results if result.currency is not None
         }
-        complete = len(results) == len(self._selected_miner_ids()) and all(
-            result.complete for result in results
-        )
         return {
             "energy": sum((item.energy_kwh for item in results), Decimal(0)),
             "cost": (
@@ -631,7 +847,8 @@ class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
                     (item.cost for item in results if item.cost is not None),
                     Decimal(0),
                 )
-                if complete and len(currencies) == 1
+                if len(currencies) == 1
+                and all(item.cost is not None for item in results)
                 else None
             ),
         }
@@ -680,7 +897,7 @@ class MinerSensor(CoordinatorEntity, SensorEntity):
             return False
         snapshot = self.coordinator.data
         measurement = getattr(snapshot, self.entity_description.key, None)
-        if measurement is not None and not isinstance(measurement, int):
+        if isinstance(measurement, Measurement):
             return measurement.value is not None and measurement.quality not in {
                 DataQuality.INVALID,
                 DataQuality.UNAVAILABLE,
@@ -825,6 +1042,19 @@ class MempoolMetricSensor(CoordinatorEntity, SensorEntity):
         self._attr_translation_key = translation_key
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = device_class
+        self._attr_suggested_display_precision = {
+            "network_hashrate": 3,
+            "difficulty_adjustment": 3,
+            "retarget_progress": 3,
+            "fastest_fee": 1,
+            "half_hour_fee": 1,
+            "hour_fee": 1,
+            "economy_fee": 1,
+            "minimum_fee": 1,
+            "avg_block_fees": 8,
+            "avg_tx_fee": 0,
+            "total_miners_reward": 4,
+        }.get(key)
         if device_class is SensorDeviceClass.TIMESTAMP:
             self._attr_state_class = None
         self._attr_unique_id = f"{DOMAIN}:{provider_id}:{key}"
@@ -843,7 +1073,10 @@ class MempoolMetricSensor(CoordinatorEntity, SensorEntity):
             "retarget_remaining_blocks": "remaining_blocks",
             "retarget_progress": "progress",
         }.get(self._key, self._key)
-        return getattr(self.coordinator.data, field)
+        value = getattr(self.coordinator.data, field)
+        if self._key == "network_hashrate" and value is not None:
+            return value / Decimal("1000000000000000000")
+        return value
 
 
 class OceanPoolSensor(CoordinatorEntity, SensorEntity):
@@ -871,6 +1104,11 @@ class OceanPoolSensor(CoordinatorEntity, SensorEntity):
         self._attr_translation_key = translation_key
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = device_class
+        self._attr_suggested_display_precision = (
+            3
+            if key in {"ocean_pool_hashrate", "ocean_network_share"}
+            else None
+        )
         if device_class is SensorDeviceClass.TIMESTAMP:
             self._attr_state_class = None
         self._attr_unique_id = f"{DOMAIN}:{runtime.provider_instance_id}:{key}"
@@ -938,7 +1176,8 @@ class OceanAccountHashrateSensor(CoordinatorEntity, SensorEntity):
     """One explicitly confirmed account hashrate window."""
 
     _attr_has_entity_name = True
-    _attr_native_unit_of_measurement = "H/s"
+    _attr_native_unit_of_measurement = "GH/s"
+    _attr_suggested_display_precision = 3
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, runtime: OceanRuntimeData, window_seconds: int) -> None:
@@ -954,7 +1193,11 @@ class OceanAccountHashrateSensor(CoordinatorEntity, SensorEntity):
     @property
     def native_value(self) -> Decimal | None:
         measurement = self.coordinator.data.account.hashrate_for(self._window_seconds)
-        return measurement.value if measurement is not None else None
+        return (
+            measurement.value / Decimal(1_000_000_000)
+            if measurement is not None and measurement.value is not None
+            else None
+        )
 
     @property
     def available(self) -> bool:
@@ -1035,7 +1278,8 @@ class OceanWorkerHashrateSensor(CoordinatorEntity, SensorEntity):
     """One confirmed hashrate window for an exact opaque worker identity."""
 
     _attr_has_entity_name = True
-    _attr_native_unit_of_measurement = "H/s"
+    _attr_native_unit_of_measurement = "GH/s"
+    _attr_suggested_display_precision = 3
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(
@@ -1065,7 +1309,11 @@ class OceanWorkerHashrateSensor(CoordinatorEntity, SensorEntity):
             if worker.worker_id != self._worker_id:
                 continue
             measurement = worker.hashrate_for(self._window_seconds)
-            return measurement.value if measurement is not None else None
+            return (
+                measurement.value / Decimal(1_000_000_000)
+                if measurement is not None and measurement.value is not None
+                else None
+            )
         return None
 
     @property

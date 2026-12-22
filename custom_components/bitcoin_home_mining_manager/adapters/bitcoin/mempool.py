@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
@@ -22,6 +23,7 @@ from ...models.bitcoin_price import BitcoinPriceSnapshot
 from .base import (
     BitcoinProvider,
     BitcoinProviderConnectionError,
+    BitcoinProviderError,
     BitcoinProviderProtocolError,
     BitcoinProviderRateLimitError,
     BitcoinProviderTimeoutError,
@@ -33,6 +35,11 @@ PRICES_ENDPOINT = "/api/v1/prices"
 DIFFICULTY_ENDPOINT = "/api/v1/difficulty-adjustment"
 HEIGHT_ENDPOINT = "/api/blocks/tip/height"
 HASHRATE_ENDPOINT = "/api/v1/mining/hashrate/3d"
+FEES_ENDPOINT = "/api/v1/fees/precise"
+FEES_RECOMMENDED_ENDPOINT = "/api/v1/fees/recommended"
+MEMPOOL_ENDPOINT = "/api/mempool"
+REWARD_STATS_ENDPOINT = "/api/v1/mining/reward-stats/144"
+TIP_HASH_ENDPOINT = "/api/blocks/tip/hash"
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -77,7 +84,29 @@ class MempoolProvider(BitcoinProvider):
             self._async_cached_get(HEIGHT_ENDPOINT),
             self._async_cached_get(HASHRATE_ENDPOINT),
         )
-        return parse_network(height, mining, datetime.now(UTC))
+        fees, mempool, rewards, tip_hash = await asyncio.gather(
+            self._async_optional_get((
+                FEES_ENDPOINT,
+                FEES_RECOMMENDED_ENDPOINT,
+            )),
+            self._async_optional_get(MEMPOOL_ENDPOINT),
+            self._async_optional_get(REWARD_STATS_ENDPOINT),
+            self._async_optional_get(TIP_HASH_ENDPOINT),
+        )
+        block = None
+        if isinstance(tip_hash, str) and re.fullmatch(r"[0-9a-fA-F]{64}", tip_hash):
+            block = await self._async_optional_get(
+                f"/api/v1/block/{tip_hash.strip()}"
+            )
+        return parse_network(
+            height,
+            mining,
+            datetime.now(UTC),
+            fees_payload=fees,
+            mempool_payload=mempool,
+            reward_payload=rewards,
+            block_payload=block,
+        )
 
     async def async_get_difficulty(self) -> BitcoinDifficultySnapshot:
         """Fetch the documented difficulty-adjustment estimate."""
@@ -96,6 +125,20 @@ class MempoolProvider(BitcoinProvider):
         ):
             raise ValueError("endpoint must be an absolute relative API path")
         return await self._async_cached_get(endpoint)
+
+    async def _async_optional_get(
+        self, endpoint: str | tuple[str, ...]
+    ) -> object | None:
+        """Fetch optional metrics, falling back only for unsupported endpoints."""
+        endpoints = (endpoint,) if isinstance(endpoint, str) else endpoint
+        for current in endpoints:
+            try:
+                return await self._async_cached_get(current)
+            except BitcoinProviderUnsupportedError:
+                continue
+            except BitcoinProviderError:
+                return None
+        return None
 
     async def async_close(self) -> None:
         """Cancel all in-flight cache population work."""
@@ -155,14 +198,12 @@ class MempoolProvider(BitcoinProvider):
                     )
                 response.raise_for_status()
                 try:
-                    if endpoint == HEIGHT_ENDPOINT:
+                    if endpoint in (HEIGHT_ENDPOINT, TIP_HASH_ENDPOINT):
                         text = (await response.text()).strip()
                         try:
                             return json.loads(text)
-                        except json.JSONDecodeError as err:
-                            raise BitcoinProviderProtocolError(
-                                "Mempool returned invalid block height"
-                            ) from err
+                        except json.JSONDecodeError:
+                            return text
                     return await response.json(content_type=None)
                 except (TypeError, ValueError) as err:
                     _LOGGER.debug(
