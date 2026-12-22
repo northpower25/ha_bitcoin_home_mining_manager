@@ -120,6 +120,18 @@ def test_interrupted_provider_flow_is_completed_by_inventory_reconciliation() ->
     assert resumed.completion_status is SetupCompletionStatus.COMPLETED
 
 
+def test_new_unavailable_entry_blocks_interrupted_provider_flow() -> None:
+    plan = create_setup_plan((SetupModule.MINER,), (), now=NOW)
+    active = mark_step_in_progress(plan, "miner", now=NOW)
+    unavailable = inventory_entry(ENTRY_TYPE_MINER, "created", loaded=False)
+
+    resumed = reconcile_setup_plan(active, (unavailable,), now=NOW)
+
+    assert resumed.steps[0].status is SetupStepStatus.BLOCKED
+    assert resumed.steps[0].completed_entry_id == "created"
+    assert resumed.steps[0].error_code == "completed_entry_unavailable"
+
+
 def test_reconciliation_retains_terminal_steps() -> None:
     source = inventory_entry(ENTRY_TYPE_MEMPOOL, "source")
     plan = create_setup_plan((SetupModule.MEMPOOL,), (source,), now=NOW)

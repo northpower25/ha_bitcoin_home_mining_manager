@@ -146,6 +146,42 @@ async def test_multiple_sources_require_explicit_selection(hass) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_pool_flow_is_limited_to_selected_mempool_dependency(hass) -> None:
+    for entry_id in ("first", "second"):
+        MockConfigEntry(
+            domain=DOMAIN,
+            entry_id=entry_id,
+            state=ConfigEntryState.LOADED,
+            data={
+                CONF_PROVIDER_TYPE: ENTRY_TYPE_MEMPOOL,
+                CONF_PROVIDER_INSTANCE_ID: f"mempool:{entry_id}",
+                CONF_MEMPOOL_BASE_URL: f"https://{entry_id}.invalid",
+            },
+        ).add_to_hass(hass)
+    result = await _start_guided_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_MODULES: ["pool_account"]}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"guided_reuse_entry": "first"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+
+    assert result["step_id"] == "ocean"
+    source = next(
+        value.config
+        for marker, value in result["data_schema"].schema.items()
+        if marker.schema == "ocean_mempool_entry_id"
+    )
+    assert [item["value"] for item in source["options"]] == ["first"]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_interrupted_setup_resumes_from_new_provider_entry(hass) -> None:
     result = await _start_guided_flow(hass)
     result = await hass.config_entries.flow.async_configure(

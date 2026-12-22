@@ -136,7 +136,21 @@ def reconcile_setup_plan(
                 for item in reusable_by_provider[step.provider_type]
                 if item.reusable and item.entry_id not in step.baseline_entry_ids
             )
-            if len(eligible) == 1 and step.action != "select_existing":
+            unavailable = tuple(
+                item
+                for item in reusable_by_provider[step.provider_type]
+                if not item.reusable and item.entry_id not in step.baseline_entry_ids
+            )
+            if unavailable:
+                status = SetupStepStatus.BLOCKED
+                step = replace(
+                    step,
+                    action="review_existing",
+                    candidate_entry_ids=tuple(item.entry_id for item in unavailable),
+                )
+                entry_id = unavailable[0].entry_id
+                error_code = "completed_entry_unavailable"
+            elif len(eligible) == 1 and step.action != "select_existing":
                 selected = eligible[0]
                 status = SetupStepStatus.REUSED
                 entry_id = selected.entry_id

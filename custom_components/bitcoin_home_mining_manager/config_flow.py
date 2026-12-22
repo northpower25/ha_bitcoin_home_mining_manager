@@ -506,8 +506,15 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ]
         choices: dict[str, tuple[str, str, str]] = {}
         worker_options: list[dict[str, str]] = []
+        required_pool_entry_id = self._guided_dependency_entry_id(
+            ENTRY_TYPE_POOL_ACCOUNT
+        )
         for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if not _is_pool_account_type(_provider_type(entry.data)):
+            if (
+                not _is_pool_account_type(_provider_type(entry.data))
+                or required_pool_entry_id is not None
+                and entry.entry_id != required_pool_entry_id
+            ):
                 continue
             runtime = getattr(entry, "runtime_data", None)
             account = getattr(runtime, "account", None)
@@ -628,6 +635,21 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if step.action == "select_existing":
             return f"select_{step.provider_type}"
         return step.provider_type
+
+    def _guided_dependency_entry_id(self, provider_type: str) -> str | None:
+        """Return the explicitly completed provider used by this plan."""
+        plan = getattr(self, "_guided_plan", None)
+        if plan is None:
+            return None
+        return next(
+            (
+                step.completed_entry_id
+                for step in plan.steps
+                if step.provider_type == provider_type
+                and step.status in (SetupStepStatus.COMPLETED, SetupStepStatus.REUSED)
+            ),
+            None,
+        )
 
     async def async_step_miner_no_results(
         self, user_input: dict[str, Any] | None = None
@@ -1370,12 +1392,28 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def _mempool_sources(self) -> list[config_entries.ConfigEntry]:
         """Return configured Mempool entries in deterministic order."""
+        entries = (
+            entry
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL
+        )
+        plan = getattr(self, "_guided_plan", None)
+        current_step = (
+            next(
+                (step for step in plan.steps if step.step_id == plan.current_step_id),
+                None,
+            )
+            if plan is not None
+            else None
+        )
+        if (
+            current_step is not None
+            and current_step.provider_type == ENTRY_TYPE_POOL_ACCOUNT
+        ):
+            selected_id = self._guided_dependency_entry_id(ENTRY_TYPE_MEMPOOL)
+            entries = (entry for entry in entries if entry.entry_id == selected_id)
         return sorted(
-            (
-                entry
-                for entry in self.hass.config_entries.async_entries(DOMAIN)
-                if _provider_type(entry.data) == ENTRY_TYPE_MEMPOOL
-            ),
+            entries,
             key=lambda entry: (entry.title, entry.entry_id),
         )
 
