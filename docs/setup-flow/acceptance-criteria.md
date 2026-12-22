@@ -2,7 +2,7 @@
 
 ## Funktional
 
-- Vollständige und komponentenweise Flows verwenden echte Validierungsaufrufe.
+- Komponentenweise Flows verwenden echte Validierungsaufrufe.
 - Discovery ist asynchron, auf private IPv4-Netze begrenzt und validiert die
   unterstützte Miner-API.
 - Eine fehlgeschlagene Suche behält die manuelle Eingabe als Fallback.
@@ -11,7 +11,8 @@
 - OCEAN-Worker werden bei erfolgreicher Kontoaktualisierung dynamisch ergänzt.
 - Manuelle Zuordnungen haben Vorrang; Konflikte werden nicht willkürlich
   aufgelöst.
-- Reconfigure kann Host, Mempool-Endpunkt, OCEAN-Quelle und OCEAN-Konto ändern.
+- Reconfigure kann Host, Mempool-Endpunkt, OCEAN-Quelle und Energieprofile
+  atomar aktualisieren, ohne Identitäten zu ersetzen.
 
 ## Migration und Bestandsschutz
 
@@ -26,8 +27,8 @@ abgelehnt.
 ## Automatisierte Abnahme
 
 Unit- und Home-Assistant-Tests prüfen Validierung, Discovery, Duplikate,
-Timeouts, vollständigen Setup, manuelle Beziehungen, Mehrdeutigkeiten,
-Lebenszyklus und Persistenz. Hardware, konkrete Firmwareversionen und reale
+Timeouts, Einzel-Setup, manuelle Beziehungen, Mehrdeutigkeiten, Lebenszyklus
+und Persistenz. Hardware, konkrete Firmwareversionen und reale
 Miner-APIs sind weiterhin nicht durch synthetische Fixtures verifiziert.
 
 ## Manuelle Home-Assistant-Abnahme

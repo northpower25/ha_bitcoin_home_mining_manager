@@ -1,8 +1,8 @@
 # Setup-Flow-Referenz
 
-Diese Dokumentation beschreibt den nativen Home-Assistant-ConfigFlow für die
-vollständige Ersteinrichtung sowie das getrennte Hinzufügen von Miner,
-Miningpool-Konto und Mempool-Quelle.
+Diese Dokumentation beschreibt die nativen Home-Assistant-ConfigFlows für das
+getrennte Hinzufügen von Miner, Miningpool-Konto, Mempool-Quelle und Energie-
+Tarif.
 
 Die Integration verwendet Formulare, Select-Selektoren, Text-Selektoren und
 Bestätigungsformulare. Back- und Next-Navigation, Dialogbreite, Karten,
@@ -17,16 +17,17 @@ garantiert. Abweichungen und die nächstliegende native Alternative stehen in
 
 ## Ablauf
 
-1. Einrichtungtyp auswählen.
-2. Kontextbezogen Mempool-Endpunkt, Miner und/oder Pool-Konto konfigurieren.
-3. Den Miner über eine begrenzte private IPv4-Suche oder manuell hinzufügen.
-4. Gefundene Miner und Verbindungsdaten prüfen.
-5. OCEAN-Konto und aktuelle Worker über die Pool-API validieren.
-6. Eindeutige Miner-Worker-Beziehung prüfen oder manuell korrigieren.
-7. Komponenten und Beziehungen in einer Zusammenfassung bestätigen.
+1. Einrichtungstyp auswählen.
+2. Kontextbezogen genau eine Mempool-Quelle, einen Miner, ein Pool-Konto oder
+   einen Energie-Tarif konfigurieren.
+3. Die Miner-API, Mempool-API, Pool-API oder Tarifquelle validieren.
+4. Identitäten, Abhängigkeiten und Duplikate prüfen.
+5. Die Konfiguration atomar als genau einen Config Entry speichern.
 
-Komponenten werden weiterhin als getrennte Config Entries gespeichert. Damit
-bleiben bestehende Geräte-, Entity- und Historieidentitäten erhalten.
+Komponenten werden als getrennte Config Entries gespeichert. Eine geführte
+Multi-Entry-Ersteinrichtung ist bis zur Abnahme einer offiziell unterstützten
+Koordination zurückgestellt; siehe [SETUP_FLOW.md](../SETUP_FLOW.md) und
+[CONFIG_ENTRY_CONTRACTS.md](../CONFIG_ENTRY_CONTRACTS.md).
 
 ## Discovery-Grenzen
 

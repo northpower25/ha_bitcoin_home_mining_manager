@@ -9,11 +9,8 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.bitcoin_home_mining_manager.adapters.axeos import parse_identity
 from custom_components.bitcoin_home_mining_manager.const import (
-    CONF_COMPLETE_CONFIRM,
     CONF_MEMPOOL_BASE_URL,
-    CONF_MEMPOOL_CURRENCIES,
     CONF_OCEAN_ACCOUNT_ID,
     CONF_OCEAN_ACCOUNT_INTERVAL,
     CONF_OCEAN_BLOCKS_INTERVAL,
@@ -23,9 +20,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     DOMAIN,
-    ENTRY_TYPE_COMPLETE,
     ENTRY_TYPE_MEMPOOL,
-    ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
     ENTRY_TYPE_POOL_ACCOUNT,
 )
@@ -44,13 +39,6 @@ def mempool_entry(entry_id: str, title: str) -> MockConfigEntry:
             CONF_PROVIDER_INSTANCE_ID: f"mempool-{entry_id}",
         },
     )
-
-
-def _selector_option(result, field: str) -> str:
-    for marker, value in result["data_schema"].schema.items():
-        if marker.schema == field:
-            return value.config["options"][0]["value"]
-    raise AssertionError(f"missing selector for {field}")
 
 
 def _mock_ocean_account(aioclient_mock, account_id: str) -> None:
@@ -256,160 +244,50 @@ async def test_reconfigure_preserves_ocean_account_identity(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_complete_flow_creates_independent_component_entries(
-    hass, aioclient_mock
-) -> None:
-    fixture_dir = Path(__file__).parent / "fixtures"
-    miner_payload = json.loads(
-        (fixture_dir / "axeos" / "system_info_valid.json").read_text()
+async def test_reconfigure_rejects_ocean_account_identity_change(hass) -> None:
+    source = mempool_entry("source", "Source")
+    ocean = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="ocean-account:stable",
+        data={
+            CONF_PROVIDER_TYPE: ENTRY_TYPE_POOL_ACCOUNT,
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "stable-private-wallet",
+            CONF_PROVIDER_INSTANCE_ID: "ocean-account:stable",
+        },
     )
-    prices = json.loads((fixture_dir / "mempool" / "prices.json").read_text())
-    base_url = "https://mempool.complete.invalid"
-    aioclient_mock.get(f"{base_url}/api/v1/prices", json=prices)
-    aioclient_mock.get(f"{base_url}/api/blocks/tip/height", text="850000")
-    aioclient_mock.get(
-        f"{base_url}/api/v1/mining/hashrate/3d",
-        json=json.loads(
-            (fixture_dir / "mempool" / "mining_hashrate_3d.json").read_text()
-        ),
-    )
-    aioclient_mock.get(
-        f"{base_url}/api/v1/difficulty-adjustment",
-        json=json.loads(
-            (fixture_dir / "mempool" / "difficulty_adjustment.json").read_text()
-        ),
-    )
-    aioclient_mock.get(
-        f"{base_url}/api/v1/mining/pools/3d",
-        json=json.loads((fixture_dir / "ocean" / "pools_3d.json").read_text()),
-    )
-    aioclient_mock.get(
-        f"{base_url}/api/v1/mining/pool/ocean",
-        json=json.loads((fixture_dir / "ocean" / "pool.json").read_text()),
-    )
-    aioclient_mock.get(
-        f"{base_url}/api/v1/mining/pool/ocean/hashrate",
-        json=json.loads((fixture_dir / "ocean" / "hashrate.json").read_text()),
-    )
-    aioclient_mock.get(
-        f"{base_url}/api/v1/mining/pool/ocean/blocks",
-        json=json.loads((fixture_dir / "ocean" / "blocks.json").read_text()),
-    )
-    aioclient_mock.get(
-        "https://api.ocean.xyz/v1/user_hashrate/synthetic-complete-account",
-        json=json.loads((fixture_dir / "ocean" / "account_hashrate.json").read_text()),
-    )
-    aioclient_mock.get(
-        "https://api.ocean.xyz/v1/user_hashrate_full/synthetic-complete-account",
-        json=json.loads((fixture_dir / "ocean" / "workers.json").read_text()),
-    )
-    aioclient_mock.get(
-        "http://miner.complete.invalid/api/system/info", json=miner_payload
-    )
+    source.add_to_hass(hass)
+    ocean.add_to_hass(hass)
 
     result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_COMPLETE}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {
-            "setup_mempool": True,
-            "setup_miner": True,
-            "setup_pool": True,
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": ocean.entry_id,
         },
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_MEMPOOL_BASE_URL: base_url,
-            CONF_MEMPOOL_CURRENCIES: ["USD"],
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: source.entry_id,
+            CONF_OCEAN_ACCOUNT_ID: "different-private-wallet",
         },
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"miner_method": "manual"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "miner.complete.invalid"}
-    )
-    source_id = _selector_option(result, CONF_OCEAN_MEMPOOL_ENTRY_ID)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {
-            CONF_OCEAN_MEMPOOL_ENTRY_ID: source_id,
-            CONF_OCEAN_ACCOUNT_ID: "synthetic-complete-account",
-        },
-    )
-    assert result["step_id"] == "complete_workers"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == "complete_summary"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_COMPLETE_CONFIRM: True}
     )
 
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    entries = hass.config_entries.async_entries(DOMAIN)
-    assert {entry.data[CONF_PROVIDER_TYPE] for entry in entries} == {
-        ENTRY_TYPE_MEMPOOL,
-        ENTRY_TYPE_MINER,
-        ENTRY_TYPE_POOL_ACCOUNT,
-    }
-    mempool = next(
-        entry
-        for entry in entries
-        if entry.data[CONF_PROVIDER_TYPE] == ENTRY_TYPE_MEMPOOL
-    )
-    ocean = next(
-        entry
-        for entry in entries
-        if entry.data[CONF_PROVIDER_TYPE] == ENTRY_TYPE_POOL_ACCOUNT
-    )
-    assert mempool.entry_id == source_id
-    assert ocean.data[CONF_OCEAN_MEMPOOL_ENTRY_ID] == mempool.entry_id
+    assert result["errors"] == {CONF_OCEAN_ACCOUNT_ID: "account_identity_conflict"}
+    assert ocean.data[CONF_OCEAN_ACCOUNT_ID] == "stable-private-wallet"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_complete_flow_rechecks_unique_identity_at_confirmation(
-    hass, aioclient_mock
-) -> None:
-    miner_payload = json.loads(
-        (
-            Path(__file__).parent / "fixtures" / "axeos" / "system_info_valid.json"
-        ).read_text()
-    )
-    aioclient_mock.get(
-        "http://miner.duplicate.invalid/api/system/info", json=miner_payload
-    )
+async def test_guided_setup_is_deferred_until_multi_entry_acceptance(hass) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_PROVIDER_TYPE: ENTRY_TYPE_COMPLETE}
+    selector_config = next(
+        value.config
+        for marker, value in result["data_schema"].schema.items()
+        if marker.schema == CONF_PROVIDER_TYPE
     )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {
-            "setup_mempool": False,
-            "setup_miner": True,
-            "setup_pool": False,
-        },
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"miner_method": "manual"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "miner.duplicate.invalid"}
-    )
-    identity = parse_identity(miner_payload, "miner.duplicate.invalid")
-    MockConfigEntry(domain=DOMAIN, unique_id=identity.miner_id, data={}).add_to_hass(
-        hass
-    )
+    assert "complete" not in selector_config["options"]
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_COMPLETE_CONFIRM: True}
-    )
-
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert not hass.config_entries.async_entries(DOMAIN)

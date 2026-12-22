@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "This data source is already configured.",
+      "guided_setup_deferred": "Guided setup is not available until the multi-entry architecture is accepted.",
       "mempool_required": "Configure a Mempool source before adding OCEAN.",
       "reconfigure_successful": "The data source was updated.",
       "unknown": "An unexpected error occurred."
@@ -11,6 +12,7 @@
       "invalid_currency": "Select at least one supported currency.",
       "invalid_url": "Enter an absolute HTTP or HTTPS Mempool URL.",
       "identity_conflict": "The host identifies a different miner.",
+      "account_identity_conflict": "The existing OCEAN identity is bound to another account.",
       "invalid_account_id": "Enter a non-empty, trimmed OCEAN account or wallet identifier.",
       "unknown_source": "Select a configured Mempool source.",
       "invalid_response": "The miner returned an invalid response.",
@@ -25,6 +27,8 @@
       ,"invalid_interval_entity": "The entity does not expose a validated interval list."
       ,"missing_assignment_target": "Enter a target for this assignment."
       ,"fallback_price_required": "Enable a fallback only with an explicit fallback price."
+      ,"invalid_max_data_age": "Choose a maximum data age from 1 to 86400 seconds."
+      ,"unknown_miner": "Select a configured miner."
     },
     "step": {
       "reconfigure": {
@@ -83,7 +87,8 @@
         "data": {
           "tariff_name": "Tariff name",
           "tariff_type": "Tariff type",
-          "tariff_currency": "Currency"
+          "tariff_currency": "Currency",
+          "tariff_enabled": "Tariff enabled"
         },
         "description": "Create a read-only electricity tariff profile without an external provider API.",
         "title": "Add tariff and energy management"
@@ -181,8 +186,7 @@
         "miner": "Home Miner",
         "mempool": "Bitcoin network / Mempool",
         "pool_account": "OCEAN mining pool",
-        "energy": "Electricity tariff and energy management",
-        "complete": "Complete setup"
+        "energy": "Electricity tariff and energy management"
       }
     },
     "tariff_type": {
@@ -216,6 +220,9 @@
       ,"invalid_price": "Enter a finite numeric price."
       ,"energy_entity_unavailable": "The selected price entity is not available."
       ,"fallback_price_required": "Enable a fallback only with an explicit fallback price."
+      ,"invalid_max_data_age": "Choose a maximum data age from 1 to 86400 seconds."
+      ,"missing_assignment_target": "Enter a target for this assignment."
+      ,"unknown_miner": "Select a configured miner."
     },
     "step": {
       "init": {
@@ -235,6 +242,7 @@
           "worker_id": "OCEAN worker identifier"
           ,"tariff_name": "Tariff name"
           ,"tariff_type": "Tariff type"
+          ,"tariff_currency": "Currency"
           ,"tariff_enabled": "Tariff enabled"
           ,"fixed_price_per_kwh": "Price per kWh"
           ,"price_entity_id": "Current price entity"

@@ -23,15 +23,17 @@ entry stores typed runtime data in `entry.runtime_data`. Setup, reload, and
 unload are entry-scoped so one provider does not own another provider's
 lifecycle.
 
-The user flow supports both a single-component path and a connected complete
-setup. The complete path selects optional Mempool, physical-miner, and pool
-account components, validates each, reviews worker relationships, shows a
-summary, and persists them as separate entries. It never wraps unrelated
-objects in a combined entry.
-Individual component paths remain available after initial setup. Miner
+The native user flow supports independent provider paths. Miner
 validation only probes AxeOS identity; Mempool validation only reads the
 documented price endpoint. Config entries persist an explicit `provider_type`,
 while legacy entries with no type continue to resolve as miners.
+
+Multi-entry coordination is a separate milestone. The supported Home
+Assistant 2024.12 flow lifecycle creates one entry per flow. Guided setup must
+not instantiate `ConfigEntry` directly or write unrelated entries through
+private APIs. The flow state and persistence boundary are specified in
+[SETUP_FLOW.md](SETUP_FLOW.md) and
+[CONFIG_ENTRY_CONTRACTS.md](CONFIG_ENTRY_CONTRACTS.md).
 
 The separately configured entry types are deliberate architecture boundaries:
 
