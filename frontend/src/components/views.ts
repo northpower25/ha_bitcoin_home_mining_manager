@@ -55,7 +55,7 @@ const historyChart = (
   history: HistorySeries | undefined,
   language: Language,
   timeWindow: string | undefined,
-): TemplateResult => {
+): TemplateResult | typeof nothing => {
   const entities =
     source.history_entities &&
     typeof source.history_entities === "object" &&
@@ -69,7 +69,16 @@ const historyChart = (
         typeof entityId === "string" ? (history?.[entityId] ?? []) : [],
     }))
     .filter((item) => item.points.some((point) => point.value !== null));
-  if (series.length === 0) return nothing;
+  if (series.length === 0) {
+    return html`<section class="surface history">
+      <h2>${translations(language).chartLabel} (${timeWindow ?? "24h"})</h2>
+      <p class="muted">
+        ${language === "de"
+          ? "Verlauf nicht verfügbar: Keine Recorder-Daten für freigegebene Entitäten."
+          : "History unavailable: no recorder data for allow-listed entities."}
+      </p>
+    </section>`;
+  }
   return html`<section class="surface history">
     <h2>
       ${translations(language).chartLabel} (${timeWindow ?? "24h"})
@@ -130,7 +139,7 @@ const overview = (
     </div>
     ${options.charts
       ? historyChart(
-          (snapshot.miners[0] ?? {}) as unknown as Record<string, unknown>,
+          snapshot.miners[0] ?? {},
           options.history,
           language,
           options.timeWindow,
@@ -238,7 +247,7 @@ const minerDetail = (
     </div>
     ${options.charts
       ? historyChart(
-        miner as unknown as Record<string, unknown>,
+        miner,
           options.history,
           language,
           options.timeWindow,
@@ -285,7 +294,7 @@ const poolView = (
       ? html`${poolCard(selected, language)}
           ${options.charts
             ? historyChart(
-                selected as Record<string, unknown>,
+                selected,
                 options.history,
                 language,
                 options.timeWindow,
@@ -296,7 +305,7 @@ const poolView = (
   return html`<div class="grid">${pools.map((pool) => poolCard(pool, language))}</div>
     ${options.charts
       ? historyChart(
-          pools[0] as unknown as Record<string, unknown>,
+          pools[0] ?? {},
           options.history,
           language,
           options.timeWindow,
@@ -358,7 +367,7 @@ const networkView = (
     ])}
     ${options.charts
       ? historyChart(
-          records[0],
+          records[0] ?? {},
           options.history,
           language,
           options.timeWindow,
@@ -407,7 +416,7 @@ const energyView = (
     )}
     ${options.charts
       ? historyChart(
-          records[0],
+          records[0] ?? {},
           options.history,
           language,
           options.timeWindow,

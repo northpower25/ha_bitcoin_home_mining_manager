@@ -77,7 +77,7 @@ describe("card component lifecycle", () => {
     const { hass, unsubscribe } = makeHass();
     const card = document.createElement("test-mining-card") as MiningManagerCard;
     card.setConfig({
-      type: "custom:mining-manager-card",
+      type: "custom:bitcoin-mining-card",
       view: "miner",
       miner_id: "miner-1",
       compact: true,
@@ -98,7 +98,7 @@ describe("card component lifecycle", () => {
     const card = document.createElement("test-mining-card") as MiningManagerCard;
     expect(() =>
       card.setConfig({
-        type: "custom:mining-manager-card",
+        type: "custom:bitcoin-mining-card",
         view: "miner",
       }),
     ).toThrow("miner_id");
@@ -108,7 +108,7 @@ describe("card component lifecycle", () => {
     const { hass } = makeHass();
     const card = document.createElement("test-mining-card") as MiningManagerCard;
     card.setConfig({
-      type: "custom:mining-manager-card",
+      type: "custom:bitcoin-mining-card",
       view: "overview",
       charts: true,
       time_window: "1h",
@@ -128,7 +128,7 @@ describe("card editor", () => {
     const { hass } = makeHass();
     const editor = new MiningCardEditor();
     editor.setConfig({
-      type: "custom:mining-manager-card",
+      type: "custom:bitcoin-mining-card",
       view: "miner",
       miner_id: "miner-1",
     });

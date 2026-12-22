@@ -80,16 +80,21 @@ export class MiningWebSocketClient {
     if (entityIds.length === 0) return {};
     const hours = { "1h": 1, "6h": 6, "24h": 24, "7d": 168 }[timeWindow];
     const start = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-    const result = await this.connection.sendMessagePromise<
-      Record<string, Record<string, unknown>[]>
-    >({
-      type: "history/history_during_period",
-      start_time: start,
-      entity_ids: [...new Set(entityIds)].slice(0, 12),
-      minimal_response: false,
-      no_attributes: true,
-      significant_changes_only: true,
-    });
-    return parseHistory(result);
+    const bounded = [...new Set(entityIds)].slice(0, 48);
+    const batches: HistorySeries = {};
+    for (let index = 0; index < bounded.length; index += 12) {
+      const result = await this.connection.sendMessagePromise<
+        Record<string, Record<string, unknown>[]>
+      >({
+        type: "history/history_during_period",
+        start_time: start,
+        entity_ids: bounded.slice(index, index + 12),
+        minimal_response: false,
+        no_attributes: true,
+        significant_changes_only: true,
+      });
+      Object.assign(batches, parseHistory(result));
+    }
+    return batches;
   }
 }

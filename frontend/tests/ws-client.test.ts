@@ -56,4 +56,37 @@ describe("MiningWebSocketClient", () => {
     expect(listener).toHaveBeenCalledWith(snapshot);
     expect(unsubscribe).toBe(cleanup);
   });
+
+  it("loads bounded recorder batches and parses ISO timestamps", async () => {
+    const sendMessagePromise = vi
+      .fn()
+      .mockResolvedValueOnce({
+        "sensor.miner_0": [
+          {
+            state: "12.5",
+            last_updated: "2026-12-22T12:00:00+00:00",
+          },
+        ],
+      })
+      .mockResolvedValue({});
+    const connection = {
+      sendMessagePromise,
+      subscribeMessage: vi.fn(),
+    } as unknown as HomeAssistantConnection;
+    const entityIds = Array.from(
+      { length: 25 },
+      (_, index) => `sensor.miner_${index}`,
+    );
+
+    const history = await new MiningWebSocketClient(connection).getHistory(
+      entityIds,
+      "1h",
+    );
+
+    expect(sendMessagePromise).toHaveBeenCalledTimes(3);
+    expect(history["sensor.miner_0"]?.[0]).toEqual({
+      timestamp: Date.parse("2026-12-22T12:00:00+00:00"),
+      value: 12.5,
+    });
+  });
 });

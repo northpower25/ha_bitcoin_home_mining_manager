@@ -9,7 +9,14 @@ export type HistorySeries = Record<string, HistoryPoint[]>;
 
 const recordTimestamp = (record: Record<string, unknown>): number | null => {
   const value = record.last_updated ?? record.lu ?? record.last_changed ?? record.lc;
-  return typeof value === "number" && Number.isFinite(value) ? value * 1000 : null;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value * 1000;
+  }
+  if (typeof value === "string") {
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) ? timestamp : null;
+  }
+  return null;
 };
 
 export const parseHistory = (

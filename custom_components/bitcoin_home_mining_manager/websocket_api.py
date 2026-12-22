@@ -190,9 +190,7 @@ def websocket_subscribe_dashboard(
             remove()
 
     active = True
-    hass.data[_SUBSCRIPTION_COUNT_KEY] = (
-        hass.data.get(_SUBSCRIPTION_COUNT_KEY, 0) + 1
-    )
+    hass.data[_SUBSCRIPTION_COUNT_KEY] = hass.data.get(_SUBSCRIPTION_COUNT_KEY, 0) + 1
     connection.subscriptions[msg["id"]] = unsubscribe
     try:
         snapshot = build_dashboard_snapshot(hass)

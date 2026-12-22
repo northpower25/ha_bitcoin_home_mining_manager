@@ -58,8 +58,7 @@ def build_dashboard_snapshot(
     mappings = integration.mappings.mappings if integration is not None else ()
 
     miners = tuple(
-        _miner(hass, runtime, mappings, generated_at)
-        for runtime in miner_runtimes
+        _miner(hass, runtime, mappings, generated_at) for runtime in miner_runtimes
     )
     pools = tuple(
         _pool(hass, runtime, mappings, generated_at) for runtime in pool_runtimes
@@ -272,7 +271,8 @@ def _miner(
                 "voltage",
                 "current",
             )
-        ),
+        )
+        + (("efficiency_j_th", _efficiency(snapshot)),),
         counters=(
             ("accepted_shares", snapshot.accepted_shares),
             ("rejected_shares", snapshot.rejected_shares),
@@ -292,16 +292,32 @@ def _miner_history_entities(hass: HomeAssistant, miner_id: str) -> dict[str, str
     return {
         key: entity_id
         for key in ("hashrate", "power", "chip_temperature", "efficiency")
-        if (
-            entity_id := _history_entity_id(hass, f"{miner_id}:{key}")
-        )
-        is not None
+        if (entity_id := _history_entity_id(hass, f"{miner_id}:{key}")) is not None
     }
 
 
 def _history_entity_id(hass: HomeAssistant, unique_id: str) -> str | None:
     """Resolve an integration-owned sensor without guessing its generated ID."""
     return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+
+
+def _efficiency(snapshot: Any) -> dict[str, Any] | None:
+    """Derive miner efficiency only when both normalized inputs are valid."""
+    hashrate = _valid_number(snapshot.hashrate, "H/s")
+    power = _valid_number(snapshot.power, "W")
+    if hashrate is None or power is None or hashrate <= 0:
+        return None
+    return dashboard_json(
+        {
+            "value": power * Decimal(1_000_000_000_000) / hashrate,
+            "unit": "J/TH",
+            "quality": DataQuality.VALID.value,
+            "observed_at": max(
+                snapshot.hashrate.observed_at, snapshot.power.observed_at
+            ),
+            "window_seconds": None,
+        }
+    )
 
 
 def _pool(
@@ -367,6 +383,18 @@ def _pool(
             "blocks_7d": info.blocks_7d if info else None,
             "recent_block_count": (
                 len(runtime.blocks.data) if runtime.blocks.data is not None else None
+            ),
+            "recent_blocks": (
+                [
+                    {
+                        "height": block.height,
+                        "mined_at": block.mined_at,
+                        "reward_sats": block.total_reward_sats,
+                    }
+                    for block in (runtime.blocks.data or ())[:10]
+                ]
+                if runtime.blocks.data is not None
+                else None
             ),
             "history_points": len(history.points) if history else None,
             "history_entities": {

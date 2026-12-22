@@ -16,7 +16,10 @@ export const validateCardConfig = (
     typeof config !== "object" ||
     config === null ||
     !("type" in config) ||
-    config.type !== "custom:mining-manager-card"
+    ![
+      "custom:bitcoin-mining-card",
+      "custom:mining-manager-card",
+    ].includes(config.type as string)
   ) {
     throw new Error("Invalid mining manager card config");
   }
@@ -43,5 +46,10 @@ export const validateCardConfig = (
   if (candidate.charts !== undefined && typeof candidate.charts !== "boolean") {
     throw new Error("charts must be a boolean");
   }
-  return { ...candidate, view, compact: candidate.compact ?? false };
+  return {
+    ...candidate,
+    type: "custom:bitcoin-mining-card",
+    view,
+    compact: candidate.compact ?? false,
+  };
 };

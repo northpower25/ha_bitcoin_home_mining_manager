@@ -11,7 +11,7 @@ import { dashboardView } from "./views";
 
 export class MiningManagerCard extends LitElement {
   public hass?: HomeAssistant;
-  private config: LovelaceCardConfig = { type: "custom:mining-manager-card" };
+  private config: LovelaceCardConfig = { type: "custom:bitcoin-mining-card" };
   private readonly store = new DashboardStore();
   private unsubscribeStore?: () => void;
   private unsubscribeSocket?: () => void;
@@ -48,12 +48,12 @@ export class MiningManagerCard extends LitElement {
 
   public static async getConfigElement(): Promise<HTMLElement> {
     await import("./card-editor");
-    return document.createElement("mining-manager-card-editor");
+    return document.createElement("bitcoin-mining-card-editor");
   }
 
   public static getStubConfig(): LovelaceCardConfig {
     return {
-      type: "custom:mining-manager-card",
+      type: "custom:bitcoin-mining-card",
       view: "overview",
       compact: false,
       charts: false,
@@ -100,20 +100,12 @@ export class MiningManagerCard extends LitElement {
       const client = new MiningWebSocketClient(connection);
       this.client = client;
       const snapshot = await client.getSnapshot();
-      if (
-        !this.isConnected ||
-        generation !== this.connectionGeneration ||
-        connection !== this.hass?.connection
-      ) {
+      if (generation !== this.connectionGeneration) {
         return;
       }
       this.accept(snapshot);
       const unsubscribe = await client.subscribe((next) => this.accept(next));
-      if (
-        !this.isConnected ||
-        generation !== this.connectionGeneration ||
-        connection !== this.hass?.connection
-      ) {
+      if (generation !== this.connectionGeneration) {
         unsubscribe();
         return;
       }

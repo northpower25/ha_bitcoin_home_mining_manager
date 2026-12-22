@@ -1,10 +1,13 @@
 import { MiningManagerCard } from "../components/mining-card";
 import type { LovelaceCardConfig } from "../ha-types";
 
-const cardType = "mining-manager-card";
+const cardType = "bitcoin-mining-card";
 
 if (!customElements.get(cardType)) {
   customElements.define(cardType, MiningManagerCard);
+}
+if (!customElements.get("mining-manager-card")) {
+  customElements.define("mining-manager-card", MiningManagerCard);
 }
 
 window.customCards = window.customCards ?? [];

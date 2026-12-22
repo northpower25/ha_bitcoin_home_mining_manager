@@ -103,23 +103,15 @@ export class MiningDashboard extends LitElement {
     this.unsubscribeSocket?.();
     this.store.begin();
     try {
-      const client = new MiningWebSocketClient(this.hass.connection);
+      const client = new MiningWebSocketClient(connection);
       this.client = client;
       const snapshot = await client.getSnapshot();
-      if (
-        !this.isConnected ||
-        generation !== this.connectionGeneration ||
-        connection !== this.hass?.connection
-      ) {
+      if (generation !== this.connectionGeneration) {
         return;
       }
       this.accept(snapshot);
       const unsubscribe = await client.subscribe((next) => this.accept(next));
-      if (
-        !this.isConnected ||
-        generation !== this.connectionGeneration ||
-        connection !== this.hass?.connection
-      ) {
+      if (generation !== this.connectionGeneration) {
         unsubscribe();
         return;
       }

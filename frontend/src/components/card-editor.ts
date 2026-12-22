@@ -10,7 +10,7 @@ const minerLabel = (miner: DashboardSnapshot["miners"][number]): string => {
 };
 
 export class MiningCardEditor extends LitElement {
-  public config: LovelaceCardConfig = { type: "custom:mining-manager-card" };
+  public config: LovelaceCardConfig = { type: "custom:bitcoin-mining-card" };
   public hass?: HomeAssistant;
   private snapshot?: DashboardSnapshot;
   private loadError = false;
@@ -223,6 +223,6 @@ export class MiningCardEditor extends LitElement {
   }
 }
 
-if (!customElements.get("mining-manager-card-editor")) {
-  customElements.define("mining-manager-card-editor", MiningCardEditor);
+if (!customElements.get("bitcoin-mining-card-editor")) {
+  customElements.define("bitcoin-mining-card-editor", MiningCardEditor);
 }

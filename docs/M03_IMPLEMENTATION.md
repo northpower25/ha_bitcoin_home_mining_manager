@@ -29,9 +29,10 @@ Both artifacts are built from `frontend/` into
 - Miner and pool Lovelace views require `miner_id` or `pool_id`. The editor
   populates those selections from a privacy-filtered dashboard snapshot.
 - Compact layout, chart toggle, and bounded history-window preferences are
-  represented in the card config. Because the M03 snapshot exposes no
-  allow-listed Recorder entity IDs, charts honestly report history as
-  unavailable. The frontend never accumulates a second in-memory time series.
+  represented in the card config. The snapshot contains a privacy-filtered
+  entity allow-list for Home Assistant Recorder queries. Charts plot only
+  returned observations and report missing history; the frontend never creates
+  synthetic samples or accumulates a second history database.
 - Miner details add optional identity, measurements, counters, and observation
   fields only when present. Pool, network, and energy data use structured metric
   views rather than raw dictionary dumps.

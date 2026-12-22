@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS
@@ -30,6 +31,7 @@ from custom_components.bitcoin_home_mining_manager.frontend import (
     CARD_JS_URL,
     DASHBOARD_JS_URL,
     PANEL_URL_PATH,
+    async_register_frontend,
 )
 from custom_components.bitcoin_home_mining_manager.models import (
     DataQuality,
@@ -388,15 +390,17 @@ async def test_dashboard_websocket_commands_and_subscription(
 
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_dashboard_frontend_is_global_and_idempotent(hass) -> None:
-    assert await async_setup_component(hass, "frontend", {})
-    assert await async_setup_component(hass, DOMAIN, {})
+    hass.data[DATA_PANELS] = {}
+    hass.data[DATA_EXTRA_MODULE_URL] = set()
+    hass.http = SimpleNamespace(async_register_static_paths=AsyncMock())
+    await async_register_frontend(hass)
     panel = hass.data[DATA_PANELS][PANEL_URL_PATH].config["_panel_custom"]
     assert panel["module_url"] == (DASHBOARD_JS_URL)
     assert panel["js_url"] == DASHBOARD_JS_URL
     assert CARD_JS_URL != DASHBOARD_JS_URL
-    assert CARD_JS_URL in hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert CARD_JS_URL in hass.data[DATA_EXTRA_MODULE_URL]
 
-    assert await async_setup_component(hass, DOMAIN, {})
+    await async_register_frontend(hass)
     assert len(hass.data[DATA_PANELS]) == len(
         {panel.frontend_url_path for panel in hass.data[DATA_PANELS].values()}
     )

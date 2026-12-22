@@ -37,6 +37,9 @@ AxeOS-style miners through `/api/system/info`.
   profiles with deterministic miner/group/site/global assignment
 - Decimal-based tariff splitting, stale-aware energy integration, and
   currency-safe cost aggregation without provider API clients
+- A native Bitcoin Mining sidebar panel and automatically loaded,
+  configurable Lovelace card backed by one read-only versioned dashboard
+  WebSocket contract
 
 The integration currently declares only the `axeos` firmware family. The host
 must expose its data without authentication. A missing URL scheme defaults to
@@ -98,6 +101,10 @@ contains the corresponding field. No fleet or control entities are registered.
 - [M04 energy implementation](docs/M04_IMPLEMENTATION.md)
 - [M04 energy entity contract](docs/providers/ENERGY_ENTITY_CONTRACT.md)
 - [M04 test report](docs/M04_TEST_REPORT.md)
+- [M03 implementation](docs/M03_IMPLEMENTATION.md)
+- [M03 API contract](docs/M03_API_CONTRACT.md)
+- [M03 UI specification](docs/M03_UI_SPECIFICATION.md)
+- [M03 test report](docs/M03_TEST_REPORT.md)
 - [Native setup flow](docs/SETUP_FLOW.md)
 - [Guided setup implementation](docs/GUIDED_SETUP_IMPLEMENTATION.md)
 - [Guided setup test report](docs/GUIDED_SETUP_TEST_REPORT.md)

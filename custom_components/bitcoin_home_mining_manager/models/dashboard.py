@@ -163,7 +163,9 @@ class MinerDashboardSnapshot:
                 for name, value in self.measurements
             ),
         )
-        object.__setattr__(self, "history_entities", _freeze_dict(self.history_entities))
+        object.__setattr__(
+            self, "history_entities", _freeze_dict(self.history_entities)
+        )
         if self.observed_at is not None:
             object.__setattr__(self, "observed_at", as_utc(self.observed_at))
 

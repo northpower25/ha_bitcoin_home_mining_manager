@@ -1,5 +1,15 @@
 # API contracts
 
+## Dashboard contract (M03)
+
+The read-only dashboard projects existing coordinator caches through the
+authenticated `bitcoin_home_mining_manager/dashboard/*` WebSocket commands.
+Schema version `1` separates configured and available modules, preserves
+missing values as `null`, and never exposes provider hosts, credentials,
+wallets, or raw payloads. History is fetched from Home Assistant Recorder using
+an explicit backend allow-list. See
+[M03_API_CONTRACT.md](M03_API_CONTRACT.md).
+
 ## OCEAN pool contract (M02)
 
 M02 reads only documented Mempool REST pool resources through the selected,
