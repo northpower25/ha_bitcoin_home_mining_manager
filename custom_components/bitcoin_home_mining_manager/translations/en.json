@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "This data source is already configured.",
+      "guided_setup_complete": "Guided setup finished. Existing provider entries were left unchanged.",
       "mempool_required": "Configure a Mempool source before adding OCEAN.",
       "reconfigure_successful": "The data source was updated.",
       "unknown": "An unexpected error occurred.",
@@ -18,6 +19,11 @@
       "unsupported_firmware": "This firmware is not supported.",
       "unknown": "An unexpected error occurred.",
       "no_components": "Select at least one component.",
+      "guided_incomplete": "Complete the remaining guided setup steps first.",
+      "guided_blocked": "Resolve the existing provider error before continuing.",
+      "incomplete_worker_mapping": "Select both a miner and a worker, or leave both empty.",
+      "worker_already_assigned": "This worker already has a manual miner assignment.",
+      "worker_assignment_unavailable": "Load the pool account and refresh its workers before assigning one.",
       "invalid_tariff_name": "Enter a tariff name.",
       "invalid_price": "Enter a finite numeric price.",
       "energy_entity_unavailable": "The selected price entity is not available.",
@@ -47,6 +53,29 @@
         },
         "description": "Choose the type of read-only Bitcoin data source to add.",
         "title": "Choose data source type"
+      },
+      "guided_modules": {
+        "data": {"setup_modules": "Modules"},
+        "description": "Choose optional modules. Required data sources are added in a safe order and existing entries are reused.",
+        "title": "Guided first-time setup"
+      },
+      "guided_summary": {
+        "data": {"guided_action": "Next action"},
+        "description": "{completed} of {total} setup actions complete. Status: {status}. Next: {next}. Provider entries are created only through their normal validated flows.",
+        "title": "Setup progress"
+      },
+      "guided_reuse": {
+        "data": {"guided_reuse_entry": "Existing data source"},
+        "description": "Several suitable entries exist. Select one explicitly; no existing values will be changed.",
+        "title": "Reuse existing data source"
+      },
+      "guided_workers": {
+        "data": {
+          "worker_miner_id": "Miner",
+          "guided_worker": "OCEAN worker"
+        },
+        "description": "{miners} miners and {available} worker observations are available. Leave both fields empty to skip assignment.",
+        "title": "Confirm worker assignment"
       },
       "miner": {
         "data": {
@@ -187,10 +216,28 @@
   "selector": {
     "provider_type": {
       "options": {
+        "complete": "Guided first-time setup",
         "miner": "Home Miner",
         "mempool": "Bitcoin network / Mempool",
         "pool_account": "OCEAN mining pool",
         "energy": "Electricity tariff and energy management"
+      }
+    },
+    "setup_module": {
+      "options": {
+        "mempool": "Bitcoin network / Mempool",
+        "miner": "Home Miner",
+        "pool_account": "OCEAN mining pool account",
+        "workers": "Worker assignment",
+        "energy": "Electricity tariff and energy management"
+      }
+    },
+    "guided_action": {
+      "options": {
+        "continue": "Continue with the next step",
+        "add_miner": "Add another miner",
+        "finish": "Finish guided setup",
+        "restart": "Discard plan and start again"
       }
     },
     "tariff_type": {

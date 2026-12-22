@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "Diese Datenquelle ist bereits konfiguriert.",
+      "guided_setup_complete": "Die geführte Einrichtung ist abgeschlossen. Bestehende Anbietereinträge wurden nicht verändert.",
       "guided_setup_deferred": "Die geführte Einrichtung ist bis zur Abnahme der Multi-Entry-Architektur nicht verfügbar.",
       "mempool_required": "Konfiguriere vor OCEAN eine Mempool-Datenquelle.",
       "reconfigure_successful": "Die Datenquelle wurde aktualisiert.",
@@ -19,6 +20,11 @@
       "unsupported_firmware": "Diese Firmware wird nicht unterstützt.",
       "unknown": "Ein unerwarteter Fehler ist aufgetreten.",
       "no_components": "Wähle mindestens eine Komponente aus."
+      ,"guided_incomplete": "Schließe zuerst die verbleibenden Einrichtungsschritte ab."
+      ,"guided_blocked": "Behebe zuerst den Fehler des vorhandenen Anbieters."
+      ,"incomplete_worker_mapping": "Wähle Miner und Worker gemeinsam aus oder lasse beide Felder leer."
+      ,"worker_already_assigned": "Dieser Worker ist bereits manuell einem Miner zugeordnet."
+      ,"worker_assignment_unavailable": "Lade das Pool-Konto und aktualisiere die Worker vor der Zuordnung."
       ,"invalid_discovery_network": "Gib ein privates IPv4-Netz mit höchstens 254 Hosts ein."
       ,"no_miners_found": "Kein unterstützter Miner hat geantwortet. Korrigiere das Netz oder verwende die manuelle Eingabe."
       ,"invalid_tariff_name": "Gib einen Tarifnamen ein."
@@ -47,6 +53,29 @@
         },
         "description": "Wähle den Typ der hinzuzufügenden schreibgeschützten Bitcoin-Datenquelle.",
         "title": "Datenquellentyp wählen"
+      },
+      "guided_modules": {
+        "data": {"setup_modules": "Module"},
+        "description": "Wähle optionale Module. Erforderliche Datenquellen werden in sicherer Reihenfolge ergänzt und vorhandene Einträge wiederverwendet.",
+        "title": "Geführte Ersteinrichtung"
+      },
+      "guided_summary": {
+        "data": {"guided_action": "Nächste Aktion"},
+        "description": "{completed} von {total} Einrichtungsaktionen abgeschlossen. Status: {status}. Als Nächstes: {next}. Anbietereinträge werden nur über ihre normalen validierten Flows angelegt.",
+        "title": "Einrichtungsfortschritt"
+      },
+      "guided_reuse": {
+        "data": {"guided_reuse_entry": "Vorhandene Datenquelle"},
+        "description": "Mehrere geeignete Einträge sind vorhanden. Wähle einen ausdrücklich aus; bestehende Werte werden nicht verändert.",
+        "title": "Vorhandene Datenquelle wiederverwenden"
+      },
+      "guided_workers": {
+        "data": {
+          "worker_miner_id": "Miner",
+          "guided_worker": "OCEAN-Worker"
+        },
+        "description": "{miners} Miner und {available} Worker-Beobachtungen sind verfügbar. Lasse beide Felder leer, um die Zuordnung auszulassen.",
+        "title": "Worker-Zuordnung bestätigen"
       },
       "miner": {
         "data": {
@@ -183,10 +212,28 @@
     },
     "provider_type": {
       "options": {
+        "complete": "Geführte Ersteinrichtung",
         "miner": "Home Miner",
         "mempool": "Bitcoin-Netzwerk / Mempool",
         "pool_account": "OCEAN-Mining-Pool",
         "energy": "Stromtarif und Energieverwaltung"
+      }
+    },
+    "setup_module": {
+      "options": {
+        "mempool": "Bitcoin-Netzwerk / Mempool",
+        "miner": "Home Miner",
+        "pool_account": "OCEAN-Mining-Pool-Konto",
+        "workers": "Worker-Zuordnung",
+        "energy": "Stromtarif und Energieverwaltung"
+      }
+    },
+    "guided_action": {
+      "options": {
+        "continue": "Mit dem nächsten Schritt fortfahren",
+        "add_miner": "Weiteren Miner hinzufügen",
+        "finish": "Geführte Einrichtung abschließen",
+        "restart": "Plan verwerfen und neu beginnen"
       }
     },
     "tariff_type": {
