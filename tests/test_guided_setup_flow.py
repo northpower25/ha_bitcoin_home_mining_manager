@@ -16,6 +16,9 @@ from custom_components.bitcoin_home_mining_manager.const import (
     CONF_GUIDED_ACTION,
     CONF_MEMPOOL_BASE_URL,
     CONF_MEMPOOL_CURRENCIES,
+    CONF_MINER_METHOD,
+    CONF_OCEAN_ACCOUNT_ID,
+    CONF_OCEAN_MEMPOOL_ENTRY_ID,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SETUP_MODULES,
@@ -24,6 +27,7 @@ from custom_components.bitcoin_home_mining_manager.const import (
     ENTRY_TYPE_MEMPOOL,
 )
 from custom_components.bitcoin_home_mining_manager.models import (
+    MinerIdentity,
     MinerPoolConfiguration,
     WorkerMapping,
     WorkerMappingSource,
@@ -58,6 +62,105 @@ async def test_user_flow_offers_guided_setup_without_unrelated_fields(hass) -> N
         if marker.schema == CONF_PROVIDER_TYPE
     )
     assert ENTRY_TYPE_COMPLETE in selector_config["options"]
+    assert next(iter(result["data_schema"].schema)).default() == ENTRY_TYPE_COMPLETE
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_completed_miner_step_advances_to_pool_account(hass, monkeypatch) -> None:
+    base_url = "https://mempool.invalid"
+
+    async def validate_prices(_self, _currencies):
+        return SimpleNamespace()
+
+    monkeypatch.setattr(MempoolProvider, "async_get_prices", validate_prices)
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow."
+        "async_get_clientsession",
+        lambda _hass: object(),
+    )
+
+    async def probe_snapshot(_self, _host):
+        return SimpleNamespace(
+            identity=MinerIdentity(
+                miner_id="miner:synthetic",
+                manufacturer="Synthetic",
+                model="Synthetic miner",
+                hardware_revision=None,
+                firmware_family="synthetic",
+                firmware_version=None,
+                stable_hardware_id="synthetic",
+                identity_source="synthetic",
+            )
+        )
+
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow."
+        "BitcoinMiningConfigFlow._async_probe_snapshot",
+        probe_snapshot,
+    )
+
+    async def validate_ocean_account(_self, _account_id):
+        return None
+
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow."
+        "BitcoinMiningConfigFlow._async_validate_ocean_account",
+        validate_ocean_account,
+    )
+
+    result = await _start_guided_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_SETUP_MODULES: ["miner", "pool_account", "workers", "energy"]},
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "mempool"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_MEMPOOL_BASE_URL: base_url,
+            CONF_MEMPOOL_CURRENCIES: ["USD"],
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "miner"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MINER_METHOD: "manual"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "miner.local"}
+    )
+    assert result["step_id"] == "guided_summary"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "ocean"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_OCEAN_MEMPOOL_ENTRY_ID: "__guided_pending_mempool__",
+            CONF_OCEAN_ACCOUNT_ID: "synthetic-account",
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "guided_workers"
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "guided_summary"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    assert result["step_id"] == "energy"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

@@ -37,8 +37,9 @@ requires a loaded account observation and an explicit miner/worker selection.
 Leaving both fields empty is a valid **not assigned** decision. Similar names,
 hashrates, or wallet identifiers are never used as automatic proposals.
 When a pool account is also being collected for final creation, its workers do
-not yet exist to review; that optional mapping step is safely skipped and can
-be configured later from the account options.
+not yet exist to review. The worker step is still shown in setup order and can
+be skipped without inventing an assignment; a real mapping can be configured
+later from the account options.
 
 ## Native Home Assistant limitations
 

@@ -139,7 +139,7 @@ _LOGGER = logging.getLogger(__name__)
 PROVIDER_SCHEMA = vol.Schema(
     {
         vol.Required(
-            CONF_PROVIDER_TYPE, default=ENTRY_TYPE_MINER
+            CONF_PROVIDER_TYPE, default=ENTRY_TYPE_COMPLETE
         ): selector.SelectSelector(
             {
                 "options": [
@@ -419,6 +419,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     plan = mark_step_in_progress(plan, step.step_id)
                     self._guided_plan = plan
                     await SetupPlanStore(self.hass).async_save(plan)
+                    self._guided_active_step_id = step.step_id
                     return await self._async_route_guided_step(step.provider_type)
         completed = len(getattr(self, "_guided_pending_entries", {})) + sum(
             item.status
@@ -592,7 +593,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             worker_choice = str(user_input.get(CONF_GUIDED_WORKER) or "")
             if not miner_id and not worker_choice:
                 plan = mark_step_skipped(
-                    self._guided_plan, self._guided_plan.current_step_id or ""
+                    self._guided_plan, self._active_guided_step_id()
                 )
                 self._guided_plan = plan
                 await SetupPlanStore(self.hass).async_save(plan)
@@ -641,7 +642,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     )
                     plan = mark_step_completed(
                         self._guided_plan,
-                        self._guided_plan.current_step_id or "",
+                        self._active_guided_step_id(),
                     )
                     self._guided_plan = plan
                     await SetupPlanStore(self.hass).async_save(plan)
@@ -680,7 +681,7 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Defer a validated guided entry until final confirmation."""
         plan = getattr(self, "_guided_plan", None)
-        step_id = getattr(plan, "current_step_id", None) if plan is not None else None
+        step_id = self._active_guided_step_id() if plan is not None else None
         if step_id is None:
             return self.async_create_entry(
                 title=title, data=data, options=options or {}
@@ -695,6 +696,17 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             "options": options or {},
         }
         return await self.async_step_guided_summary()
+
+    def _active_guided_step_id(self) -> str:
+        """Return the step currently collecting data in this flow."""
+        step_id = getattr(
+            self,
+            "_guided_active_step_id",
+            getattr(self._guided_plan, "current_step_id", None),
+        )
+        if step_id is None:
+            raise RuntimeError("guided setup has no active step")
+        return step_id
 
     async def _async_finalize_guided_entries(self) -> None:
         """Create all collected entries in dependency order."""
@@ -743,16 +755,6 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_route_guided_step(self, provider_type: str) -> FlowResult:
         """Hand one plan step to its existing validated provider path."""
-        if provider_type == "workers" and any(
-            item["data"].get(CONF_PROVIDER_TYPE) == ENTRY_TYPE_POOL_ACCOUNT
-            for item in getattr(self, "_guided_pending_entries", {}).values()
-        ):
-            plan = mark_step_skipped(
-                self._guided_plan, self._guided_plan.current_step_id or ""
-            )
-            self._guided_plan = plan
-            await SetupPlanStore(self.hass).async_save(plan)
-            return await self.async_step_guided_summary()
         if provider_type == ENTRY_TYPE_MEMPOOL:
             return await self.async_step_mempool()
         if provider_type == ENTRY_TYPE_MINER:
