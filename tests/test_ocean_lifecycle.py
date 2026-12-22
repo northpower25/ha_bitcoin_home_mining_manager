@@ -63,6 +63,10 @@ def mock_ocean_endpoints(aioclient_mock) -> None:
         f"{BASE_URL}/api/v1/difficulty-adjustment",
         json=fixture("mempool", "difficulty_adjustment.json"),
     )
+    aioclient_mock.get(f"{BASE_URL}/api/v1/fees/precise", json={})
+    aioclient_mock.get(f"{BASE_URL}/api/mempool", json={})
+    aioclient_mock.get(f"{BASE_URL}/api/v1/mining/reward-stats/144", json={})
+    aioclient_mock.get(f"{BASE_URL}/api/blocks/tip/hash", text="")
     aioclient_mock.get(
         f"{BASE_URL}/api/v1/mining/pools/3d",
         json=fixture("ocean", "pools_3d.json"),
@@ -353,6 +357,20 @@ async def test_ocean_account_lifecycle_entities_and_privacy(
     assert account_id not in serialized_entities
     assert "synthetic-account.worker-a" not in serialized_entities
     assert not any(item.unique_id.endswith(":unpaid") for item in entities)
+    account_hashrate = next(
+        hass.states.get(entity.entity_id)
+        for entity in entities
+        if entity.unique_id.endswith(":account_hashrate_60s")
+    )
+    assert account_hashrate.state == "125000"
+    assert account_hashrate.attributes["unit_of_measurement"] == "GH/s"
+    worker_hashrate = next(
+        hass.states.get(entity.entity_id)
+        for entity in entities
+        if ":worker:" in entity.unique_id and entity.unique_id.endswith(":hashrate_60s")
+    )
+    assert worker_hashrate.state == "100000"
+    assert worker_hashrate.attributes["unit_of_measurement"] == "GH/s"
     diagnostics = await async_get_config_entry_diagnostics(hass, ocean)
     assert diagnostics["data"]["detected_workers"] == 2
     assert diagnostics["provider"]["production_activation"] is False

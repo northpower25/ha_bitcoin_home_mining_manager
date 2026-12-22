@@ -81,6 +81,27 @@ class MinerSnapshot:
     active_pool: str | None
     observed_at: datetime
     pool_configurations: tuple[MinerPoolConfiguration, ...] = ()
+    hashrate_1m: Measurement | None = None
+    hashrate_10m: Measurement | None = None
+    hashrate_1h: Measurement | None = None
+    hashrate_1d: Measurement | None = None
+    frequency: Measurement | None = None
+    voltage: Measurement | None = None
+    current: Measurement | None = None
+    core_voltage: Measurement | None = None
+    core_voltage_actual: Measurement | None = None
+    fan_speed_percent: Measurement | None = None
+    fan_rpm: Measurement | None = None
+    fan_speed_2_percent: Measurement | None = None
+    fan_rpm_2: Measurement | None = None
+    best_difficulty: int | None = None
+    best_session_difficulty: int | None = None
+    found_blocks: int | None = None
+    total_found_blocks: int | None = None
+    hostname: str | None = None
+    wifi_rssi: Measurement | None = None
+    using_fallback_pool: bool | None = None
+    stratum_connected: bool | None = None
 
     def __post_init__(self) -> None:
         """Validate counters and canonicalize the observation time."""

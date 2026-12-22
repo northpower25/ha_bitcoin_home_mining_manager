@@ -1,6 +1,7 @@
 """Home Assistant guided setup orchestration tests."""
 
 from datetime import UTC, datetime
+from inspect import signature
 from types import SimpleNamespace
 
 import pytest
@@ -8,9 +9,13 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.bitcoin_home_mining_manager.adapters.bitcoin.mempool import (
+    MempoolProvider,
+)
 from custom_components.bitcoin_home_mining_manager.const import (
     CONF_GUIDED_ACTION,
     CONF_MEMPOOL_BASE_URL,
+    CONF_MEMPOOL_CURRENCIES,
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SETUP_MODULES,
@@ -403,3 +408,91 @@ async def test_incomplete_plan_does_not_offer_finish(hass) -> None:
     assert result["step_id"] == "guided_summary"
     assert "finish" not in action["options"]
     assert not hass.config_entries.async_entries(DOMAIN)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("legacy_signature", [False, True])
+async def test_guided_setup_collects_validated_data_before_creating_entries(
+    hass, monkeypatch, legacy_signature
+) -> None:
+    base_url = "https://mempool.invalid"
+
+    added_entries = []
+
+    async def validate_prices(_self, _currencies):
+        return SimpleNamespace()
+
+    async def capture_add(entry):
+        added_entries.append(entry)
+
+    if legacy_signature:
+        original_entry = config_entries.ConfigEntry
+
+        def legacy_entry(
+            *,
+            data,
+            discovery_keys,
+            domain,
+            minor_version,
+            options,
+            source,
+            title,
+            unique_id,
+            version,
+        ):
+            kwargs = {
+                "data": data,
+                "discovery_keys": discovery_keys,
+                "domain": domain,
+                "minor_version": minor_version,
+                "options": options,
+                "source": source,
+                "title": title,
+                "unique_id": unique_id,
+                "version": version,
+            }
+            if "subentries_data" in signature(original_entry).parameters:
+                kwargs["subentries_data"] = None
+            return original_entry(**kwargs)
+
+        monkeypatch.setattr(config_entries, "ConfigEntry", legacy_entry)
+
+    monkeypatch.setattr(MempoolProvider, "async_get_prices", validate_prices)
+    monkeypatch.setattr(
+        "custom_components.bitcoin_home_mining_manager.config_flow."
+        "async_get_clientsession",
+        lambda _hass: object(),
+    )
+    monkeypatch.setattr(hass.config_entries, "async_add", capture_add)
+    result = await _start_guided_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_MODULES: ["mempool"]}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "continue"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_MEMPOOL_BASE_URL: base_url,
+            CONF_MEMPOOL_CURRENCIES: ["USD"],
+        },
+    )
+
+    assert result["step_id"] == "guided_summary"
+    assert not hass.config_entries.async_entries(DOMAIN)
+    action = next(
+        value.config
+        for marker, value in result["data_schema"].schema.items()
+        if marker.schema == CONF_GUIDED_ACTION
+    )
+    assert "finish" in action["options"]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_GUIDED_ACTION: "finish"}
+    )
+    assert result["type"].value == "abort"
+    assert result["reason"] == "guided_setup_complete"
+    assert not hass.config_entries.async_entries(DOMAIN)
+    assert len(added_entries) == 1
+    assert added_entries[0].data[CONF_PROVIDER_TYPE] == ENTRY_TYPE_MEMPOOL

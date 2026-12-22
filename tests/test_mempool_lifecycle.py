@@ -63,6 +63,36 @@ def _entry() -> MockConfigEntry:
     )
 
 
+def _mock_optional_network_endpoints(aioclient_mock) -> None:
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/fees/precise",
+        json={
+            "fastestFee": 1.0,
+            "halfHourFee": 0.5,
+            "hourFee": 0.2,
+            "economyFee": 0.2,
+            "minimumFee": 0.1,
+        },
+    )
+    aioclient_mock.get(
+        f"{BASE_URL}/api/mempool", json={"count": 90398, "vsize": 39108110}
+    )
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/mining/reward-stats/144",
+        json={
+            "totalReward": 45_369_550_000,
+            "totalFee": 53_258_016,
+            "totalTx": 89499,
+        },
+    )
+    tip_hash = "a" * 64
+    aioclient_mock.get(f"{BASE_URL}/api/blocks/tip/hash", text=tip_hash)
+    aioclient_mock.get(
+        f"{BASE_URL}/api/v1/block/{tip_hash}",
+        json={"extras": {"pool": {"name": "Foundry USA"}}},
+    )
+
+
 def _mock_endpoints(aioclient_mock, network_response: object = None) -> None:
     aioclient_mock.get(f"{BASE_URL}/api/v1/prices", json=_fixture("prices.json"))
     aioclient_mock.get(
@@ -85,6 +115,7 @@ def _mock_endpoints(aioclient_mock, network_response: object = None) -> None:
         f"{BASE_URL}/api/v1/difficulty-adjustment",
         json=_fixture("difficulty_adjustment.json"),
     )
+    _mock_optional_network_endpoints(aioclient_mock)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -99,7 +130,7 @@ async def test_mempool_lifecycle_entities_and_diagnostics(hass, aioclient_mock) 
     provider_id = entry.runtime_data.provider_instance_id
     entity_registry = er.async_get(hass)
     entities = er.async_entries_for_config_entry(entity_registry, entry.entry_id)
-    assert len(entities) == 9
+    assert len(entities) == 20
     assert {entity.unique_id for entity in entities} == {
         f"{DOMAIN}:{provider_id}:{key}"
         for key in (
@@ -108,6 +139,17 @@ async def test_mempool_lifecycle_entities_and_diagnostics(hass, aioclient_mock) 
             "block_height",
             "network_hashrate",
             "network_difficulty",
+            "fastest_fee",
+            "half_hour_fee",
+            "hour_fee",
+            "economy_fee",
+            "minimum_fee",
+            "mempool_size",
+            "mempool_tx_count",
+            "avg_block_fees",
+            "avg_tx_fee",
+            "total_miners_reward",
+            "latest_block_miner",
             "difficulty_adjustment",
             "retarget_remaining_blocks",
             "retarget_progress",
@@ -124,7 +166,19 @@ async def test_mempool_lifecycle_entities_and_diagnostics(hass, aioclient_mock) 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     entities = er.async_entries_for_config_entry(entity_registry, entry.entry_id)
-    assert len(entities) == 9
+    assert len(entities) == 20
+
+    network_hashrate = next(
+        entity for entity in entities if entity.unique_id.endswith(":network_hashrate")
+    )
+    network_state = hass.states.get(network_hashrate.entity_id)
+    assert network_state.state == "420"
+    assert network_state.attributes["unit_of_measurement"] == "EH/s"
+    progress = next(
+        entity for entity in entities if entity.unique_id.endswith(":retarget_progress")
+    )
+    progress_state = hass.states.get(progress.entity_id)
+    assert progress_state.state == "42.5"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.data[DOMAIN].entries
@@ -146,7 +200,7 @@ async def test_deselected_currency_entity_is_removed(hass, aioclient_mock) -> No
 
     registry = er.async_get(hass)
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(entities) == 8
+    assert len(entities) == 19
     assert all(not entity.unique_id.endswith("btc_price_eur") for entity in entities)
 
 
@@ -262,6 +316,7 @@ async def test_price_protocol_failure_loads_without_retry_loop(
         f"{BASE_URL}/api/v1/difficulty-adjustment",
         json=_fixture("difficulty_adjustment.json"),
     )
+    _mock_optional_network_endpoints(aioclient_mock)
     entry = _entry()
     entry.add_to_hass(hass)
 

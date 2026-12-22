@@ -111,6 +111,12 @@ async def test_block_height_accepts_text_response(hass, aioclient_mock) -> None:
         "https://mempool.invalid/api/v1/mining/hashrate/3d",
         json={"currentHashrate": 1, "currentDifficulty": 2},
     )
+    aioclient_mock.get("https://mempool.invalid/api/v1/fees/precise", json={})
+    aioclient_mock.get("https://mempool.invalid/api/mempool", json={})
+    aioclient_mock.get(
+        "https://mempool.invalid/api/v1/mining/reward-stats/144", json={}
+    )
+    aioclient_mock.get("https://mempool.invalid/api/blocks/tip/hash", text="")
     provider = MempoolProvider(async_get_clientsession(hass), "https://mempool.invalid")
 
     snapshot = await provider.async_get_network()

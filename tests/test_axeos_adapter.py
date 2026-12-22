@@ -1,6 +1,7 @@
 """AxeOS fixture contract tests."""
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -90,3 +91,44 @@ def test_pool_configuration_is_normalized_from_synthetic_fields() -> None:
     assert primary.connected is True
     assert fallback.port == 4333
     assert fallback.username == "account.worker-b"
+
+
+def test_nerdqaxe_optional_telemetry_is_normalized() -> None:
+    payload = load_fixture("system_info_valid.json")
+    payload.update(
+        {
+            "frequency": 700,
+            "voltage": 11480,
+            "current": 8950,
+            "coreVoltage": 1200,
+            "coreVoltageActual": 1201,
+            "fanspeed": 57,
+            "fanrpm": 1732,
+            "fanspeed2": 57,
+            "fanrpm2": 1920,
+            "bestDiff": 276054656,
+            "bestSessionDiff": 68240077,
+            "foundBlocks": 0,
+            "totalFoundBlocks": 0,
+            "hashRate_1m": 5517.58,
+            "hashRate_10m": 5531.21,
+            "hashRate_1h": 5521.12,
+            "hashRate_1d": 5513.18,
+            "wifiRSSI": -54,
+            "isUsingFallbackStratum": False,
+            "isStratumConnected": True,
+        }
+    )
+
+    snapshot = parse_snapshot(payload, parse_identity(payload, "miner.local"))
+
+    assert snapshot.frequency.value == 700
+    assert snapshot.voltage.value == Decimal("11.48")
+    assert snapshot.current.value == Decimal("8.950")
+    assert snapshot.fan_speed_percent.value == 57
+    assert snapshot.fan_rpm_2.value == 1920
+    assert snapshot.hashrate_1d.value == 5_513_180_000_000
+    assert snapshot.best_difficulty == 276054656
+    assert snapshot.found_blocks == 0
+    assert snapshot.stratum_connected is True
+    assert snapshot.using_fallback_pool is False

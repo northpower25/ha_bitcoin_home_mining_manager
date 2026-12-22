@@ -59,7 +59,7 @@ async def test_setup_reload_and_unload(hass, aioclient_mock) -> None:
     assert hashrate.state == "1200.5"
     assert hashrate.attributes["unit_of_measurement"] == "GH/s"
     assert hass.states.get("sensor.mock_title_uptime").state == "86400"
-    assert len(hass.states.async_entity_ids("sensor")) == 15
+    assert len(hass.states.async_entity_ids("sensor")) == 18
     assert len(hass.states.async_entity_ids("binary_sensor")) == 1
 
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -81,8 +81,15 @@ async def test_offline_setup_is_retried(hass, aioclient_mock) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(
+    ("scope", "target"),
+    [
+        ("global", "global"),
+        ("site", "home"),
+    ],
+)
 async def test_energy_entry_exposes_configured_miner_fleet_power(
-    hass, aioclient_mock
+    hass, aioclient_mock, scope, target
 ) -> None:
     aioclient_mock.get("http://miner.local/api/system/info", json=PAYLOAD)
     miner = config_entry()
@@ -103,8 +110,9 @@ async def test_energy_entry_exposes_configured_miner_fleet_power(
             "fixed_price_per_kwh": "0.28",
             "fallback_enabled": False,
             "tariff_enabled": True,
-            "assignment_scope": "global",
-            "assignment_target_id": "global",
+            "assignment_scope": scope,
+            "assignment_target_id": target,
+            "energy_miner_ids": [miner.data[CONF_MINER_ID]] if scope == "site" else [],
             "assignment_priority": 0,
         },
     )

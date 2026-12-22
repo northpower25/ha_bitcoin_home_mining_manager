@@ -34,7 +34,8 @@ displayed as EH/s), `ocean_network_share`, `ocean_blocks_24h`,
 `ocean_blocks_7d`, `ocean_last_block_height`, `ocean_last_block_time`, and the
 availability entity `ocean_pool_available`. Account-enabled entries also expose
 the live-confirmed 60, 300, 600, 1,800, 3,600, 43,200, and 86,400-second
-hashrate windows when present, the API-provided active worker count, one set
+hashrate windows when present, displayed as GH/s with at most three decimal
+places, the API-provided active worker count, one set
 of worker hashrate-window sensors per exact opaque worker key, the last
 successful update time, a data-quality sensor, and `ocean_api_available`.
 No command or alarm controls exist. Missing values are unavailable rather than
@@ -66,8 +67,12 @@ The provider ID is derived from a normalized base URL. Mempool entities are
 independent of miner identities and include `btc_price_eur`, `btc_price_usd`,
 `block_height`, `network_hashrate`, `network_difficulty`,
 `difficulty_adjustment`, `retarget_remaining_blocks`, `retarget_progress`, and
-`estimated_retarget`. EUR and USD are fetched by one shared request and exposed
-in parallel when selected. Home Assistant determines final entity IDs.
+`estimated_retarget`. Network hashrate is displayed as EH/s and percentage
+metrics with at most three decimal places. Additional read-only metrics expose
+precise/recommended fee bands, mempool transaction count and virtual size,
+144-block average fees and rewards, and the latest block's pool name. EUR and
+USD are fetched by one shared request and exposed in parallel when selected.
+Home Assistant determines final entity IDs.
 
 ## Device model
 
@@ -90,10 +95,19 @@ is missing, invalid, or unavailable.
 | Entity key | Unit | Device class | State class | Source |
 | --- | --- | --- | --- | --- |
 | `hashrate` | H/s | — | measurement | `hashRate` converted from assumed GH/s |
+| `hashrate_1m`, `hashrate_10m`, `hashrate_1h`, `hashrate_1d` | H/s internally, GH/s display | — | measurement | explicit firmware averaging windows |
 | `power` | W | power | measurement | `power` |
 | `chip_temperature` | °C | temperature | measurement | `temp` |
 | `vr_temperature` | °C | temperature | measurement | `vrTemp` |
 | `fan_speed` | RPM | — | measurement | `fanspeed`, then `fanrpm` |
+| `fan_speed_percent`, `fan_speed_2_percent` | % | — | measurement | `fanspeed`, `fanspeed2` |
+| `fan_rpm`, `fan_rpm_2` | RPM | — | measurement | `fanrpm`, `fanrpm2` |
+| `frequency` | MHz | — | measurement | `frequency` |
+| `voltage`, `current` | V, A | voltage, current | measurement | `voltage` and `current` converted from millivolts/milliamps |
+| `core_voltage`, `core_voltage_actual` | mV | voltage | measurement | explicit core-voltage fields |
+| `best_difficulty`, `best_session_difficulty` | — | — | total | explicit difficulty counters |
+| `found_blocks`, `total_found_blocks` | blocks | — | total | explicit block counters |
+| `hostname`, `wifi_rssi` | text, dBm | signal strength for RSSI | — / measurement | synthetic-contract firmware fields |
 | `accepted_shares` | shares | — | total increasing | `sharesAccepted` |
 | `rejected_shares` | shares | — | total increasing | `sharesRejected` |
 | `uptime` | s | duration | measurement | `uptimeSeconds` |

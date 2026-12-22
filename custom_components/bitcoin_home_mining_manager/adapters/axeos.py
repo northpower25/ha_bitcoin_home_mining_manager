@@ -189,6 +189,34 @@ def parse_snapshot(
             unit_to="H/s",
             observed_at=now,
         ),
+        hashrate_1m=_numeric_measurement(
+            payload.get("hashRate_1m"),
+            source_id="hashRate_1m",
+            unit_from="GH/s",
+            unit_to="H/s",
+            observed_at=now,
+        ),
+        hashrate_10m=_numeric_measurement(
+            payload.get("hashRate_10m"),
+            source_id="hashRate_10m",
+            unit_from="GH/s",
+            unit_to="H/s",
+            observed_at=now,
+        ),
+        hashrate_1h=_numeric_measurement(
+            payload.get("hashRate_1h"),
+            source_id="hashRate_1h",
+            unit_from="GH/s",
+            unit_to="H/s",
+            observed_at=now,
+        ),
+        hashrate_1d=_numeric_measurement(
+            payload.get("hashRate_1d"),
+            source_id="hashRate_1d",
+            unit_from="GH/s",
+            unit_to="H/s",
+            observed_at=now,
+        ),
         power=_numeric_measurement(
             payload.get("power"),
             source_id="power",
@@ -211,8 +239,8 @@ def parse_snapshot(
             observed_at=now,
         ),
         fan_speed=_numeric_measurement(
-            payload.get("fanspeed", payload.get("fanrpm")),
-            source_id="fanspeed",
+            payload.get("fanrpm", payload.get("fanspeed")),
+            source_id="fanrpm" if payload.get("fanrpm") is not None else "fanspeed",
             unit_from="RPM",
             unit_to="RPM",
             observed_at=now,
@@ -223,6 +251,87 @@ def parse_snapshot(
         active_pool=_optional_text(payload, "stratumURL"),
         observed_at=now,
         pool_configurations=parse_pool_configurations(payload),
+        frequency=_numeric_measurement(
+            payload.get("frequency"),
+            source_id="frequency",
+            unit_from="MHz",
+            unit_to="MHz",
+            observed_at=now,
+        ),
+        voltage=_numeric_measurement(
+            payload.get("voltage"),
+            source_id="voltage",
+            unit_from="mV",
+            unit_to="V",
+            observed_at=now,
+        ),
+        current=_numeric_measurement(
+            payload.get("current"),
+            source_id="current",
+            unit_from="mA",
+            unit_to="A",
+            observed_at=now,
+        ),
+        core_voltage=_numeric_measurement(
+            payload.get("coreVoltage"),
+            source_id="coreVoltage",
+            unit_from="mV",
+            unit_to="mV",
+            observed_at=now,
+        ),
+        core_voltage_actual=_numeric_measurement(
+            payload.get("coreVoltageActual"),
+            source_id="coreVoltageActual",
+            unit_from="mV",
+            unit_to="mV",
+            observed_at=now,
+        ),
+        fan_speed_percent=_numeric_measurement(
+            payload.get("fanspeed") if payload.get("fanrpm") is not None else None,
+            source_id="fanspeed",
+            unit_from="%",
+            unit_to="%",
+            observed_at=now,
+        ),
+        fan_rpm=_numeric_measurement(
+            payload.get("fanrpm"),
+            source_id="fanrpm",
+            unit_from="RPM",
+            unit_to="RPM",
+            observed_at=now,
+        ),
+        fan_speed_2_percent=_numeric_measurement(
+            payload.get("fanspeed2"),
+            source_id="fanspeed2",
+            unit_from="%",
+            unit_to="%",
+            observed_at=now,
+        ),
+        fan_rpm_2=_numeric_measurement(
+            payload.get("fanrpm2"),
+            source_id="fanrpm2",
+            unit_from="RPM",
+            unit_to="RPM",
+            observed_at=now,
+        ),
+        best_difficulty=_counter(payload.get("bestDiff"), "bestDiff"),
+        best_session_difficulty=_counter(
+            payload.get("bestSessionDiff"), "bestSessionDiff"
+        ),
+        found_blocks=_counter(payload.get("foundBlocks"), "foundBlocks"),
+        total_found_blocks=_counter(
+            payload.get("totalFoundBlocks"), "totalFoundBlocks"
+        ),
+        hostname=_optional_text(payload, "hostname"),
+        wifi_rssi=_numeric_measurement(
+            payload.get("wifiRSSI"),
+            source_id="wifiRSSI",
+            unit_from="dBm",
+            unit_to="dBm",
+            observed_at=now,
+        ),
+        using_fallback_pool=_using_fallback_pool(payload),
+        stratum_connected=_stratum_connected(payload),
     )
 
 
@@ -290,7 +399,9 @@ def _numeric_measurement(
     decimal_value = Decimal(str(number))
     if not decimal_value.is_finite():
         raise MinerInvalidDataError(f"{source_id} must be finite")
-    if unit_from != unit_to:
+    if (unit_from, unit_to) in {("mV", "V"), ("mA", "A")}:
+        decimal_value /= 1000
+    elif unit_from != unit_to:
         decimal_value = convert_unit(decimal_value, unit_from, unit_to)
     return Measurement(
         value=decimal_value,
@@ -352,3 +463,25 @@ def _without_port(host: str) -> str:
 def _optional_bool(payload: dict[str, Any], field: str) -> bool | None:
     value = payload.get(field)
     return value if isinstance(value, bool) else None
+
+
+def _stratum_connected(payload: dict[str, Any]) -> bool | None:
+    """Read modern nested pool state with a conservative legacy fallback."""
+    stratum = payload.get("stratum")
+    if isinstance(stratum, dict) and isinstance(stratum.get("pools"), list):
+        states = [
+            pool.get("connected")
+            for pool in stratum["pools"]
+            if isinstance(pool, dict) and isinstance(pool.get("connected"), bool)
+        ]
+        if states:
+            return any(states)
+    return _optional_bool(payload, "isStratumConnected")
+
+
+def _using_fallback_pool(payload: dict[str, Any]) -> bool | None:
+    """Read the explicit failover indicator without inferring it."""
+    stratum = payload.get("stratum")
+    if isinstance(stratum, dict) and isinstance(stratum.get("usingFallback"), bool):
+        return stratum["usingFallback"]
+    return _optional_bool(payload, "isUsingFallbackStratum")
