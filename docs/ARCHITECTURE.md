@@ -4,7 +4,7 @@
 
 | Component | Responsibility |
 | --- | --- |
-| `config_flow.py` | Select a provider first, then validate and persist either miner identity data or an independent Mempool endpoint. |
+| `config_flow.py` | Select a provider first, then validate independent miner, Mempool, pool, or energy/tariff entries. |
 | `adapters/axeos.py` | Perform the only implemented protocol call and normalize identity and telemetry. |
 | `coordinator.py` | Serialize polling, bound the interval, translate provider errors, and retain update health. |
 | `device_manager.py` | Register unique stable identities for the lifetime of one Home Assistant instance. |
@@ -14,6 +14,9 @@
 | `models/` | Define immutable identity, measurement, capability, and error contracts. |
 | `services/aggregation.py` | Pure, internal fleet aggregation helper; currently not registered with Home Assistant. |
 | `services/worker_matching.py` | Persist conservative manual mappings and reconcile provider-specific automatic OCEAN matches. |
+| `adapters/energy/` | Read existing Home Assistant price entities or fixed tariffs without writes or provider API clients. |
+| `coordinators/energy.py` | Serialize event-driven tariff refreshes and bound listener/read lifetime. |
+| `services/energy_*`, `services/tariff_*` | Resolve assignments and compute gap-aware, currency-safe energy and cost results. |
 
 `async_setup` stores an `IntegrationData` object in `hass.data`; each loaded
 entry stores typed runtime data in `entry.runtime_data`. Setup, reload, and
@@ -35,7 +38,8 @@ The separately configured entry types are deliberate architecture boundaries:
 - a miner entry represents one physical device;
 - a Mempool entry represents one network data endpoint;
 - a pool-account entry represents one provider/account identity; and
-- a worker device is a logical child of that account.
+- a worker device is a logical child of that account; and
+- an energy entry represents one reusable tariff profile and assignment.
 
 Worker devices and worker entities must never reuse a miner entry or miner
 device identifier. A single miner may therefore retain multiple mappings, one
@@ -86,6 +90,15 @@ and 3600-second history coordinators. Before a selected Mempool entry unloads,
 all loaded OCEAN dependents are unloaded. Loading/reloading that source then
 restores dependent pool-account entries after the shared provider is ready.
 Legacy pool-only entries continue to use the Mempool-derived coordinators only.
+
+Energy entries are independent of both miner and network runtimes. Their HA
+adapter observes configured entities, normalizes explicit units, and emits
+immutable tariff snapshots. Pure accounting services split power integration
+at tariff boundaries and never aggregate mixed currencies. The coordinator
+coalesces state events without overlapping reads, while the entry teardown
+removes every listener. Native Recorder, Integral Helper, and Utility Meter
+entities remain preferred for deployment-specific history, but no historical
+tariff change is applied retroactively.
 
 ## Request path
 

@@ -33,6 +33,10 @@ AxeOS-style miners through `/api/system/info`.
   account; mappings remain stored when workers temporarily disappear
 - No command, control, restart, pool-change, firmware, or emergency-stop
   behavior
+- Read-only fixed, dynamic HA-entity, interval, and island-fixed tariff
+  profiles with deterministic miner/group/site/global assignment
+- Decimal-based tariff splitting, stale-aware energy integration, and
+  currency-safe cost aggregation without provider API clients
 
 The integration currently declares only the `axeos` firmware family. The host
 must expose its data without authentication. A missing URL scheme defaults to
@@ -59,8 +63,9 @@ Mining Manager**, and restart Home Assistant. Alternatively, copy
 `custom_components` directory. See [installation.md](docs/installation.md).
 
 Then open **Settings > Devices & services > Add integration**, search for
-**Bitcoin Home Mining Manager**, and select **Home Miner** or **Bitcoin network
-/ Mempool**. After a Mempool source exists, select **OCEAN mining pool**.
+**Bitcoin Home Mining Manager**, and select **Home Miner**, **Bitcoin network
+/ Mempool**, **OCEAN mining pool**, or **Electricity tariff and energy
+management**. After a Mempool source exists, select **OCEAN mining pool**.
 Miner setup only asks for and probes the trusted local host or IP
 address. Mempool setup independently validates a base URL and selected
 currencies; it does not require a miner.
@@ -88,6 +93,9 @@ contains the corresponding field. No fleet or control entities are registered.
 
 - [M00 specification](docs/SPEC.md)
 - [M02 OCEAN implementation](docs/M02_IMPLEMENTATION.md)
+- [M04 energy implementation](docs/M04_IMPLEMENTATION.md)
+- [M04 energy entity contract](docs/providers/ENERGY_ENTITY_CONTRACT.md)
+- [M04 test report](docs/M04_TEST_REPORT.md)
 - [M02 OCEAN Phase-A contract report](docs/M02_PHASE_A_CONTRACT_REPORT.md)
 - [M02 OCEAN API issue supplement](docs/M02_OCEAN_ISSUE_SUPPLEMENT.md)
 - [OCEAN provider contract](docs/providers/OCEAN_API_CONTRACT.md)

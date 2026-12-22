@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -23,8 +24,17 @@ from .adapters.bitcoin.base import (
     BitcoinProviderTimeoutError,
     BitcoinProviderUnsupportedError,
 )
+from .adapters.energy import (
+    FixedTariffEnergyAdapter,
+    HomeAssistantEntityEnergyAdapter,
+)
 from .adapters.pools import OceanPoolProvider, OceanWorkerProvider
 from .const import (
+    CONF_ASSIGNMENT_PRIORITY,
+    CONF_ASSIGNMENT_SCOPE,
+    CONF_ASSIGNMENT_TARGET_ID,
+    CONF_ENERGY_MAX_DATA_AGE,
+    CONF_ENERGY_MINER_IDS,
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
     CONF_MEMPOOL_BASE_URL,
@@ -43,6 +53,17 @@ from .const import (
     CONF_PROVIDER_INSTANCE_ID,
     CONF_PROVIDER_TYPE,
     CONF_SCAN_INTERVAL,
+    CONF_TARIFF_CURRENCY,
+    CONF_TARIFF_ENABLED,
+    CONF_TARIFF_FALLBACK_ENABLED,
+    CONF_TARIFF_FALLBACK_PRICE,
+    CONF_TARIFF_FIXED_PRICE,
+    CONF_TARIFF_FORECAST_ENTITY,
+    CONF_TARIFF_ID,
+    CONF_TARIFF_NAME,
+    CONF_TARIFF_PRICE_ENTITY,
+    CONF_TARIFF_TYPE,
+    DEFAULT_ENERGY_MAX_DATA_AGE,
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
     DEFAULT_MEMPOOL_NETWORK_INTERVAL,
     DEFAULT_MEMPOOL_PRICE_INTERVAL,
@@ -52,6 +73,7 @@ from .const import (
     DEFAULT_OCEAN_POOL_INFO_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ENTRY_TYPE_ENERGY,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
@@ -69,12 +91,18 @@ from .coordinators import (
     OceanPoolInfoCoordinator,
     OceanWorkersCoordinator,
 )
+from .coordinators.energy import EnergyCoordinator
 from .device_manager import DeviceManager
 from .models import (
+    AssignmentScope,
     MinerConnectionError,
     MinerIdentityConflictError,
     MinerProtocolError,
     MinerTimeoutError,
+    TariffAssignment,
+    TariffProfile,
+    TariffSnapshot,
+    TariffType,
     WorkerMapping,
     WorkerMappingSource,
     WorkerMappingStatus,
@@ -149,11 +177,26 @@ class OceanRuntimeData:
 
 
 @dataclass(slots=True)
+class EnergyRuntimeData:
+    """Typed runtime state for one tariff profile entry."""
+
+    coordinator: EnergyCoordinator[TariffSnapshot]
+    profile: TariffProfile
+    assignment: TariffAssignment
+    assignments: tuple[TariffAssignment, ...]
+    provider_instance_id: str
+    miner_ids: tuple[str, ...]
+    remove_update_listener: Callable[[], None]
+
+
+@dataclass(slots=True)
 class IntegrationData:
     """Mutable runtime state scoped to one Home Assistant instance."""
 
     device_manager: DeviceManager
-    entries: dict[str, RuntimeData | MempoolRuntimeData | OceanRuntimeData]
+    entries: dict[
+        str, RuntimeData | MempoolRuntimeData | OceanRuntimeData | EnergyRuntimeData
+    ]
     mappings: HomeAssistantWorkerMappingStore
 
 
@@ -186,12 +229,16 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
+    entry: ConfigEntry[
+        RuntimeData | MempoolRuntimeData | OceanRuntimeData | EnergyRuntimeData
+    ],
 ) -> bool:
     """Set up one miner or independent Mempool provider and its entities."""
     integration: IntegrationData = hass.data[DOMAIN]
     provider_type = _provider_type(entry.data)
     _LOGGER.debug("Setting up %s config entry", provider_type)
+    if provider_type == ENTRY_TYPE_ENERGY:
+        return await _async_setup_energy_entry(hass, entry, integration)
     if provider_type == ENTRY_TYPE_MEMPOOL:
         return await _async_setup_mempool_entry(hass, entry, integration)
     if _is_pool_account_type(provider_type):
@@ -237,15 +284,22 @@ async def async_setup_entry(
 
 async def async_unload_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
+    entry: ConfigEntry[
+        RuntimeData | MempoolRuntimeData | OceanRuntimeData | EnergyRuntimeData
+    ],
 ) -> bool:
     """Unload one provider without affecting other config entries."""
     provider_type = _provider_type(entry.data)
     is_mempool = provider_type == ENTRY_TYPE_MEMPOOL
     _LOGGER.debug("Unloading %s config entry", provider_type)
     is_ocean = _is_pool_account_type(provider_type)
+    is_energy = provider_type == ENTRY_TYPE_ENERGY
     platforms = (
-        PLATFORMS if is_ocean else (Platform.SENSOR,) if is_mempool else PLATFORMS
+        PLATFORMS
+        if is_ocean
+        else (Platform.SENSOR,)
+        if is_mempool or is_energy
+        else PLATFORMS
     )
     integration: IntegrationData = hass.data[DOMAIN]
     if is_mempool:
@@ -261,6 +315,13 @@ async def async_unload_entry(
                 return False
     if not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
+    if is_energy:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, EnergyRuntimeData)
+        integration.entries.pop(entry.entry_id, None)
+        await runtime.coordinator.async_shutdown()
+        runtime.remove_update_listener()
+        return True
     if is_ocean:
         runtime = entry.runtime_data
         assert isinstance(runtime, OceanRuntimeData)
@@ -293,6 +354,99 @@ async def async_unload_entry(
     await entry.runtime_data.coordinator.async_shutdown()
     entry.runtime_data.remove_update_listener()
     return True
+
+
+async def _async_setup_energy_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    integration: IntegrationData,
+) -> bool:
+    """Set up one independently managed, read-only tariff profile."""
+    config = {**entry.data, **entry.options}
+    profile = _tariff_profile(config)
+    scope = AssignmentScope(str(config[CONF_ASSIGNMENT_SCOPE]))
+    targets = (
+        tuple(config.get(CONF_ENERGY_MINER_IDS, ()))
+        if scope is AssignmentScope.MINER
+        else ()
+    )
+    if not targets:
+        targets = (str(config[CONF_ASSIGNMENT_TARGET_ID]),)
+    assignments = tuple(
+        TariffAssignment(
+            assignment_id=f"{profile.tariff_id}:assignment:{target}",
+            tariff_id=profile.tariff_id,
+            scope=scope,
+            target_id=target,
+            priority=int(config.get(CONF_ASSIGNMENT_PRIORITY, 0)),
+        )
+        for target in targets
+    )
+    assignment = assignments[0]
+    if profile.tariff_type in {TariffType.FIXED, TariffType.ISLAND_FIXED}:
+        adapter = FixedTariffEnergyAdapter(profile)
+    else:
+        adapter = HomeAssistantEntityEnergyAdapter(
+            hass,
+            profile,
+            max_data_age=int(
+                config.get(CONF_ENERGY_MAX_DATA_AGE, DEFAULT_ENERGY_MAX_DATA_AGE)
+            ),
+        )
+    coordinator = EnergyCoordinator[TariffSnapshot](
+        hass, adapter, str(config[CONF_PROVIDER_INSTANCE_ID])
+    )
+    setup_complete = False
+    try:
+        await coordinator.async_start()
+        runtime = EnergyRuntimeData(
+            coordinator=coordinator,
+            profile=profile,
+            assignment=assignment,
+            assignments=assignments,
+            provider_instance_id=str(config[CONF_PROVIDER_INSTANCE_ID]),
+            miner_ids=tuple(config.get(CONF_ENERGY_MINER_IDS, ())),
+            remove_update_listener=entry.add_update_listener(async_reload_entry),
+        )
+        entry.runtime_data = runtime
+        integration.entries[entry.entry_id] = runtime
+        await hass.config_entries.async_forward_entry_setups(entry, (Platform.SENSOR,))
+        setup_complete = True
+    finally:
+        if not setup_complete:
+            integration.entries.pop(entry.entry_id, None)
+            await coordinator.async_shutdown()
+    return True
+
+
+def _tariff_profile(config: dict[str, Any]) -> TariffProfile:
+    """Deserialize one validated tariff without lossy numeric conversion."""
+    fixed_price = config.get(CONF_TARIFF_FIXED_PRICE)
+    fallback_price = config.get(CONF_TARIFF_FALLBACK_PRICE)
+    return TariffProfile(
+        tariff_id=str(config[CONF_TARIFF_ID]),
+        name=str(config[CONF_TARIFF_NAME]),
+        tariff_type=TariffType(str(config[CONF_TARIFF_TYPE])),
+        currency=str(config[CONF_TARIFF_CURRENCY]),
+        fixed_price_per_kwh=(
+            Decimal(str(fixed_price)) if fixed_price not in (None, "") else None
+        ),
+        price_entity_id=(
+            str(config[CONF_TARIFF_PRICE_ENTITY])
+            if config.get(CONF_TARIFF_PRICE_ENTITY)
+            else None
+        ),
+        forecast_entity_id=(
+            str(config[CONF_TARIFF_FORECAST_ENTITY])
+            if config.get(CONF_TARIFF_FORECAST_ENTITY)
+            else None
+        ),
+        fallback_price_per_kwh=(
+            Decimal(str(fallback_price)) if fallback_price not in (None, "") else None
+        ),
+        fallback_enabled=bool(config.get(CONF_TARIFF_FALLBACK_ENABLED, False)),
+        enabled=bool(config.get(CONF_TARIFF_ENABLED, True)),
+    )
 
 
 async def _async_setup_ocean_entry(

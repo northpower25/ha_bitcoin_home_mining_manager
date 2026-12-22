@@ -1,5 +1,20 @@
 # Roadmap
 
+## M04 — implemented foundation
+
+- Independent read-only energy provider entries and fixed/dynamic tariff
+  profiles.
+- Deterministic miner, group, site, and global tariff resolution with explicit
+  fallback and conflict handling.
+- Existing HA price entity adaptation, interval validation, gap-aware energy
+  accounting, and currency-safe aggregation.
+- Typed contracts for future PV, battery, and policy inputs without an active
+  rule engine.
+
+Real provider attribute contracts, recorder/statistics behavior, shared-meter
+allocation, and production accounting persistence remain deployment-specific
+verification items.
+
 ## M02 status
 
 The documented, read-only Mempool-backed OCEAN pool-level release is

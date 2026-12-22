@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
 from typing import Any
@@ -23,11 +23,12 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import MempoolRuntimeData, OceanRuntimeData, RuntimeData
+from . import EnergyRuntimeData, MempoolRuntimeData, OceanRuntimeData, RuntimeData
 from .const import (
     CONF_MEMPOOL_ENABLE_NETWORK,
     CONF_PROVIDER_TYPE,
     DOMAIN,
+    ENTRY_TYPE_ENERGY,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
@@ -136,10 +137,38 @@ DESCRIPTIONS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[RuntimeData | MempoolRuntimeData | OceanRuntimeData],
+    entry: ConfigEntry[
+        RuntimeData | MempoolRuntimeData | OceanRuntimeData | EnergyRuntimeData
+    ],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add only optional entities supported by the first snapshot."""
+    if _provider_type(entry.data) == ENTRY_TYPE_ENERGY:
+        runtime = entry.runtime_data
+        assert isinstance(runtime, EnergyRuntimeData)
+        entities: list[SensorEntity] = [
+            EnergyTariffSensor(runtime, key)
+            for key in (
+                "electricity_price_current",
+                "electricity_price_next",
+                "electricity_price_next_change",
+                "effective_miner_tariff",
+                "miner_power",
+                "miner_energy_total",
+                "miner_energy_today",
+                "miner_energy_cost_today",
+                "miner_energy_cost_month",
+                "site_energy_total",
+                "site_energy_cost_today",
+                "fleet_power_total",
+                "fleet_energy_total",
+                "fleet_energy_cost_today",
+                "fleet_energy_cost_month",
+                "energy_data_quality",
+            )
+        ]
+        async_add_entities(entities)
+        return
     if _is_pool_account_type(_provider_type(entry.data)):
         runtime = entry.runtime_data
         assert isinstance(runtime, OceanRuntimeData)
@@ -336,6 +365,103 @@ async def async_setup_entry(
                 mapping_store.async_add_listener(entity.async_write_ha_state)
             )
     async_add_entities(entities)
+
+
+class EnergyTariffSensor(CoordinatorEntity, SensorEntity):
+    """One conservative tariff or energy-contract sensor."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, runtime: EnergyRuntimeData, key: str) -> None:
+        """Initialize a stable provider-scoped entity."""
+        super().__init__(runtime.coordinator)
+        self._runtime = runtime
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{DOMAIN}:{runtime.provider_instance_id}:{key}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, runtime.provider_instance_id)},
+            "manufacturer": "Home Assistant",
+            "model": "Read-only energy tariff profile",
+        }
+        if key == "miner_power":
+            self._attr_native_unit_of_measurement = "W"
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif key in {
+            "miner_energy_total",
+            "miner_energy_today",
+            "site_energy_total",
+            "fleet_energy_total",
+        }:
+            self._attr_native_unit_of_measurement = "kWh"
+            self._attr_device_class = SensorDeviceClass.ENERGY
+            self._attr_state_class = (
+                SensorStateClass.TOTAL_INCREASING
+                if key.endswith("total")
+                else SensorStateClass.MEASUREMENT
+            )
+        elif "cost" in key:
+            self._attr_native_unit_of_measurement = runtime.profile.currency
+            self._attr_device_class = SensorDeviceClass.MONETARY
+            self._attr_state_class = SensorStateClass.TOTAL
+        elif key == "fleet_power_total":
+            self._attr_native_unit_of_measurement = "W"
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif key.startswith("electricity_price"):
+            self._attr_native_unit_of_measurement = f"{runtime.profile.currency}/kWh"
+            self._attr_device_class = (
+                SensorDeviceClass.TIMESTAMP
+                if key.endswith("change")
+                else SensorDeviceClass.MONETARY
+            )
+            if key.endswith("change"):
+                self._attr_native_unit_of_measurement = None
+                self._attr_state_class = None
+
+    @property
+    def native_value(self) -> Decimal | str | datetime | None:
+        """Expose available tariff values; measurements remain unavailable."""
+        snapshot = self.coordinator.data
+        if snapshot is None:
+            return None
+        now = datetime.now(UTC)
+        intervals = tuple(snapshot.intervals)
+        current = next(
+            (item for item in intervals if item.start <= now < item.end), None
+        )
+        if self._key == "electricity_price_current":
+            return current.price_per_kwh if current is not None else None
+        if self._key == "electricity_price_next":
+            future = sorted(
+                (item for item in intervals if item.start > now),
+                key=lambda item: item.start,
+            )
+            return future[0].price_per_kwh if future else None
+        if self._key == "electricity_price_next_change":
+            future = sorted(
+                (item for item in intervals if item.start > now),
+                key=lambda item: item.start,
+            )
+            return future[0].start if future else None
+        if self._key == "effective_miner_tariff":
+            return self._runtime.profile.name
+        if self._key == "energy_data_quality":
+            return snapshot.quality.value
+        return None
+
+    @property
+    def available(self) -> bool:
+        """Do not synthesize zero values for unimplemented accounting."""
+        if not super().available:
+            return False
+        if self._key in {
+            "effective_miner_tariff",
+            "energy_data_quality",
+        }:
+            return True
+        return self.native_value is not None
 
 
 class MinerSensor(CoordinatorEntity, SensorEntity):

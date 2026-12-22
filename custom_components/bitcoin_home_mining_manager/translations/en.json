@@ -17,6 +17,12 @@
       "unsupported_firmware": "This firmware is not supported.",
       "unknown": "An unexpected error occurred.",
       "no_components": "Select at least one component."
+      ,"invalid_tariff_name": "Enter a tariff name."
+      ,"invalid_price": "Enter a finite numeric price."
+      ,"energy_entity_unavailable": "The selected price entity is not available."
+      ,"invalid_interval_entity": "The entity does not expose a validated interval list."
+      ,"missing_assignment_target": "Enter a target for this assignment."
+      ,"fallback_price_required": "Enable a fallback only with an explicit fallback price."
     },
     "step": {
       "reconfigure": {
@@ -50,6 +56,41 @@
         },
         "description": "Add an independent Mempool provider without a miner.",
         "title": "Add Bitcoin network provider"
+      },
+      "energy": {
+        "data": {
+          "tariff_name": "Tariff name",
+          "tariff_type": "Tariff type",
+          "tariff_currency": "Currency"
+        },
+        "description": "Create a read-only electricity tariff profile without an external provider API.",
+        "title": "Add tariff and energy management"
+      },
+      "energy_source": {
+        "data": {
+          "fixed_price_per_kwh": "Price per kWh",
+          "price_entity_id": "Current price entity",
+          "forecast_entity_id": "Optional forecast entity",
+          "fallback_enabled": "Use explicit fallback",
+          "fallback_price_per_kwh": "Fallback price per kWh",
+          "energy_max_data_age": "Maximum data age (seconds)"
+        },
+        "title": "Configure tariff price source"
+      },
+      "energy_assignment": {
+        "data": {
+          "assignment_scope": "Assignment scope",
+          "assignment_target_id": "Site, group, or miner ID",
+          "energy_miner_ids": "Associated miners",
+          "energy_site_id": "Site ID",
+          "assignment_priority": "Group priority"
+        },
+        "title": "Assign tariff"
+      },
+      "energy_review": {
+        "data": {"complete_confirm": "Create tariff profile"},
+        "description": "Tariff: {tariff}. Type: {tariff_type}. Currency: {currency}. Scope: {scope}. Target: {target}.",
+        "title": "Review tariff and assignment"
       },
       "ocean": {
         "data": {
@@ -103,7 +144,24 @@
         "miner": "Home Miner",
         "mempool": "Bitcoin network / Mempool",
         "pool_account": "OCEAN mining pool",
+        "energy": "Electricity tariff and energy management",
         "complete": "Complete setup"
+      }
+    },
+    "tariff_type": {
+      "options": {
+        "fixed": "Fixed price",
+        "dynamic_entity": "Current HA price entity",
+        "dynamic_intervals": "Validated HA tariff intervals",
+        "island_fixed": "Island energy fixed cost"
+      }
+    },
+    "assignment_scope": {
+      "options": {
+        "global": "Global default",
+        "site": "Site",
+        "group": "Miner group",
+        "miner": "Individual miner"
       }
     }
   },
@@ -117,6 +175,9 @@
       "unknown_miner": "Select a configured miner.",
       "unknown_worker": "Select a worker returned by the pool account.",
       "worker_already_assigned": "This worker already has a manual miner assignment."
+      ,"invalid_price": "Enter a finite numeric price."
+      ,"energy_entity_unavailable": "The selected price entity is not available."
+      ,"fallback_price_required": "Enable a fallback only with an explicit fallback price."
     },
     "step": {
       "init": {
@@ -133,6 +194,18 @@
           "scan_interval": "Polling interval (seconds)",
           "worker_miner_id": "Miner to associate",
           "worker_id": "OCEAN worker identifier"
+          ,"tariff_name": "Tariff name"
+          ,"tariff_type": "Tariff type"
+          ,"tariff_enabled": "Tariff enabled"
+          ,"fixed_price_per_kwh": "Price per kWh"
+          ,"price_entity_id": "Current price entity"
+          ,"forecast_entity_id": "Optional forecast entity"
+          ,"fallback_enabled": "Use explicit fallback"
+          ,"fallback_price_per_kwh": "Fallback price per kWh"
+          ,"energy_max_data_age": "Maximum data age (seconds)"
+          ,"assignment_scope": "Assignment scope"
+          ,"assignment_target_id": "Assignment target"
+          ,"energy_miner_ids": "Associated miners"
         },
         "title": "Data source options"
       }
@@ -186,6 +259,22 @@
       "rejected_shares": {"name": "Rejected shares"},
       "uptime": {"name": "Uptime"},
       "vr_temperature": {"name": "VR temperature"}
+      ,"electricity_price_current": {"name": "Current electricity price"}
+      ,"electricity_price_next": {"name": "Next electricity price"}
+      ,"electricity_price_next_change": {"name": "Next price change"}
+      ,"effective_miner_tariff": {"name": "Effective miner tariff"}
+      ,"miner_power": {"name": "Miner power"}
+      ,"miner_energy_total": {"name": "Miner energy total"}
+      ,"miner_energy_today": {"name": "Miner energy today"}
+      ,"miner_energy_cost_today": {"name": "Miner cost today"}
+      ,"miner_energy_cost_month": {"name": "Miner cost this month"}
+      ,"site_energy_total": {"name": "Site energy total"}
+      ,"site_energy_cost_today": {"name": "Site cost today"}
+      ,"fleet_power_total": {"name": "Fleet power total"}
+      ,"fleet_energy_total": {"name": "Fleet energy total"}
+      ,"fleet_energy_cost_today": {"name": "Fleet cost today"}
+      ,"fleet_energy_cost_month": {"name": "Fleet cost this month"}
+      ,"energy_data_quality": {"name": "Energy data quality"}
     }
   }
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from inspect import signature
 from types import MappingProxyType
@@ -24,7 +25,13 @@ from .adapters.bitcoin.base import BitcoinProviderError
 from .adapters.pools import OceanWorkerProvider
 from .adapters.pools.base import MiningPoolProviderError
 from .const import (
+    CONF_ASSIGNMENT_PRIORITY,
+    CONF_ASSIGNMENT_SCOPE,
+    CONF_ASSIGNMENT_TARGET_ID,
     CONF_COMPLETE_CONFIRM,
+    CONF_ENERGY_MAX_DATA_AGE,
+    CONF_ENERGY_MINER_IDS,
+    CONF_ENERGY_SITE_ID,
     CONF_FIRMWARE_FAMILY,
     CONF_HOST,
     CONF_IDENTITY_SOURCE,
@@ -51,6 +58,16 @@ from .const import (
     CONF_SETUP_MINER,
     CONF_SETUP_POOL,
     CONF_STABLE_HARDWARE_ID,
+    CONF_TARIFF_CURRENCY,
+    CONF_TARIFF_ENABLED,
+    CONF_TARIFF_FALLBACK_ENABLED,
+    CONF_TARIFF_FALLBACK_PRICE,
+    CONF_TARIFF_FIXED_PRICE,
+    CONF_TARIFF_FORECAST_ENTITY,
+    CONF_TARIFF_ID,
+    CONF_TARIFF_NAME,
+    CONF_TARIFF_PRICE_ENTITY,
+    CONF_TARIFF_TYPE,
     CONF_WORKER_ID,
     CONF_WORKER_MINER_ID,
     DEFAULT_MEMPOOL_DIFFICULTY_INTERVAL,
@@ -62,7 +79,9 @@ from .const import (
     DEFAULT_OCEAN_POOL_INFO_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ENERGY_TARIFF_TYPES,
     ENTRY_TYPE_COMPLETE,
+    ENTRY_TYPE_ENERGY,
     ENTRY_TYPE_MEMPOOL,
     ENTRY_TYPE_MINER,
     ENTRY_TYPE_OCEAN,
@@ -76,6 +95,9 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MINER_METHOD_DISCOVERY,
     MINER_METHOD_MANUAL,
+    TARIFF_TYPE_DYNAMIC_INTERVALS,
+    TARIFF_TYPE_FIXED,
+    TARIFF_TYPE_ISLAND_FIXED,
 )
 from .discovery import (
     MinerDiscoveryResult,
@@ -110,6 +132,7 @@ PROVIDER_SCHEMA = vol.Schema(
                     ENTRY_TYPE_MINER,
                     ENTRY_TYPE_MEMPOOL,
                     ENTRY_TYPE_POOL_ACCOUNT,
+                    ENTRY_TYPE_ENERGY,
                     ENTRY_TYPE_COMPLETE,
                 ],
                 "mode": "dropdown",
@@ -166,6 +189,8 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self.async_step_mempool()
             if provider_type == ENTRY_TYPE_COMPLETE:
                 return await self.async_step_complete()
+            if provider_type == ENTRY_TYPE_ENERGY:
+                return await self.async_step_energy()
             if provider_type in (ENTRY_TYPE_POOL_ACCOUNT, ENTRY_TYPE_OCEAN):
                 return await self.async_step_ocean()
             return await self.async_step_miner()
@@ -808,6 +833,238 @@ class BitcoinMiningConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="mempool", data_schema=MEMPOOL_SCHEMA, errors=errors
         )
 
+    async def async_step_energy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Start an independent read-only energy tariff profile."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = str(user_input[CONF_TARIFF_NAME]).strip()
+            if not name:
+                errors[CONF_TARIFF_NAME] = "invalid_tariff_name"
+            currency = str(user_input[CONF_TARIFF_CURRENCY]).strip().upper()
+            if len(currency) != 3 or not currency.isalpha():
+                errors[CONF_TARIFF_CURRENCY] = "invalid_currency"
+            if not errors:
+                self._energy_profile = {
+                    **user_input,
+                    CONF_TARIFF_NAME: name,
+                    CONF_TARIFF_CURRENCY: currency,
+                }
+                return await self.async_step_energy_source()
+        return self.async_show_form(
+            step_id="energy",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_TARIFF_NAME): selector.TextSelector(),
+                    vol.Required(
+                        CONF_TARIFF_TYPE, default=TARIFF_TYPE_FIXED
+                    ): selector.SelectSelector(
+                        {
+                            "options": list(ENERGY_TARIFF_TYPES),
+                            "mode": "dropdown",
+                            "translation_key": "tariff_type",
+                        }
+                    ),
+                    vol.Required(
+                        CONF_TARIFF_CURRENCY, default="EUR"
+                    ): selector.TextSelector(),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_energy_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Configure and validate a tariff's explicit price source."""
+        errors: dict[str, str] = {}
+        tariff_type = self._energy_profile[CONF_TARIFF_TYPE]
+        fixed = tariff_type in (TARIFF_TYPE_FIXED, TARIFF_TYPE_ISLAND_FIXED)
+        if user_input is not None:
+            validated = dict(user_input)
+            if fixed:
+                try:
+                    price = Decimal(str(user_input[CONF_TARIFF_FIXED_PRICE]))
+                except (InvalidOperation, KeyError):
+                    errors[CONF_TARIFF_FIXED_PRICE] = "invalid_price"
+                else:
+                    if not price.is_finite():
+                        errors[CONF_TARIFF_FIXED_PRICE] = "invalid_price"
+                    else:
+                        validated[CONF_TARIFF_FIXED_PRICE] = str(price)
+            else:
+                entity_id = str(user_input[CONF_TARIFF_PRICE_ENTITY])
+                state = self.hass.states.get(entity_id)
+                if state is None or state.state in ("unknown", "unavailable"):
+                    errors[CONF_TARIFF_PRICE_ENTITY] = "energy_entity_unavailable"
+                elif tariff_type == TARIFF_TYPE_DYNAMIC_INTERVALS and not isinstance(
+                    state.attributes.get("prices")
+                    or state.attributes.get("intervals")
+                    or state.attributes.get("forecast"),
+                    list,
+                ):
+                    errors[CONF_TARIFF_PRICE_ENTITY] = "invalid_interval_entity"
+                elif tariff_type == TARIFF_TYPE_DYNAMIC_INTERVALS:
+                    pass
+                else:
+                    try:
+                        price = Decimal(state.state)
+                    except InvalidOperation:
+                        errors[CONF_TARIFF_PRICE_ENTITY] = "invalid_price"
+                    else:
+                        if not price.is_finite():
+                            errors[CONF_TARIFF_PRICE_ENTITY] = "invalid_price"
+                forecast = str(user_input.get(CONF_TARIFF_FORECAST_ENTITY) or "")
+                if forecast and self.hass.states.get(forecast) is None:
+                    errors[CONF_TARIFF_FORECAST_ENTITY] = "energy_entity_unavailable"
+            fallback = user_input.get(CONF_TARIFF_FALLBACK_PRICE)
+            if fallback not in (None, ""):
+                try:
+                    fallback_value = Decimal(str(fallback))
+                except InvalidOperation:
+                    errors[CONF_TARIFF_FALLBACK_PRICE] = "invalid_price"
+                else:
+                    if not fallback_value.is_finite():
+                        errors[CONF_TARIFF_FALLBACK_PRICE] = "invalid_price"
+                    else:
+                        validated[CONF_TARIFF_FALLBACK_PRICE] = str(fallback_value)
+            if not errors:
+                self._energy_profile.update(validated)
+                return await self.async_step_energy_assignment()
+        schema: dict[Any, Any] = {}
+        if fixed:
+            schema[
+                vol.Required(
+                    CONF_TARIFF_FIXED_PRICE,
+                    default=self._energy_profile.get(CONF_TARIFF_FIXED_PRICE, 0.28),
+                )
+            ] = vol.Coerce(float)
+        else:
+            schema[vol.Required(CONF_TARIFF_PRICE_ENTITY)] = selector.EntitySelector()
+            schema[vol.Optional(CONF_TARIFF_FORECAST_ENTITY)] = (
+                selector.EntitySelector()
+            )
+        schema[vol.Required(CONF_TARIFF_FALLBACK_ENABLED, default=False)] = (
+            selector.BooleanSelector()
+        )
+        schema[vol.Optional(CONF_TARIFF_FALLBACK_PRICE)] = vol.Coerce(float)
+        schema[vol.Required(CONF_ENERGY_MAX_DATA_AGE, default=900)] = vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=86_400)
+        )
+        return self.async_show_form(
+            step_id="energy_source", data_schema=vol.Schema(schema), errors=errors
+        )
+
+    async def async_step_energy_assignment(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Select one deterministic assignment scope for the tariff."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            scope = str(user_input[CONF_ASSIGNMENT_SCOPE])
+            target = str(user_input.get(CONF_ASSIGNMENT_TARGET_ID) or "").strip()
+            miners = list(user_input.get(CONF_ENERGY_MINER_IDS, ()))
+            if scope == "global":
+                target = "global"
+            elif not target:
+                errors[CONF_ASSIGNMENT_TARGET_ID] = "missing_assignment_target"
+            if scope == "miner" and not target and miners:
+                target = miners[0]
+            if not errors:
+                self._energy_profile.update(
+                    {
+                        **user_input,
+                        CONF_ASSIGNMENT_TARGET_ID: target,
+                        CONF_ENERGY_MINER_IDS: miners,
+                    }
+                )
+                return await self.async_step_energy_review()
+        miner_options = [
+            {"value": entry.data[CONF_MINER_ID], "label": entry.title}
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if _provider_type(entry.data) == ENTRY_TYPE_MINER
+            and entry.data.get(CONF_MINER_ID)
+        ]
+        return self.async_show_form(
+            step_id="energy_assignment",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_ASSIGNMENT_SCOPE, default="global"
+                    ): selector.SelectSelector(
+                        {
+                            "options": ["global", "site", "group", "miner"],
+                            "mode": "dropdown",
+                            "translation_key": "assignment_scope",
+                        }
+                    ),
+                    vol.Optional(CONF_ASSIGNMENT_TARGET_ID): selector.TextSelector(),
+                    vol.Optional(CONF_ENERGY_MINER_IDS): selector.SelectSelector(
+                        {
+                            "options": miner_options,
+                            "multiple": True,
+                            "custom_value": True,
+                            "mode": "dropdown",
+                        }
+                    ),
+                    vol.Optional(CONF_ENERGY_SITE_ID): selector.TextSelector(),
+                    vol.Required(CONF_ASSIGNMENT_PRIORITY, default=0): vol.Coerce(int),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_energy_review(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Create only a fully validated energy tariff entry."""
+        if user_input is not None:
+            if not user_input.get(CONF_COMPLETE_CONFIRM):
+                return await self.async_step_energy_review()
+            profile = self._energy_profile
+            tariff_id = sha256(
+                (
+                    f"{profile[CONF_TARIFF_NAME]}:{profile[CONF_TARIFF_TYPE]}:"
+                    f"{profile[CONF_ASSIGNMENT_SCOPE]}:"
+                    f"{profile[CONF_ASSIGNMENT_TARGET_ID]}"
+                ).encode()
+            ).hexdigest()[:16]
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if (
+                    _provider_type(entry.data) == ENTRY_TYPE_ENERGY
+                    and entry.unique_id == tariff_id
+                ):
+                    return self.async_abort(reason="already_configured")
+            await self.async_set_unique_id(tariff_id)
+            await self._async_abort_if_unique_id_configured()
+            data = {
+                **profile,
+                CONF_PROVIDER_TYPE: ENTRY_TYPE_ENERGY,
+                CONF_PROVIDER_INSTANCE_ID: tariff_id,
+                CONF_TARIFF_ID: tariff_id,
+                CONF_TARIFF_ENABLED: True,
+            }
+            return self.async_create_entry(
+                title=str(profile[CONF_TARIFF_NAME]),
+                data=data,
+                options={},
+            )
+        profile = self._energy_profile
+        return self.async_show_form(
+            step_id="energy_review",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_COMPLETE_CONFIRM, default=True): bool}
+            ),
+            description_placeholders={
+                "tariff": str(profile[CONF_TARIFF_NAME]),
+                "tariff_type": str(profile[CONF_TARIFF_TYPE]),
+                "currency": str(profile[CONF_TARIFF_CURRENCY]),
+                "scope": str(profile[CONF_ASSIGNMENT_SCOPE]),
+                "target": str(profile[CONF_ASSIGNMENT_TARGET_ID]),
+            },
+        )
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -1202,6 +1459,142 @@ class BitcoinMiningOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Validate and save the polling interval."""
         errors: dict[str, str] = {}
+        if _provider_type(self.config_entry.data) == ENTRY_TYPE_ENERGY:
+            selected_type = str(
+                user_input.get(CONF_TARIFF_TYPE)
+                if user_input is not None
+                else self.config_entry.options.get(
+                    CONF_TARIFF_TYPE, self.config_entry.data[CONF_TARIFF_TYPE]
+                )
+            )
+            fixed = selected_type in (
+                TARIFF_TYPE_FIXED,
+                TARIFF_TYPE_ISLAND_FIXED,
+            )
+            if user_input is not None:
+                validated = dict(user_input)
+                for price_field in (
+                    CONF_TARIFF_FIXED_PRICE,
+                    CONF_TARIFF_FALLBACK_PRICE,
+                ):
+                    value = user_input.get(price_field)
+                    if value in (None, ""):
+                        continue
+                    try:
+                        parsed = Decimal(str(value))
+                    except InvalidOperation:
+                        errors[price_field] = "invalid_price"
+                    else:
+                        if not parsed.is_finite():
+                            errors[price_field] = "invalid_price"
+                        else:
+                            validated[price_field] = str(parsed)
+                if user_input.get(CONF_TARIFF_FALLBACK_ENABLED) and not user_input.get(
+                    CONF_TARIFF_FALLBACK_PRICE
+                ):
+                    errors[CONF_TARIFF_FALLBACK_PRICE] = "fallback_price_required"
+                if fixed and user_input.get(CONF_TARIFF_FIXED_PRICE) in (None, ""):
+                    errors[CONF_TARIFF_FIXED_PRICE] = "invalid_price"
+                if not fixed and (
+                    not user_input.get(CONF_TARIFF_PRICE_ENTITY)
+                    or self.hass.states.get(str(user_input[CONF_TARIFF_PRICE_ENTITY]))
+                    is None
+                ):
+                    errors[CONF_TARIFF_PRICE_ENTITY] = "energy_entity_unavailable"
+                if not errors:
+                    return self.async_create_entry(title="", data=validated)
+            fields: dict[Any, Any] = {
+                vol.Required(
+                    CONF_TARIFF_TYPE, default=selected_type
+                ): selector.SelectSelector(
+                    {
+                        "options": list(ENERGY_TARIFF_TYPES),
+                        "mode": "dropdown",
+                        "translation_key": "tariff_type",
+                    }
+                ),
+                vol.Required(
+                    CONF_TARIFF_NAME,
+                    default=self.config_entry.options.get(
+                        CONF_TARIFF_NAME,
+                        self.config_entry.data[CONF_TARIFF_NAME],
+                    ),
+                ): selector.TextSelector(),
+                vol.Required(
+                    CONF_TARIFF_ENABLED,
+                    default=self.config_entry.options.get(
+                        CONF_TARIFF_ENABLED,
+                        self.config_entry.data.get(CONF_TARIFF_ENABLED, True),
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Required(
+                    CONF_TARIFF_FALLBACK_ENABLED,
+                    default=self.config_entry.options.get(
+                        CONF_TARIFF_FALLBACK_ENABLED,
+                        self.config_entry.data.get(CONF_TARIFF_FALLBACK_ENABLED, False),
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_TARIFF_FIXED_PRICE,
+                    default=self.config_entry.options.get(
+                        CONF_TARIFF_FIXED_PRICE,
+                        self.config_entry.data.get(CONF_TARIFF_FIXED_PRICE),
+                    ),
+                ): vol.Any(None, vol.Coerce(float)),
+                vol.Optional(CONF_TARIFF_PRICE_ENTITY): selector.EntitySelector(),
+                vol.Optional(CONF_TARIFF_FORECAST_ENTITY): selector.EntitySelector(),
+                vol.Optional(
+                    CONF_TARIFF_FALLBACK_PRICE,
+                    default=self.config_entry.options.get(
+                        CONF_TARIFF_FALLBACK_PRICE,
+                        self.config_entry.data.get(CONF_TARIFF_FALLBACK_PRICE),
+                    ),
+                ): vol.Any(None, vol.Coerce(float)),
+                vol.Required(
+                    CONF_ENERGY_MAX_DATA_AGE,
+                    default=self.config_entry.options.get(
+                        CONF_ENERGY_MAX_DATA_AGE,
+                        self.config_entry.data.get(CONF_ENERGY_MAX_DATA_AGE, 900),
+                    ),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=86_400)),
+                vol.Required(
+                    CONF_ASSIGNMENT_SCOPE,
+                    default=self.config_entry.options.get(
+                        CONF_ASSIGNMENT_SCOPE,
+                        self.config_entry.data[CONF_ASSIGNMENT_SCOPE],
+                    ),
+                ): selector.SelectSelector(
+                    {
+                        "options": ["global", "site", "group", "miner"],
+                        "mode": "dropdown",
+                        "translation_key": "assignment_scope",
+                    }
+                ),
+                vol.Optional(
+                    CONF_ASSIGNMENT_TARGET_ID,
+                    default=self.config_entry.options.get(
+                        CONF_ASSIGNMENT_TARGET_ID,
+                        self.config_entry.data[CONF_ASSIGNMENT_TARGET_ID],
+                    ),
+                ): selector.TextSelector(),
+                vol.Optional(
+                    CONF_ENERGY_MINER_IDS,
+                    default=self.config_entry.options.get(
+                        CONF_ENERGY_MINER_IDS,
+                        self.config_entry.data.get(CONF_ENERGY_MINER_IDS, []),
+                    ),
+                ): selector.SelectSelector(
+                    {
+                        "options": self._miner_options(),
+                        "multiple": True,
+                        "custom_value": True,
+                        "mode": "dropdown",
+                    }
+                ),
+            }
+            return self.async_show_form(
+                step_id="init", data_schema=vol.Schema(fields), errors=errors
+            )
         if _is_pool_account_type(_provider_type(self.config_entry.data)):
             fields = (
                 (
