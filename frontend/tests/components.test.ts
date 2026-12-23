@@ -4,6 +4,7 @@ import type { HomeAssistant } from "../src/ha-types";
 import { MiningDashboard } from "../src/components/dashboard";
 import { MiningManagerCard } from "../src/components/mining-card";
 import { MiningCardEditor } from "../src/components/card-editor";
+import { SynchronizedChartGroup } from "../src/components/synchronized-chart-group";
 import { dashboardSnapshot } from "./fixtures";
 
 if (!customElements.get("test-mining-dashboard")) {
@@ -69,6 +70,99 @@ describe("dashboard component", () => {
     await dashboard.updateComplete;
     expect(dashboard.shadowRoot?.textContent).toContain("Read-only");
     expect(dashboard.shadowRoot?.textContent).toContain("Capabilities");
+  });
+
+  it("places miner history above values and opens entities through more-info", async () => {
+    const { hass } = makeHass();
+    hass.language = "de";
+    hass.states["sensor.synthetic_hashrate"] = {
+      state: "2.5",
+      attributes: { unit_of_measurement: "GH/s" },
+    };
+    const snapshot = structuredClone(dashboardSnapshot);
+    snapshot.miners[0]!.history_entities = {
+      hashrate: "sensor.synthetic_hashrate",
+    };
+    hass.connection.sendMessagePromise = vi.fn().mockResolvedValue(snapshot);
+    const dashboard = document.createElement(
+      "test-mining-dashboard",
+    ) as MiningDashboard;
+    dashboard.hass = hass;
+    const moreInfo = vi.fn();
+    dashboard.addEventListener("hass-more-info", moreInfo);
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+    await settle();
+
+    const navigation = dashboard.shadowRoot?.querySelector("mining-sidebar");
+    Array.from(navigation?.shadowRoot?.querySelectorAll("button") ?? [])
+      .find((button) => button.textContent?.includes("Miner"))
+      ?.click();
+    await dashboard.updateComplete;
+
+    const history = dashboard.shadowRoot?.querySelector(".history");
+    const values = dashboard.shadowRoot?.querySelector(".grid");
+    if (!history || !values) throw new Error("miner detail not rendered");
+    expect(
+      history.compareDocumentPosition(values) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const entityButton =
+      dashboard.shadowRoot?.querySelector<HTMLButtonElement>(".entity-value");
+    expect(entityButton?.textContent).toContain("GH/s");
+    entityButton?.click();
+    expect(moreInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: { entityId: "sensor.synthetic_hashrate" },
+      }),
+    );
+  });
+
+  it("renders a visible chart for recorder points and exposes the HA menu", async () => {
+    const chart = new SynchronizedChartGroup();
+    chart.miner = {
+      miner_id: "miner-1",
+      history_entities: { hashrate: "sensor.hashrate" },
+    };
+    chart.history = {
+      "sensor.hashrate": [
+        { timestamp: 1_000, value: 2.5 },
+        { timestamp: 2_000, value: 3.5 },
+      ],
+    };
+    chart.hass = {
+      language: "en",
+      states: {
+        "sensor.hashrate": {
+          state: "3.5",
+          attributes: { unit_of_measurement: "GH/s" },
+        },
+      },
+      connection: {
+        sendMessagePromise: () => Promise.resolve({}),
+        subscribeMessage: () => Promise.resolve(() => undefined),
+      },
+    } as unknown as HomeAssistant;
+    document.body.append(chart);
+    await chart.updateComplete;
+
+    expect(chart.shadowRoot?.querySelector("path.series-path")?.getAttribute("d")).toMatch(
+      /M.+L/,
+    );
+    expect(chart.shadowRoot?.querySelectorAll("circle.series-point")).toHaveLength(2);
+    expect(chart.shadowRoot?.textContent).toContain("GH/s");
+
+    const dashboard = document.createElement(
+      "test-mining-dashboard",
+    ) as MiningDashboard;
+    const { hass } = makeHass();
+    dashboard.hass = hass;
+    const menu = vi.fn();
+    dashboard.addEventListener("hass-toggle-menu", menu);
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+    dashboard.shadowRoot?.querySelector<HTMLButtonElement>(".menu-toggle")?.click();
+    expect(menu).toHaveBeenCalledOnce();
   });
 });
 

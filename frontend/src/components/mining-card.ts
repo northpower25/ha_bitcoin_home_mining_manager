@@ -170,6 +170,7 @@ export class MiningManagerCard extends LitElement {
                 charts: this.config.charts,
                 timeWindow: this.config.time_window,
                 history: this.history,
+                hass: this.hass,
               })}
             </div>`}
     </ha-card>`;

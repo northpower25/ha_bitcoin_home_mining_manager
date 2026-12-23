@@ -61,6 +61,16 @@ export class MiningDashboard extends LitElement {
         gap: 16px;
         flex-wrap: wrap;
       }
+      .menu-toggle {
+        background: transparent;
+        border: 0;
+        color: var(--primary-text-color);
+        cursor: pointer;
+        display: none;
+        font: inherit;
+        font-size: 1.4rem;
+        padding: 8px;
+      }
       .dashboard-tools {
         align-items: end;
         display: flex;
@@ -94,6 +104,9 @@ export class MiningDashboard extends LitElement {
         padding: 4px 10px;
       }
       @media (max-width: 700px) {
+        .menu-toggle {
+          display: inline-block;
+        }
         .shell {
           grid-template-columns: 1fr;
         }
@@ -213,6 +226,20 @@ export class MiningDashboard extends LitElement {
           this.changeMiner(event.detail)}
       >
         <header>
+          <button
+            type="button"
+            class="menu-toggle"
+            aria-label=${language === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
+            @click=${(event: Event) =>
+              (event.currentTarget as HTMLElement).dispatchEvent(
+                new CustomEvent("hass-toggle-menu", {
+                  bubbles: true,
+                  composed: true,
+                }),
+              )}
+          >
+            ☰
+          </button>
           <div>
             <h1>${t.title}</h1>
             ${state.snapshot
@@ -290,6 +317,7 @@ export class MiningDashboard extends LitElement {
       charts: true,
       history: this.history,
       timeWindow: this.timeWindow,
+      hass: this.hass,
     });
   }
 

@@ -47,6 +47,18 @@ export const sharedStyles = css`
     font-weight: 500;
     overflow-wrap: anywhere;
   }
+  .entity-value {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-align: inherit;
+  }
+  .entity-value:hover {
+    color: var(--primary-color);
+  }
   dl {
     margin: 12px 0 0;
   }

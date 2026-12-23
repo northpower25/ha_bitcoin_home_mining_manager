@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { displayValue, formatDateTime, formatNumber } from "../src/formatter";
+import {
+  displayValue,
+  formatDateTime,
+  formatEntityValue,
+  formatNumber,
+} from "../src/formatter";
+import type { HomeAssistant } from "../src/ha-types";
 
 describe("formatters", () => {
   it("keeps unknown distinct from zero", () => {
@@ -12,6 +18,39 @@ describe("formatters", () => {
     expect(formatNumber({ value: 12.345, unit: "TH/s" }, "en")).toBe(
       "12.35 TH/s",
     );
+  });
+
+  it("scales normalized hashrates to familiar units", () => {
+    expect(formatNumber(2_500_000_000, "en", "H/s")).toBe("2.5 GH/s");
+    expect(formatNumber({ value: 12_000_000, unit: "H/s" }, "en")).toBe(
+      "12 MH/s",
+    );
+  });
+
+  it("uses Home Assistant state formatting for entity values", () => {
+    const hass = {
+      language: "de",
+      states: {
+        "sensor.hashrate": {
+          state: "2.50",
+          attributes: { unit_of_measurement: "GH/s", display_precision: 2 },
+        },
+      },
+      connection: {
+        sendMessagePromise: () => Promise.resolve({}),
+        subscribeMessage: () => Promise.resolve(() => undefined),
+      },
+      formatEntityState: () => "2,5 GH/s",
+    } as unknown as HomeAssistant;
+
+    expect(
+      formatEntityValue(
+        hass,
+        "sensor.hashrate",
+        { value: 2_500_000_000, unit: "H/s" },
+        "de",
+      ),
+    ).toBe("2,5 GH/s");
   });
 
   it("formats primitive and unavailable values", () => {

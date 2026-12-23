@@ -9,6 +9,7 @@ export interface HomeAssistantConnection {
 export interface HomeAssistant {
   language?: string;
   connection: HomeAssistantConnection;
+  formatEntityState?: (state: HomeAssistant["states"][string]) => string;
   states: Record<
     string,
     {
