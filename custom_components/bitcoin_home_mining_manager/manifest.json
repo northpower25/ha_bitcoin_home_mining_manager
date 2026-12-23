@@ -1,10 +1,10 @@
 {
   "domain": "bitcoin_home_mining_manager",
   "name": "Bitcoin Home Mining Manager",
+  "after_dependencies": ["frontend", "http"],
   "categories": ["energy.meters_monitoring", "finance"],
   "codeowners": ["@northpower25"],
   "config_flow": true,
-  "after_dependencies": ["frontend"],
   "documentation": "https://github.com/northpower25/ha_bitcoin_home_mining_manager",
   "integration_type": "device",
   "iot_class": "local_polling",
