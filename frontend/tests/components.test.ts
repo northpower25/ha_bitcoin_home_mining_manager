@@ -146,7 +146,7 @@ describe("dashboard component", () => {
     const value = dashboard.shadowRoot?.querySelector<HTMLButtonElement>(
       ".miner-card .entity-value",
     );
-    expect(value?.textContent?.trim()).toBe("2.5 GH/s");
+    expect(value?.textContent?.trim()).toBe("2,5 GH/s");
     value?.click();
     expect(moreInfo).toHaveBeenCalledWith(
       expect.objectContaining({
