@@ -13,6 +13,7 @@ export class HistoryGraph extends LitElement {
   public title = "";
   private card?: LovelaceElement;
   private generation = 0;
+  private configuredKey = "";
 
   public static properties = {
     entityIds: { attribute: false },
@@ -37,10 +38,17 @@ export class HistoryGraph extends LitElement {
   }
 
   protected updated(changed: Map<PropertyKey, unknown>): void {
+    const configKey = JSON.stringify([
+      this.entityIds,
+      this.hours,
+      this.title,
+    ]);
     if (
-      changed.has("entityIds") ||
-      changed.has("hours") ||
-      changed.has("title")
+      ((changed.has("entityIds") ||
+        changed.has("hours") ||
+        changed.has("title")) &&
+        configKey !== this.configuredKey) ||
+      (changed.has("hass") && !this.card)
     ) {
       void this.configure();
     } else if (changed.has("hass") && this.card) {
@@ -54,6 +62,11 @@ export class HistoryGraph extends LitElement {
 
   private async configure(): Promise<void> {
     if (this.entityIds.length === 0 || !this.hass) return;
+    this.configuredKey = JSON.stringify([
+      this.entityIds,
+      this.hours,
+      this.title,
+    ]);
     const generation = ++this.generation;
     const container = this.shadowRoot?.querySelector(".container");
     if (!container) return;
@@ -83,6 +96,6 @@ export class HistoryGraph extends LitElement {
   }
 }
 
-if (!customElements.get("history-graph")) {
-  customElements.define("history-graph", HistoryGraph);
+if (!customElements.get("mining-history-graph")) {
+  customElements.define("mining-history-graph", HistoryGraph);
 }

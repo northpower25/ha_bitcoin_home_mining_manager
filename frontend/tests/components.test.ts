@@ -156,6 +156,52 @@ describe("dashboard component", () => {
     );
   });
 
+  it("uses miner tiles to select the chart and detail content", async () => {
+    const { hass } = makeHass();
+    const snapshot = structuredClone(dashboardSnapshot);
+    for (const [index, miner] of snapshot.miners.entries()) {
+      miner.history_entities = {
+        hashrate: `sensor.miner_${index + 1}_hashrate`,
+      };
+    }
+    hass.connection.sendMessagePromise = vi.fn().mockResolvedValue(snapshot);
+    const createCardElement = vi.fn(() => document.createElement("div"));
+    window.loadCardHelpers = vi.fn().mockResolvedValue({ createCardElement });
+    const dashboard = document.createElement(
+      "test-mining-dashboard",
+    ) as MiningDashboard;
+    dashboard.hass = hass;
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+    await settle();
+
+    const navigation = dashboard.shadowRoot?.querySelector("mining-sidebar");
+    Array.from(navigation?.shadowRoot?.querySelectorAll("button") ?? [])
+      .find((button) => button.textContent?.includes("Miner"))
+      ?.click();
+    await dashboard.updateComplete;
+    await settle();
+
+    const secondTile = Array.from(
+      dashboard.shadowRoot?.querySelectorAll<HTMLButtonElement>(
+        ".miner-tile-select",
+      ),
+    ).find((button) => button.textContent?.includes("Synthetic 2"));
+    secondTile?.click();
+    await dashboard.updateComplete;
+    await settle();
+
+    expect(secondTile?.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      dashboard.shadowRoot?.querySelector(".miner-heading")?.textContent,
+    ).toContain("Synthetic 2");
+    expect(createCardElement).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        entities: ["sensor.miner_2_hashrate"],
+      }),
+    );
+  });
+
   it("renders native HA history graphs and exposes the HA menu", async () => {
     const createCardElement = vi.fn((config: Record<string, unknown>) => {
       const card = document.createElement("div");
@@ -191,6 +237,15 @@ describe("dashboard component", () => {
       title: "Hashrate",
     });
     expect(chart.shadowRoot?.querySelector(".container > div")).not.toBeNull();
+
+    const originalCard = chart.shadowRoot?.querySelector(".container > div");
+    chart.hass = { ...chart.hass, states: {} } as HomeAssistant;
+    await chart.updateComplete;
+    await settle();
+    expect(chart.shadowRoot?.querySelector(".container > div")).toBe(
+      originalCard,
+    );
+    expect(createCardElement).toHaveBeenCalledOnce();
 
     const dashboard = document.createElement(
       "test-mining-dashboard",

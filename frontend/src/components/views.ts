@@ -48,34 +48,15 @@ const synchronizedHistory = (
   const groups = [
     {
       title: language === "de" ? "Hashrate" : "Hashrate",
-      keys: [
-        "hashrate",
-        "hashrate_1m",
-        "hashrate_10m",
-        "hashrate_1h",
-        "hashrate_1d",
-      ],
+      keys: ["hashrate"],
     },
     {
-      title:
-        language === "de"
-          ? "Temperatur und Hardware"
-          : "Temperature and hardware",
-      keys: [
-        "chip_temperature",
-        "vr_temperature",
-        "power",
-        "fan_speed",
-        "fan_speed_percent",
-        "fan_rpm",
-        "fan_speed_2_percent",
-        "fan_rpm_2",
-        "frequency",
-        "voltage",
-        "current",
-        "core_voltage",
-        "core_voltage_actual",
-      ],
+      title: language === "de" ? "Leistung" : "Power",
+      keys: ["power"],
+    },
+    {
+      title: language === "de" ? "Temperatur" : "Temperature",
+      keys: ["chip_temperature", "vr_temperature"],
     },
   ]
     .map((group) => ({
@@ -97,12 +78,12 @@ const synchronizedHistory = (
   }
   return html`<div class="history-grid">
     ${groups.map(
-      (group) => html`<history-graph
+      (group) => html`<mining-history-graph
         .entityIds=${group.entityIds}
         .hours=${historyHours(timeWindow)}
         .title=${group.title}
         .hass=${hass}
-      ></history-graph>`,
+      ></mining-history-graph>`,
     )}
   </div>`;
 };
@@ -202,12 +183,12 @@ const historyChart = (
   }
   return html`<div class="history-grid">
     ${series.map(
-      ([metric, entityId]) => html`<history-graph
+      ([metric, entityId]) => html`<mining-history-graph
         .entityIds=${[entityId]}
         .hours=${historyHours((timeWindow ?? "24h") as TimeWindow | "6h")}
         .title=${metric.replaceAll("_", " ")}
         .hass=${hass}
-      ></history-graph>`,
+      ></mining-history-graph>`,
     )}
   </div>`;
 };
@@ -376,66 +357,131 @@ const minerDetail = (
   ] as const;
   const measurements = Object.entries(miner.measurements ?? {});
   const counters = Object.entries(miner.counters ?? {});
-  return html`
-    <section class="surface">
-      <h2>${minerLabel(miner, language)}</h2>
-      <span class="badge ${miner.available ? "available" : "unavailable"}">
-        ${qualityLabel(miner.available ? "available" : "unavailable", language)}
-      </span>
-    </section>
-    ${options.charts
-      ? synchronizedHistory(
-          miner,
-          language,
-          options.timeWindow ?? "24h",
-          options.hass,
-        )
-      : nothing}
-    <div class="grid">
-      ${fields
-        .filter(([, value]) => value !== undefined && value !== null)
-        .map(
-          ([label, value]) => html`<section class="surface">
-            <div class="label">${label}</div>
-            <div class="value">
-              ${typeof value === "string" && value.includes("T")
-                ? formatDateTime(value, language)
-                : displayValue("", value, language)}
-            </div>
-          </section>`,
-        )}
-      ${measurements.map(
-        ([key, value]) =>
-          html`<section class="surface">
-            <div class="label">${key.replaceAll("_", " ")}</div>
-            <div class="value">
-              ${entityMetricValue(
-                value,
-                language,
-                undefined,
-                miner.history_entities?.[key],
-                options.hass,
-              )}
-            </div>
-          </section>`,
-      )}
-      ${counters.map(
-        ([key, value]) =>
-          html`<section class="surface">
-            <div class="label">${key.replaceAll("_", " ")}</div>
-            <div class="value">
-              ${entityMetricValue(
-                value,
-                language,
-                undefined,
-                miner.history_entities?.[key],
-                options.hass,
-              )}
-            </div>
-          </section>`,
+  return html`<div class="miner-workspace">
+    <div class="miner-tiles" role="list" aria-label=${language === "de"
+      ? "Miner auswählen"
+      : "Select miner"}>
+      ${miners.map((item) =>
+        minerTile(item, item.miner_id === minerId, language, options.hass),
       )}
     </div>
-  `;
+    <div class="miner-content">
+      <section class="surface miner-heading">
+        <h2>${minerLabel(miner, language)}</h2>
+        <span class="badge ${miner.available ? "available" : "unavailable"}">
+          ${qualityLabel(miner.available ? "available" : "unavailable", language)}
+        </span>
+      </section>
+      ${options.charts
+        ? synchronizedHistory(
+            miner,
+            language,
+            options.timeWindow ?? "24h",
+            options.hass,
+          )
+        : nothing}
+      <div class="grid">
+        ${fields
+          .filter(([, value]) => value !== undefined && value !== null)
+          .map(
+            ([label, value]) => html`<section class="surface">
+              <div class="label">${label}</div>
+              <div class="value">
+                ${typeof value === "string" && value.includes("T")
+                  ? formatDateTime(value, language)
+                  : displayValue("", value, language)}
+              </div>
+            </section>`,
+          )}
+        ${measurements.map(
+          ([key, value]) =>
+            html`<section class="surface">
+              <div class="label">${key.replaceAll("_", " ")}</div>
+              <div class="value">
+                ${entityMetricValue(
+                  value,
+                  language,
+                  undefined,
+                  miner.history_entities?.[key],
+                  options.hass,
+                )}
+              </div>
+            </section>`,
+        )}
+        ${counters.map(
+          ([key, value]) =>
+            html`<section class="surface">
+              <div class="label">${key.replaceAll("_", " ")}</div>
+              <div class="value">
+                ${entityMetricValue(
+                  value,
+                  language,
+                  undefined,
+                  miner.history_entities?.[key],
+                  options.hass,
+                )}
+              </div>
+            </section>`,
+        )}
+      </div>
+    </div>
+  </div>`;
+};
+
+const minerTile = (
+  miner: Miner,
+  selected: boolean,
+  language: Language,
+  hass?: HomeAssistant,
+): TemplateResult => {
+  const summary = [
+    miner.measurements?.hashrate ?? miner.hashrate,
+    miner.measurements?.chip_temperature,
+    miner.measurements?.power ?? miner.power,
+    miner.measurements?.efficiency_j_th,
+  ];
+  const entities = [
+    miner.history_entities?.hashrate,
+    miner.history_entities?.chip_temperature,
+    miner.history_entities?.power,
+    undefined,
+  ];
+  return html`<section
+    class="surface miner-tile ${selected ? "selected" : ""}"
+    role="listitem"
+  >
+    <button
+      type="button"
+      class="miner-tile-select"
+      aria-pressed=${selected}
+      @click=${(event: Event) =>
+        (event.currentTarget as HTMLElement).dispatchEvent(
+          new CustomEvent("miner-change", {
+            detail: miner.miner_id,
+            bubbles: true,
+            composed: true,
+          }),
+        )}
+    >
+      <span>${minerLabel(miner, language)}</span>
+      <span class="badge ${qualityClass(miner.connection_state ?? miner.quality)}">
+        ${qualityLabel(miner.connection_state ?? miner.quality, language)}
+      </span>
+    </button>
+    <div class="miner-tile-values">
+      ${summary.map(
+        (value, index) => html`<span
+          >${entityMetricValue(
+            value,
+            language,
+            index === 0 ? "H/s" : undefined,
+            entities[index],
+            hass,
+          )}</span
+        >`,
+      )}
+    </div>
+  </section>`;
 };
 
 const poolCard = (
