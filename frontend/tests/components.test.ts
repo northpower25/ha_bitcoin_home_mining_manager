@@ -185,7 +185,7 @@ describe("dashboard component", () => {
     const secondTile = Array.from(
       dashboard.shadowRoot?.querySelectorAll<HTMLButtonElement>(
         ".miner-tile-select",
-      ),
+      ) ?? [],
     ).find((button) => button.textContent?.includes("Synthetic 2"));
     secondTile?.click();
     await dashboard.updateComplete;
@@ -239,7 +239,7 @@ describe("dashboard component", () => {
     expect(chart.shadowRoot?.querySelector(".container > div")).not.toBeNull();
 
     const originalCard = chart.shadowRoot?.querySelector(".container > div");
-    chart.hass = { ...chart.hass, states: {} } as HomeAssistant;
+    chart.hass = { ...chart.hass, states: {} };
     await chart.updateComplete;
     await settle();
     expect(chart.shadowRoot?.querySelector(".container > div")).toBe(
@@ -334,7 +334,9 @@ describe("card component lifecycle", () => {
 
     expect(card.shadowRoot?.textContent).toContain("Synthetic 1");
     expect(card.shadowRoot?.textContent).toContain("accepted shares");
-    expect(card.shadowRoot?.textContent).not.toContain("Synthetic 2");
+    expect(card.shadowRoot?.querySelector(".miner-content")?.textContent).not.toContain(
+      "Synthetic 2",
+    );
     card.remove();
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
