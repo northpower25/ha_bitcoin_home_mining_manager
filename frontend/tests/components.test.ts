@@ -118,6 +118,43 @@ describe("dashboard component", () => {
     );
   });
 
+  it("uses each entity's unit for overview values and keeps more-info working", async () => {
+    const { hass } = makeHass();
+    hass.language = "de";
+    hass.states["sensor.synthetic_hashrate"] = {
+      state: "2.5",
+      attributes: { unit_of_measurement: "GH/s", display_precision: 2 },
+    };
+    const snapshot = structuredClone(dashboardSnapshot);
+    snapshot.miners[0]!.measurements = {
+      hashrate: { value: 2_500_000_000, unit: "H/s", quality: "valid" },
+    };
+    snapshot.miners[0]!.history_entities = {
+      hashrate: "sensor.synthetic_hashrate",
+    };
+    hass.connection.sendMessagePromise = vi.fn().mockResolvedValue(snapshot);
+    const dashboard = document.createElement(
+      "test-mining-dashboard",
+    ) as MiningDashboard;
+    dashboard.hass = hass;
+    const moreInfo = vi.fn();
+    dashboard.addEventListener("hass-more-info", moreInfo);
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+    await settle();
+
+    const value = dashboard.shadowRoot?.querySelector<HTMLButtonElement>(
+      ".miner-card .entity-value",
+    );
+    expect(value?.textContent?.trim()).toBe("2.5 GH/s");
+    value?.click();
+    expect(moreInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: { entityId: "sensor.synthetic_hashrate" },
+      }),
+    );
+  });
+
   it("renders a visible chart for recorder points and exposes the HA menu", async () => {
     const chart = new SynchronizedChartGroup();
     chart.miner = {

@@ -141,14 +141,21 @@ export const sharedStyles = css`
   }
   .miner-card {
     color: var(--primary-text-color);
-    cursor: pointer;
     display: grid;
     font: inherit;
     gap: 8px;
     text-align: left;
   }
+  .miner-select {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    padding: 0;
+    text-align: inherit;
+  }
   .miner-card:hover,
-  .miner-card:focus-visible {
+  .miner-card:focus-within {
     border-color: var(--primary-color);
     outline: 2px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
   }

@@ -134,6 +134,7 @@ const historyChart = (
   history: HistorySeries | undefined,
   language: Language,
   timeWindow: string | undefined,
+  hass?: HomeAssistant,
 ): TemplateResult | typeof nothing => {
   const entities =
     source.history_entities &&
@@ -194,7 +195,23 @@ const historyChart = (
           )}
         </svg>
         <p class="muted">
-          ${formatNumber(min, language)} – ${formatNumber(max, language)}
+          ${formatEntityValue(
+            hass,
+            entities[metric] as string | undefined,
+            { value: min },
+            language,
+            2,
+            false,
+          )}
+          –
+          ${formatEntityValue(
+            hass,
+            entities[metric] as string | undefined,
+            { value: max },
+            language,
+            2,
+            false,
+          )}
         </p>
       </figure>`;
     })}
@@ -261,19 +278,21 @@ const overview = (
     ${snapshot.miners.length
       ? html`<div class="grid">
           ${snapshot.miners.map(
-            (miner) => html`<button
-              type="button"
-              class="surface miner-card"
-              @click=${(event: Event) =>
-                (event.currentTarget as HTMLElement).dispatchEvent(
-                  new CustomEvent("miner-change", {
-                    detail: miner.miner_id,
-                    bubbles: true,
-                    composed: true,
-                  }),
-                )}
-            >
-              <span class="value">${minerLabel(miner, language)}</span>
+            (miner) => html`<section class="surface miner-card">
+              <button
+                type="button"
+                class="miner-select value"
+                @click=${(event: Event) =>
+                  (event.currentTarget as HTMLElement).dispatchEvent(
+                    new CustomEvent("miner-change", {
+                      detail: miner.miner_id,
+                      bubbles: true,
+                      composed: true,
+                    }),
+                  )}
+              >
+                ${minerLabel(miner, language)}
+              </button>
               <span
                 class="badge ${qualityClass(
                   miner.connection_state ?? miner.quality,
@@ -284,12 +303,16 @@ const overview = (
                   language,
                 )}
               </span>
-              <span>${formatNumber(
-                miner.measurements?.hashrate ?? miner.hashrate,
-                language,
-                "H/s",
-              )}</span>
-            </button>`,
+              <span>
+                ${entityMetricValue(
+                  miner.measurements?.hashrate ?? miner.hashrate,
+                  language,
+                  "H/s",
+                  miner.history_entities?.hashrate,
+                  options.hass,
+                )}
+              </span>
+            </section>`,
           )}
         </div>`
       : nothing}
@@ -313,7 +336,11 @@ const minerLabel = (miner: Miner, language: Language): string =>
     language,
   );
 
-const minerList = (miners: Miner[], language: Language): TemplateResult => {
+const minerList = (
+  miners: Miner[],
+  language: Language,
+  hass?: HomeAssistant,
+): TemplateResult => {
   const t = translations(language);
   if (miners.length === 0) return missing(language);
   return html`<div class="table-wrap surface">
@@ -335,14 +362,24 @@ const minerList = (miners: Miner[], language: Language): TemplateResult => {
                 class="badge ${qualityClass(miner.connection_state ?? miner.status)}"
               >${qualityLabel(miner.connection_state ?? miner.status, language)}</span>
             </td>
-            <td>${formatNumber(
-              miner.measurements?.hashrate ?? miner.hashrate,
-              language,
-            )}</td>
-            <td>${formatNumber(
-              miner.measurements?.power ?? miner.power,
-              language,
-            )}</td>
+            <td>
+              ${entityMetricValue(
+                miner.measurements?.hashrate ?? miner.hashrate,
+                language,
+                undefined,
+                miner.history_entities?.hashrate,
+                hass,
+              )}
+            </td>
+            <td>
+              ${entityMetricValue(
+                miner.measurements?.power ?? miner.power,
+                language,
+                undefined,
+                miner.history_entities?.power,
+                hass,
+              )}
+            </td>
           </tr>`,
         )}
       </tbody>
@@ -357,7 +394,7 @@ const minerDetail = (
   options: DashboardViewOptions = {},
 ): TemplateResult => {
   const miners = snapshot.miners;
-  if (!minerId) return minerList(miners, language);
+  if (!minerId) return minerList(miners, language, options.hass);
   const miner = miners.find((item) => item.miner_id === minerId);
   if (!miner) return missing(language, true);
   const fields = [
@@ -522,9 +559,12 @@ const poolCard = (
                     ${formatText(worker.mapping_status, language)}
                     <br />
                     ${language === "de" ? "Lokal:" : "Local:"}
-                    ${formatNumber(
+                    ${entityMetricValue(
                       miner?.measurements?.hashrate,
                       language,
+                      undefined,
+                      miner?.history_entities?.hashrate,
+                      hass,
                     )}
                     · ${language === "de" ? "Pool-Fenster:" : "Pool windows:"}
                     ${workerHashrates
@@ -571,6 +611,7 @@ const poolView = (
                 options.history,
                 language,
                 options.timeWindow,
+                options.hass,
               )
             : nothing}`
       : missing(language, true);
@@ -584,6 +625,7 @@ const poolView = (
           options.history,
           language,
           options.timeWindow,
+          options.hass,
         )
       : nothing}`;
 };
@@ -684,6 +726,7 @@ const networkView = (
           options.history,
           language,
           options.timeWindow,
+          options.hass,
         )
       : nothing}
   </div>`;
@@ -765,6 +808,7 @@ const energyView = (
           options.history,
           language,
           options.timeWindow,
+          options.hass,
         )
       : nothing}
   </div>`;
