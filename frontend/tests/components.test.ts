@@ -199,7 +199,7 @@ describe("dashboard component", () => {
     ).toContain("Synthetic 2");
     expect(createCardElement).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        entities: ["sensor.miner_2_hashrate"],
+        entities: [{ entity: "sensor.miner_2_hashrate", name: "Hashrate" }],
       }),
     );
   });
@@ -213,6 +213,7 @@ describe("dashboard component", () => {
     window.loadCardHelpers = vi.fn().mockResolvedValue({ createCardElement });
     const chart = new HistoryGraph();
     chart.entityIds = ["sensor.hashrate"];
+    chart.entityLabels = { "sensor.hashrate": "Hashrate" };
     chart.hours = 24;
     chart.title = "Hashrate";
     chart.hass = {
@@ -234,7 +235,7 @@ describe("dashboard component", () => {
 
     expect(createCardElement).toHaveBeenCalledWith({
       type: "history-graph",
-      entities: ["sensor.hashrate"],
+      entities: [{ entity: "sensor.hashrate", name: "Hashrate" }],
       hours_to_show: 24,
       title: "Hashrate",
     });

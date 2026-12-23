@@ -8,6 +8,7 @@ interface LovelaceElement extends HTMLElement {
 
 export class HistoryGraph extends LitElement {
   public entityIds: string[] = [];
+  public entityLabels: Record<string, string> = {};
   public hass?: HomeAssistant;
   public hours = 24;
   public title = "";
@@ -17,6 +18,7 @@ export class HistoryGraph extends LitElement {
 
   public static properties = {
     entityIds: { attribute: false },
+    entityLabels: { attribute: false },
     hass: { attribute: false },
     hours: { type: Number },
     title: { type: String },
@@ -40,11 +42,13 @@ export class HistoryGraph extends LitElement {
   protected updated(changed: Map<PropertyKey, unknown>): void {
     const configKey = JSON.stringify([
       this.entityIds,
+      this.entityLabels,
       this.hours,
       this.title,
     ]);
     if (
       ((changed.has("entityIds") ||
+        changed.has("entityLabels") ||
         changed.has("hours") ||
         changed.has("title")) &&
         configKey !== this.configuredKey) ||
@@ -64,6 +68,7 @@ export class HistoryGraph extends LitElement {
     if (this.entityIds.length === 0 || !this.hass) return;
     this.configuredKey = JSON.stringify([
       this.entityIds,
+      this.entityLabels,
       this.hours,
       this.title,
     ]);
@@ -75,7 +80,7 @@ export class HistoryGraph extends LitElement {
       const helpers = await window.loadCardHelpers?.();
       card = helpers?.createCardElement({
         type: "history-graph",
-        entities: this.entityIds,
+        entities: this.graphEntities(),
         hours_to_show: this.hours,
         title: this.title,
       });
@@ -85,7 +90,7 @@ export class HistoryGraph extends LitElement {
     card ??= document.createElement("hui-history-graph-card") as LovelaceElement;
     card.setConfig?.({
       type: "history-graph",
-      entities: this.entityIds,
+      entities: this.graphEntities(),
       hours_to_show: this.hours,
       title: this.title,
     });
@@ -93,6 +98,16 @@ export class HistoryGraph extends LitElement {
     card.hass = this.hass;
     container.replaceChildren(card);
     this.card = card;
+  }
+
+  private graphEntities():
+    | string[]
+    | Array<{ entity: string; name?: string }> {
+    if (Object.keys(this.entityLabels).length === 0) return this.entityIds;
+    return this.entityIds.map((entity) => ({
+      entity,
+      name: this.entityLabels[entity],
+    }));
   }
 }
 

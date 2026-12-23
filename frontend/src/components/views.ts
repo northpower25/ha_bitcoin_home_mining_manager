@@ -49,20 +49,35 @@ const synchronizedHistory = (
     {
       title: language === "de" ? "Hashrate" : "Hashrate",
       keys: ["hashrate"],
+      labels: {
+        hashrate: language === "de" ? "Hashrate" : "Hashrate",
+      },
     },
     {
       title: language === "de" ? "Leistung" : "Power",
       keys: ["power"],
+      labels: {
+        power: language === "de" ? "Leistung" : "Power",
+      },
     },
     {
       title: language === "de" ? "Temperatur" : "Temperature",
       keys: ["chip_temperature", "vr_temperature"],
+      labels: {
+        chip_temperature: language === "de" ? "ASIC" : "ASIC",
+        vr_temperature: "VR",
+      },
     },
   ]
     .map((group) => ({
       ...group,
       entityIds: group.keys.flatMap((key) =>
         entities[key] ? [entities[key]] : [],
+      ),
+      entityLabels: Object.fromEntries(
+        group.keys.flatMap((key) =>
+          entities[key] ? [[entities[key], group.labels[key]]] : [],
+        ),
       ),
     }))
     .filter((group) => group.entityIds.length > 0);
@@ -80,6 +95,7 @@ const synchronizedHistory = (
     ${groups.map(
       (group) => html`<mining-history-graph
         .entityIds=${group.entityIds}
+        .entityLabels=${group.entityLabels}
         .hours=${historyHours(timeWindow)}
         .title=${group.title}
         .hass=${hass}
@@ -185,6 +201,9 @@ const historyChart = (
     ${series.map(
       ([metric, entityId]) => html`<mining-history-graph
         .entityIds=${[entityId]}
+        .entityLabels=${{
+          [entityId]: metric.replaceAll("_", " "),
+        }}
         .hours=${historyHours((timeWindow ?? "24h") as TimeWindow | "6h")}
         .title=${metric.replaceAll("_", " ")}
         .hass=${hass}
