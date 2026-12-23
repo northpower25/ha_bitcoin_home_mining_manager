@@ -3,7 +3,6 @@ import type { DashboardSnapshot } from "../contracts";
 import type { HomeAssistant, LovelaceCardConfig } from "../ha-types";
 import { validateCardConfig } from "../card-config";
 import { DashboardStore } from "../store";
-import { historyEntityIds, type HistorySeries } from "../history";
 import { sharedStyles } from "../styles";
 import { languageFor, translations } from "../translations";
 import { MiningWebSocketClient } from "../ws-client";
@@ -17,11 +16,6 @@ export class MiningManagerCard extends LitElement {
   private unsubscribeSocket?: () => void;
   private connection?: HomeAssistant["connection"];
   private connectionGeneration = 0;
-  private client?: MiningWebSocketClient;
-  private history: HistorySeries = {};
-  private historyKey = "";
-  private historyRefreshedAt = 0;
-  private historyGeneration = 0;
 
   public static properties = { hass: { attribute: false } };
   public static styles = [
@@ -83,7 +77,6 @@ export class MiningManagerCard extends LitElement {
     this.unsubscribeSocket?.();
     this.unsubscribeStore = undefined;
     this.unsubscribeSocket = undefined;
-    this.client = undefined;
   }
 
   protected updated(changed: Map<PropertyKey, unknown>): void {
@@ -100,7 +93,6 @@ export class MiningManagerCard extends LitElement {
     const connection = this.hass.connection;
     try {
       const client = new MiningWebSocketClient(connection);
-      this.client = client;
       const snapshot = await client.getSnapshot();
       if (generation !== this.connectionGeneration) {
         return;
@@ -119,33 +111,6 @@ export class MiningManagerCard extends LitElement {
 
   private accept(snapshot: DashboardSnapshot): void {
     this.store.replace(snapshot);
-    void this.loadHistory(snapshot);
-  }
-
-  private async loadHistory(snapshot: DashboardSnapshot): Promise<void> {
-    const entities = historyEntityIds(snapshot);
-    const timeWindow = this.config.time_window ?? "24h";
-    const key = `${timeWindow}:${Object.values(entities).join("|")}`;
-    if (
-      !this.client ||
-      (key === this.historyKey && Date.now() - this.historyRefreshedAt < 60_000)
-    )
-      return;
-    const generation = ++this.historyGeneration;
-    this.historyKey = key;
-    this.historyRefreshedAt = Date.now();
-    try {
-      this.history = await this.client.getHistory(
-        Object.values(entities),
-        timeWindow,
-      );
-      if (generation !== this.historyGeneration) return;
-      this.requestUpdate();
-    } catch {
-      if (generation !== this.historyGeneration) return;
-      this.history = {};
-      this.requestUpdate();
-    }
   }
 
   protected render() {
@@ -169,7 +134,6 @@ export class MiningManagerCard extends LitElement {
                 compact: this.config.compact,
                 charts: this.config.charts,
                 timeWindow: this.config.time_window,
-                history: this.history,
                 hass: this.hass,
               })}
             </div>`}

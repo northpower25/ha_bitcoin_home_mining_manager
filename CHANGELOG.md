@@ -90,7 +90,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The M03 dashboard now renders Recorder history as visible SVG paths, follows
   Home Assistant entity units and precision, opens entity More info dialogs,
   and keeps the Home Assistant navigation menu available on companion devices.
-  Its versioned frontend URLs were bumped to avoid stale cached panel assets.
+- M03 Recorder history now uses Home Assistant's native `history-graph` cards
+  instead of custom SVG rendering, and dashboard sections use horizontal tab
+  navigation. Its versioned frontend URLs were bumped to avoid stale cached
+  panel assets.
 - Additional read-only NerdQAxe-style AxeOS telemetry for hashrate windows,
   electrical values, dual fans, difficulty counters, firmware diagnostics,
   WiFi, Stratum connection, and fallback-pool state.

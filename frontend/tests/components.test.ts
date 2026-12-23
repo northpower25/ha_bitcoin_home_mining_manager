@@ -4,7 +4,7 @@ import type { HomeAssistant } from "../src/ha-types";
 import { MiningDashboard } from "../src/components/dashboard";
 import { MiningManagerCard } from "../src/components/mining-card";
 import { MiningCardEditor } from "../src/components/card-editor";
-import { SynchronizedChartGroup } from "../src/components/synchronized-chart-group";
+import { HistoryGraph } from "../src/components/history-graph";
 import { dashboardSnapshot } from "./fixtures";
 
 if (!customElements.get("test-mining-dashboard")) {
@@ -43,6 +43,7 @@ const makeHass = (): {
 
 afterEach(() => {
   document.body.replaceChildren();
+  window.loadCardHelpers = undefined;
 });
 
 describe("dashboard component", () => {
@@ -100,7 +101,7 @@ describe("dashboard component", () => {
       ?.click();
     await dashboard.updateComplete;
 
-    const history = dashboard.shadowRoot?.querySelector(".history");
+    const history = dashboard.shadowRoot?.querySelector(".history-grid");
     const values = dashboard.shadowRoot?.querySelector(".grid");
     if (!history || !values) throw new Error("miner detail not rendered");
     expect(
@@ -155,18 +156,17 @@ describe("dashboard component", () => {
     );
   });
 
-  it("renders a visible chart for recorder points and exposes the HA menu", async () => {
-    const chart = new SynchronizedChartGroup();
-    chart.miner = {
-      miner_id: "miner-1",
-      history_entities: { hashrate: "sensor.hashrate" },
-    };
-    chart.history = {
-      "sensor.hashrate": [
-        { timestamp: 1_000, value: 2.5 },
-        { timestamp: 2_000, value: 3.5 },
-      ],
-    };
+  it("renders native HA history graphs and exposes the HA menu", async () => {
+    const createCardElement = vi.fn((config: Record<string, unknown>) => {
+      const card = document.createElement("div");
+      card.dataset.config = JSON.stringify(config);
+      return card;
+    });
+    window.loadCardHelpers = vi.fn().mockResolvedValue({ createCardElement });
+    const chart = new HistoryGraph();
+    chart.entityIds = ["sensor.hashrate"];
+    chart.hours = 24;
+    chart.title = "Hashrate";
     chart.hass = {
       language: "en",
       states: {
@@ -182,15 +182,15 @@ describe("dashboard component", () => {
     } as unknown as HomeAssistant;
     document.body.append(chart);
     await chart.updateComplete;
+    await settle();
 
-    expect(chart.shadowRoot?.querySelector("path.series-path")?.getAttribute("d")).toMatch(
-      /M.+L/,
-    );
-    expect(
-      chart.shadowRoot?.querySelector("path.series-path")?.getAttribute("stroke"),
-    ).toBeTruthy();
-    expect(chart.shadowRoot?.querySelectorAll("circle.series-point")).toHaveLength(2);
-    expect(chart.shadowRoot?.textContent).toContain("GH/s");
+    expect(createCardElement).toHaveBeenCalledWith({
+      type: "history-graph",
+      entities: ["sensor.hashrate"],
+      hours_to_show: 24,
+      title: "Hashrate",
+    });
+    expect(chart.shadowRoot?.querySelector(".container > div")).not.toBeNull();
 
     const dashboard = document.createElement(
       "test-mining-dashboard",
@@ -215,8 +215,14 @@ describe("dashboard component", () => {
     ).not.toBeNull();
   });
 
-  it("renders lines for generic provider history", async () => {
+  it("uses native HA history graphs for provider history", async () => {
     const { hass } = makeHass();
+    const createCardElement = vi.fn((config: Record<string, unknown>) => {
+      const card = document.createElement("div");
+      card.dataset.config = JSON.stringify(config);
+      return card;
+    });
+    window.loadCardHelpers = vi.fn().mockResolvedValue({ createCardElement });
     const snapshot = structuredClone(dashboardSnapshot);
     snapshot.pools[0]!.history_entities = {
       hashrate: "sensor.pool_hashrate",
@@ -247,8 +253,11 @@ describe("dashboard component", () => {
     await settle();
     await card.updateComplete;
 
-    expect(card.shadowRoot?.querySelector("path.history-path")?.getAttribute("d")).toMatch(
-      /M.+L/,
+    expect(createCardElement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "history-graph",
+        entities: ["sensor.pool_hashrate"],
+      }),
     );
   });
 });

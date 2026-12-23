@@ -2,8 +2,9 @@
 
 ## Surfaces
 
-- **Sidebar:** `Bitcoin Mining` opens overview, miners, pools, network, energy,
-  and diagnostics views.
+- **Navigation:** `Bitcoin Mining` opens overview, miners, pools, network,
+  energy, and diagnostics views from a horizontal tab strip. The panel also
+  dispatches the Home Assistant menu event for companion-app navigation.
 - **Lovelace:** `custom:bitcoin-mining-card` supports `overview`, `miner`,
   `pool`, `network`, and `energy`.
 
@@ -15,10 +16,10 @@ readable unavailable state.
 ## Interaction and layout
 
 Layouts use Home Assistant CSS custom properties and responsive grids. The
-sidebar switches to touch-friendly horizontal navigation on narrow screens.
-The card supports compact mode. The panel and card offer Recorder-backed
-history windows of 1, 4, or 24 hours, 7 days, or the complete actually
-available range.
+navigation remains touch-friendly and horizontally scrollable on narrow
+screens. The card supports compact mode. The panel and card offer
+Recorder-backed history windows of 1, 4, or 24 hours, 7 days, or an extended
+range.
 
 Status is expressed with text and a quality badge, not color alone. Unknown,
 unavailable, stale, estimated, and invalid values are visually distinct from
@@ -27,17 +28,15 @@ and tables can scroll without forcing the page to overflow.
 
 ## History
 
-Miner charts display synchronized hashrate and temperature/hardware views.
-They share cursor, viewport, zoom, pan, and reset state; individual series can
-be hidden. A third efficiency chart is derived only from power and H/s
-observations at identical timestamps. Chart data is downsampled without
-connecting across missing observations.
+Miner charts use Home Assistant's native `history-graph` cards for hashrate and
+temperature/hardware entities. Pool, network, and energy history use the same
+native cards, so Recorder rendering, units, zooming, and entity formatting
+remain owned by Home Assistant.
 
-Charts display sampled Recorder observations for entities explicitly
-allow-listed by the backend. They retain gaps by drawing only actual points;
-they do not generate points, interpolate unavailable data, or maintain a
-second history database. If Recorder or history is unavailable, the UI reports
-that state.
+Charts display Recorder observations for entities explicitly allow-listed by
+the backend. The frontend does not generate points, interpolate unavailable
+data, or maintain a second history database. Clicking a rendered entity value
+opens the native Home Assistant More info dialog.
 
 Historical event markers are not generated from ordinary sensor changes. The
 events view remains an explicit empty state until a verified event source is
