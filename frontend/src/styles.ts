@@ -127,4 +127,17 @@ export const sharedStyles = css`
   .history circle {
     fill: var(--primary-color);
   }
+  .miner-card {
+    color: var(--primary-text-color);
+    cursor: pointer;
+    display: grid;
+    font: inherit;
+    gap: 8px;
+    text-align: left;
+  }
+  .miner-card:hover,
+  .miner-card:focus-visible {
+    border-color: var(--primary-color);
+    outline: 2px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
+  }
 `;

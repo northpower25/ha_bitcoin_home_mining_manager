@@ -27,7 +27,7 @@ export interface LovelaceCardConfig {
   pool_id?: string;
   compact?: boolean;
   charts?: boolean;
-  time_window?: "1h" | "6h" | "24h" | "7d";
+  time_window?: "1h" | "4h" | "6h" | "24h" | "7d" | "all";
   [key: string]: unknown;
 }
 

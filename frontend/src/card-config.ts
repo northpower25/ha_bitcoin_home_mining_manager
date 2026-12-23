@@ -36,7 +36,7 @@ export const validateCardConfig = (
   }
   if (
     candidate.time_window !== undefined &&
-    !["1h", "6h", "24h", "7d"].includes(candidate.time_window)
+    !["1h", "4h", "6h", "24h", "7d", "all"].includes(candidate.time_window)
   ) {
     throw new Error("Invalid mining history time window");
   }

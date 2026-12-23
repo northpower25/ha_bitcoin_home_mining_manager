@@ -5,20 +5,51 @@ import type {
   Language,
   Miner,
   Pool,
+  TimeWindow,
 } from "../contracts";
 import { displayValue, formatDateTime, formatNumber, formatText } from "../formatter";
 import { qualityClass, qualityLabel } from "../quality";
 import { translations } from "../translations";
 import type { HistorySeries } from "../history";
+import "./synchronized-chart-group";
 
 export interface DashboardViewOptions {
   minerId?: string;
   poolId?: string;
   compact?: boolean;
   charts?: boolean;
-  timeWindow?: "1h" | "6h" | "24h" | "7d";
+  timeWindow?: TimeWindow | "6h";
   history?: HistorySeries;
 }
+
+const synchronizedHistory = (
+  miner: Miner | undefined,
+  snapshot: DashboardSnapshot,
+  history: HistorySeries | undefined,
+  language: Language,
+  timeWindow: TimeWindow | "6h",
+): TemplateResult => {
+  const available = Object.values(miner?.history_entities ?? {}).some(
+    (entityId) => (history?.[entityId] ?? []).length > 0,
+  );
+  if (!available) {
+    return html`<section class="surface history">
+      <h2>${translations(language).chartLabel} (${timeWindow})</h2>
+      <p class="muted">
+        ${language === "de"
+          ? "Verlauf nicht verfügbar: Keine Recorder-Daten für freigegebene Entitäten."
+          : "History unavailable: no recorder data for allow-listed entities."}
+      </p>
+    </section>`;
+  }
+  return html`<synchronized-chart-group
+    .miner=${miner}
+    .snapshot=${snapshot}
+    .history=${history ?? {}}
+    .language=${language}
+    .timeWindow=${timeWindow}
+  ></synchronized-chart-group>`;
+};
 
 const metric = (
   label: string,
@@ -124,6 +155,9 @@ const overview = (
 ): TemplateResult => {
   const t = translations(language);
   const fleet = snapshot.fleet;
+  const selected =
+    snapshot.miners.find((miner) => miner.miner_id === options.minerId) ??
+    snapshot.miners[0];
   return html`
     <div class="grid">
       ${metric(t.miners, fleet.total ?? fleet.miner_count ?? null, language)}
@@ -137,12 +171,60 @@ const overview = (
         "J/TH",
       )}
     </div>
+    ${snapshot.alerts?.length
+      ? html`<section class="surface">
+          <h2>${language === "de" ? "Aktuelle Hinweise" : "Current warnings"}</h2>
+          <ul>
+            ${snapshot.alerts.map(
+              (alert) => html`<li>
+                <strong>${alert.severity}</strong>: ${alert.message}
+              </li>`,
+            )}
+          </ul>
+        </section>`
+      : nothing}
+    ${snapshot.miners.length
+      ? html`<div class="grid">
+          ${snapshot.miners.map(
+            (miner) => html`<button
+              type="button"
+              class="surface miner-card"
+              @click=${(event: Event) =>
+                (event.currentTarget as HTMLElement).dispatchEvent(
+                  new CustomEvent("miner-change", {
+                    detail: miner.miner_id,
+                    bubbles: true,
+                    composed: true,
+                  }),
+                )}
+            >
+              <span class="value">${minerLabel(miner, language)}</span>
+              <span
+                class="badge ${qualityClass(
+                  miner.connection_state ?? miner.quality,
+                )}"
+              >
+                ${qualityLabel(
+                  miner.connection_state ?? miner.quality,
+                  language,
+                )}
+              </span>
+              <span>${formatNumber(
+                miner.measurements?.hashrate ?? miner.hashrate,
+                language,
+                "H/s",
+              )}</span>
+            </button>`,
+          )}
+        </div>`
+      : nothing}
     ${options.charts
-      ? historyChart(
-          snapshot.miners[0] ?? {},
+      ? synchronizedHistory(
+          selected,
+          snapshot,
           options.history,
           language,
-          options.timeWindow,
+          options.timeWindow ?? "24h",
         )
       : nothing}
   `;
@@ -193,11 +275,12 @@ const minerList = (miners: Miner[], language: Language): TemplateResult => {
 };
 
 const minerDetail = (
-  miners: Miner[],
+  snapshot: DashboardSnapshot,
   language: Language,
   minerId?: string,
   options: DashboardViewOptions = {},
 ): TemplateResult => {
+  const miners = snapshot.miners;
   if (!minerId) return minerList(miners, language);
   const miner = miners.find((item) => item.miner_id === minerId);
   if (!miner) return missing(language, true);
@@ -246,17 +329,31 @@ const minerDetail = (
       )}
     </div>
     ${options.charts
-      ? historyChart(
-        miner,
+      ? synchronizedHistory(
+          miner,
+          snapshot,
           options.history,
           language,
-          options.timeWindow,
+          options.timeWindow ?? "24h",
         )
       : nothing}
   `;
 };
 
-const poolCard = (pool: Pool, language: Language): TemplateResult => html`
+const poolCard = (
+  pool: Pool,
+  language: Language,
+  miners: Miner[],
+): TemplateResult => {
+  const account = pool.account as
+    | {
+        workers?: Array<Record<string, unknown>>;
+        hashrates?: Array<Record<string, unknown>>;
+        worker_count?: number;
+      }
+    | null
+    | undefined;
+  return html`
   <section class="surface">
     <h2>${formatText(pool.name ?? pool.pool_id, language)}</h2>
     <span class="badge ${qualityClass(pool.available ? "available" : "unavailable")}">
@@ -272,26 +369,76 @@ const poolCard = (pool: Pool, language: Language): TemplateResult => html`
       <dt class="label">${language === "de" ? "Blöcke (7d)" : "Blocks (7d)"}</dt>
       <dd>${displayValue("blocks_7d", pool.blocks_7d, language)}</dd>
     </dl>
-    ${pool.account
+    ${account
       ? html`<section class="account">
-          <h3>${language === "de" ? "Account" : "Account"}</h3>
-          <div>${displayValue("account", pool.account, language)}</div>
+          <h3>${language === "de" ? "Worker-Vergleich" : "Worker comparison"}</h3>
+          <p class="muted">
+            ${language === "de"
+              ? "Pool- und lokale Werte können unterschiedliche Mittelungsfenster haben."
+              : "Pool and local values may use different averaging windows."}
+          </p>
+          ${account.workers?.length
+            ? html`<ul>
+                ${account.workers.map((worker) => {
+                  const miner = miners.find(
+                    (item) => item.miner_id === worker.miner_id,
+                  );
+                  const workerHashrates = worker.hashrates as
+                    | Array<Record<string, unknown>>
+                    | undefined;
+                  return html`<li>
+                    <strong>${formatText(
+                      worker.worker_id ?? worker.miner_id,
+                      language,
+                    )}</strong>
+                    ·
+                    ${language === "de" ? "Zuordnung:" : "Mapping:"}
+                    ${formatText(worker.mapping_status, language)}
+                    <br />
+                    ${language === "de" ? "Lokal:" : "Local:"}
+                    ${formatNumber(
+                      miner?.measurements?.hashrate,
+                      language,
+                    )}
+                    · ${language === "de" ? "Pool-Fenster:" : "Pool windows:"}
+                    ${workerHashrates
+                      ?.map((measurement) =>
+                        formatNumber(measurement, language),
+                      )
+                      .join(", ")}
+                    <br />
+                    ${language === "de" ? "Letzter Share:" : "Last share:"}
+                    ${displayValue(
+                      "last_share_at",
+                      worker.last_share_at,
+                      language,
+                    )}
+                  </li>`;
+                })}
+              </ul>`
+            : html`<p class="muted">
+                ${language === "de"
+                  ? "Keine verifizierten Worker-Daten verfügbar."
+                  : "No verified worker data is available."}
+              </p>`}
         </section>`
       : nothing}
   </section>
 `;
+};
 
 const poolView = (
-  pools: Pool[],
+  snapshot: DashboardSnapshot,
   language: Language,
   poolId?: string,
   options: DashboardViewOptions = {},
 ): TemplateResult => {
+  const pools = snapshot.pools;
   if (pools.length === 0) return missing(language);
   if (poolId) {
     const selected = pools.find((item) => item.pool_id === poolId);
     return selected
-      ? html`${poolCard(selected, language)}
+      ? html`${poolCard(selected, language, snapshot.miners)}
           ${options.charts
             ? historyChart(
                 selected,
@@ -302,7 +449,9 @@ const poolView = (
             : nothing}`
       : missing(language, true);
   }
-  return html`<div class="grid">${pools.map((pool) => poolCard(pool, language))}</div>
+  return html`<div class="grid">${pools.map((pool) =>
+      poolCard(pool, language, snapshot.miners),
+    )}</div>
     ${options.charts
       ? historyChart(
           pools[0] ?? {},
@@ -411,7 +560,35 @@ const energyView = (
             record.assigned_miner_count,
             language,
           )}</dd>
+          <dt class="label">${language === "de" ? "Intervallenergie" : "Interval energy"}</dt>
+          <dd>${displayValue(
+            "interval_energy_kwh",
+            record.interval_energy_kwh,
+            language,
+          )}</dd>
+          <dt class="label">${language === "de" ? "Intervallkosten" : "Interval cost"}</dt>
+          <dd>${displayValue(
+            "interval_cost",
+            record.interval_cost,
+            language,
+          )}</dd>
+          <dt class="label">${language === "de" ? "Kumulierte Kosten" : "Cumulative cost"}</dt>
+          <dd>${displayValue(
+            "cumulative_cost",
+            record.cumulative_cost,
+            language,
+          )}</dd>
         </dl>
+        ${record.is_forecast === true
+          ? html`<span class="badge unknown">
+              ${language === "de" ? "Prognose" : "Forecast"}
+            </span>`
+          : nothing}
+        <p class="muted">
+          ${language === "de"
+            ? "Fehlende Kosten werden nicht im Frontend berechnet; M04 bleibt die fachliche Quelle."
+            : "Missing costs are not calculated in the frontend; M04 remains the authoritative source."}
+        </p>
       </section>`,
     )}
     ${options.charts
@@ -450,6 +627,35 @@ const diagnostics = (
   </section>
 </div>`;
 
+const eventsView = (
+  snapshot: DashboardSnapshot,
+  language: Language,
+): TemplateResult => html`<section class="surface">
+  <h2>${language === "de" ? "Ereignis-Timeline" : "Event timeline"}</h2>
+  <p class="muted">
+    ${language === "de"
+      ? "Historische Ereignisse sind noch von keiner verifizierten Datenquelle verfügbar. Aktuelle Zustandswarnungen bleiben davon getrennt."
+      : "No verified data source currently provides historical events. Current state warnings remain separate."}
+  </p>
+  ${snapshot.alerts?.length
+    ? html`<h3>${language === "de" ? "Aktuelle Warnungen" : "Current warnings"}</h3>
+        <ul>
+          ${snapshot.alerts.map(
+            (alert) => html`<li>${alert.message} (${alert.section})</li>`,
+          )}
+        </ul>`
+    : nothing}
+</section>`;
+
+const controlView = (language: Language): TemplateResult => html`<section class="surface">
+  <h2>${language === "de" ? "Zukünftige Steuerung" : "Future control"}</h2>
+  <p class="muted">
+    ${language === "de"
+      ? "M03 ist ausschließlich lesend. Es sind keine Steueraktionen verfügbar."
+      : "M03 is read-only. No control actions are available."}
+  </p>
+</section>`;
+
 export const dashboardView = (
   section: DashboardSection,
   snapshot: DashboardSnapshot,
@@ -459,16 +665,20 @@ export const dashboardView = (
   switch (section) {
     case "miner":
       if (snapshot.capabilities.miners !== true) return missing(language);
-      return minerDetail(snapshot.miners, language, options.minerId, options);
+      return minerDetail(snapshot, language, options.minerId, options);
     case "pool":
       if (snapshot.capabilities.pools !== true) return missing(language);
-      return poolView(snapshot.pools, language, options.poolId, options);
+      return poolView(snapshot, language, options.poolId, options);
     case "network":
       if (snapshot.capabilities.network !== true) return missing(language);
       return networkView(snapshot.network, language, options);
     case "energy":
       if (snapshot.capabilities.energy !== true) return missing(language);
       return energyView(snapshot.energy, language, options);
+    case "events":
+      return eventsView(snapshot, language);
+    case "control":
+      return controlView(language);
     case "diagnostics":
       return diagnostics(snapshot, language);
     default:

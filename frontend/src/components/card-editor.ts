@@ -209,9 +209,10 @@ export class MiningCardEditor extends LitElement {
             })}
         >
           <option value="1h">1 hour / 1 Stunde</option>
-          <option value="6h">6 hours / 6 Stunden</option>
+          <option value="4h">4 hours / 4 Stunden</option>
           <option value="24h">24 hours / 24 Stunden</option>
           <option value="7d">7 days / 7 Tage</option>
+          <option value="all">All available / Alle verfügbaren</option>
         </select>
       </label>
       ${this.loadError

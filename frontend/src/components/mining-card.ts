@@ -20,6 +20,8 @@ export class MiningManagerCard extends LitElement {
   private client?: MiningWebSocketClient;
   private history: HistorySeries = {};
   private historyKey = "";
+  private historyRefreshedAt = 0;
+  private historyGeneration = 0;
 
   public static properties = { hass: { attribute: false } };
   public static styles = [
@@ -124,15 +126,23 @@ export class MiningManagerCard extends LitElement {
     const entities = historyEntityIds(snapshot);
     const timeWindow = this.config.time_window ?? "24h";
     const key = `${timeWindow}:${Object.values(entities).join("|")}`;
-    if (!this.client || key === this.historyKey) return;
+    if (
+      !this.client ||
+      (key === this.historyKey && Date.now() - this.historyRefreshedAt < 60_000)
+    )
+      return;
+    const generation = ++this.historyGeneration;
     this.historyKey = key;
+    this.historyRefreshedAt = Date.now();
     try {
       this.history = await this.client.getHistory(
         Object.values(entities),
         timeWindow,
       );
+      if (generation !== this.historyGeneration) return;
       this.requestUpdate();
     } catch {
+      if (generation !== this.historyGeneration) return;
       this.history = {};
       this.requestUpdate();
     }

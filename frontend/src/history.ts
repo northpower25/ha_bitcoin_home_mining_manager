@@ -24,7 +24,7 @@ export const parseHistory = (
 ): HistorySeries => {
   const result: HistorySeries = {};
   for (const [entityId, records] of Object.entries(data)) {
-    result[entityId] = records
+    const points = records
       .map((record) => {
         const timestamp = recordTimestamp(record);
         const raw = record.state ?? record.s;
@@ -35,9 +35,48 @@ export const parseHistory = (
         };
       })
       .filter((point) => point.timestamp > 0)
-      .slice(-500);
+      .sort((left, right) => left.timestamp - right.timestamp);
+    result[entityId] = downsample(points);
   }
   return result;
+};
+
+export const downsample = (
+  points: HistoryPoint[],
+  maximum = 500,
+): HistoryPoint[] => {
+  if (points.length <= maximum) return points;
+  const bucketCount = Math.max(1, Math.floor(maximum / 5));
+  const bucketSize = Math.ceil(points.length / bucketCount);
+  const result: HistoryPoint[] = [];
+  for (let index = 0; index < points.length; index += bucketSize) {
+    const bucket = points.slice(index, index + bucketSize);
+    const numeric = bucket.filter(
+      (point): point is HistoryPoint & { value: number } =>
+        point.value !== null,
+    );
+    const missing = bucket.find((point) => point.value === null);
+    const selected = new Map<number, HistoryPoint>();
+    for (const point of [
+      bucket[0],
+      bucket.at(-1),
+      missing,
+      numeric.reduce(
+        (minimum, point) =>
+          !minimum || point.value < minimum.value ? point : minimum,
+        undefined as (HistoryPoint & { value: number }) | undefined,
+      ),
+      numeric.reduce(
+        (maximum, point) =>
+          !maximum || point.value > maximum.value ? point : maximum,
+        undefined as (HistoryPoint & { value: number }) | undefined,
+      ),
+    ]) {
+      if (point) selected.set(point.timestamp, point);
+    }
+    result.push(...selected.values());
+  }
+  return result.sort((left, right) => left.timestamp - right.timestamp);
 };
 
 export const historyEntityIds = (

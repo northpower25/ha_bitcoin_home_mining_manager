@@ -8,6 +8,8 @@ const sections: DashboardSection[] = [
   "pool",
   "network",
   "energy",
+  "events",
+  "control",
   "diagnostics",
 ];
 

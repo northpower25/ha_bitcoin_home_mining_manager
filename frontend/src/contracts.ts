@@ -62,12 +62,24 @@ export interface DashboardSnapshot {
   pools: Pool[];
   network: Record<string, unknown> | Record<string, unknown>[];
   energy: Record<string, unknown> | Record<string, unknown>[];
+  alerts?: DashboardAlert[];
+}
+
+export interface DashboardAlert {
+  code: string;
+  section: string;
+  severity: string;
+  message: string;
 }
 
 export type LovelaceView = "overview" | "miner" | "pool" | "network" | "energy";
 export type DashboardSection =
   | LovelaceView
+  | "events"
+  | "control"
   | "diagnostics";
+
+export type TimeWindow = "1h" | "4h" | "24h" | "7d" | "all";
 
 export interface DashboardSubscriptionEvent {
   event: DashboardSnapshot;
@@ -85,6 +97,16 @@ export const isDashboardSnapshot = (value: unknown): value is DashboardSnapshot 
     isRecord(value.fleet) &&
     Array.isArray(value.miners) &&
     Array.isArray(value.pools) &&
+    (value.alerts === undefined ||
+      (Array.isArray(value.alerts) &&
+        value.alerts.every(
+          (alert) =>
+            isRecord(alert) &&
+            typeof alert.code === "string" &&
+            typeof alert.section === "string" &&
+            typeof alert.severity === "string" &&
+            typeof alert.message === "string",
+        ))) &&
     (isRecord(value.network) ||
       (Array.isArray(value.network) &&
         value.network.every((item) => isRecord(item)))) &&

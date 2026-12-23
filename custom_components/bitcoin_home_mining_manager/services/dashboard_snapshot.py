@@ -291,7 +291,7 @@ def _miner_history_entities(hass: HomeAssistant, miner_id: str) -> dict[str, str
     """Resolve only integration-owned recorder entities for one miner."""
     return {
         key: entity_id
-        for key in ("hashrate", "power", "chip_temperature", "efficiency")
+        for key in ("hashrate", "power", "chip_temperature", "vr_temperature")
         if (entity_id := _history_entity_id(hass, f"{miner_id}:{key}")) is not None
     }
 
