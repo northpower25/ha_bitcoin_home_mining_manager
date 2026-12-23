@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 
-FRONTEND_VERSION = 5
+FRONTEND_VERSION = 6
 DASHBOARD_JS_URL = f"/{DOMAIN}/v{FRONTEND_VERSION}/mining-dashboard.js"
 CARD_JS_URL = f"/{DOMAIN}/v{FRONTEND_VERSION}/mining-card.js"
 PANEL_URL_PATH = "bitcoin-mining"

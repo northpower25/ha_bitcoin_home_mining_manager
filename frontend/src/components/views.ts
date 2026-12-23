@@ -76,7 +76,12 @@ const synchronizedHistory = (
       ),
       entityLabels: Object.fromEntries(
         group.keys.flatMap((key) =>
-          entities[key] ? [[entities[key], group.labels[key]]] : [],
+          entities[key]
+            ? [[
+                entities[key],
+                (group.labels as unknown as Record<string, string>)[key],
+              ]]
+            : [],
         ),
       ),
     }))

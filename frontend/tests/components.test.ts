@@ -314,7 +314,7 @@ describe("dashboard component", () => {
     expect(createCardElement).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "history-graph",
-        entities: ["sensor.pool_hashrate"],
+        entities: [{ entity: "sensor.pool_hashrate", name: "hashrate" }],
       }),
     );
   });
