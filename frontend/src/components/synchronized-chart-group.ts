@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import type { DashboardSnapshot, Language, Miner, TimeWindow } from "../contracts";
 import type { HistoryPoint, HistorySeries } from "../history";
+import type { HomeAssistant } from "../ha-types";
+import { entityUnit, formatEntityValue } from "../formatter";
 import { ChartSyncController } from "../services/chart-sync-controller";
 import { sharedStyles } from "../styles";
 
@@ -32,6 +34,7 @@ export class SynchronizedChartGroup extends LitElement {
   public language: Language = "en";
   public timeWindow: TimeWindow | "6h" = "24h";
   public markers: Marker[] = [];
+  public hass?: HomeAssistant;
   private sync = new ChartSyncController();
   private readonly hiddenSeries = new Set<string>();
   private drag:
@@ -45,6 +48,7 @@ export class SynchronizedChartGroup extends LitElement {
     language: { attribute: false },
     timeWindow: { attribute: false },
     markers: { attribute: false },
+    hass: { attribute: false },
   };
 
   public static styles = [
@@ -152,7 +156,10 @@ export class SynchronizedChartGroup extends LitElement {
   protected render() {
     const language = this.language;
     const all = this.series();
-    const points = all.flatMap((series) => series.points).map((point) => point.timestamp);
+    const points = all
+      .flatMap((series) => series.points)
+      .map((point) => point.timestamp)
+      .filter(Number.isFinite);
     if (points.length === 0) {
       return html`<section class="surface">
         <h2>${language === "de" ? "Synchronisierte Verläufe" : "Synchronized history"}</h2>
@@ -163,7 +170,10 @@ export class SynchronizedChartGroup extends LitElement {
         </p>
       </section>`;
     }
-    this.sync.setExtent(Math.min(...points), Math.max(...points));
+    const minimum = Math.min(...points);
+    const maximum = Math.max(...points);
+    const padding = minimum === maximum ? 30 * 60 * 1000 : 0;
+    this.sync.setExtent(minimum - padding, maximum + padding);
     const viewport = this.sync.getViewport();
     if (!viewport) return nothing;
     const groups = [
@@ -228,7 +238,7 @@ export class SynchronizedChartGroup extends LitElement {
     add(
       "hashrate",
       this.language === "de" ? "Lokale Hashrate" : "Local hashrate",
-      "H/s",
+      entityUnit(this.hass, this.miner?.history_entities?.hashrate) ?? "H/s",
       "var(--purple-color, #b18aff)",
     );
     add(
@@ -259,6 +269,17 @@ export class SynchronizedChartGroup extends LitElement {
     const hashrateEntity = entities.hashrate;
     const powerEntity = entities.power;
     if (hashrateEntity && powerEntity) {
+      const hashrateUnit = entityUnit(this.hass, hashrateEntity) ?? "H/s";
+      const hashrateFactor =
+        {
+          "H/s": 1,
+          "kH/s": 1_000,
+          "MH/s": 1_000_000,
+          "GH/s": 1_000_000_000,
+          "TH/s": 1_000_000_000_000,
+          "PH/s": 1_000_000_000_000_000,
+          "EH/s": 1_000_000_000_000_000_000,
+        }[hashrateUnit] ?? 1;
       const power = new Map(
         (this.history[powerEntity] ?? []).map((point) => [
           point.timestamp,
@@ -273,7 +294,8 @@ export class SynchronizedChartGroup extends LitElement {
             point.value > 0 &&
             powerValue !== undefined &&
             powerValue !== null
-              ? (powerValue * 1_000_000_000_000) / point.value
+              ? (powerValue * 1_000_000_000_000) /
+                (point.value * hashrateFactor)
               : null;
           return { timestamp: point.timestamp, value };
         })
@@ -357,7 +379,7 @@ export class SynchronizedChartGroup extends LitElement {
               }}
             />
             <span class="swatch" style=${`background:${item.color}`}></span>
-            ${item.label}
+            ${item.label} (${item.unit})
           </label>`,
         )}
       </div>
@@ -404,9 +426,20 @@ export class SynchronizedChartGroup extends LitElement {
           .map(
             (item) => html`<path
               class="series-path"
-              stroke=${item.color}
+              style=${`stroke:${item.color}`}
               d=${this.path(item.points, x, (value) => y(value, item.axis))}
-            ></path>`,
+            ></path>
+            ${item.points.map((point) =>
+              point.value === null
+                ? nothing
+                : html`<circle
+                    class="series-point"
+                    cx=${x(point.timestamp)}
+                    cy=${y(point.value, item.axis)}
+                    r="1.75"
+                    style=${`fill:${item.color}`}
+                  ></circle>`,
+            )}`,
           )}
         ${series.some((item) => item.axis === "right")
           ? Array.from({ length: 5 }, (_, index) => {
@@ -464,7 +497,13 @@ export class SynchronizedChartGroup extends LitElement {
         started = false;
         continue;
       }
-      path += `${started ? "L" : "M"}${x(point.timestamp).toFixed(2)},${y(point.value).toFixed(2)} `;
+      const pathX = x(point.timestamp);
+      const pathY = y(point.value);
+      if (!Number.isFinite(pathX) || !Number.isFinite(pathY)) {
+        started = false;
+        continue;
+      }
+      path += `${started ? "L" : "M"}${pathX.toFixed(2)},${pathY.toFixed(2)} `;
       started = true;
     }
     return path;
@@ -491,7 +530,14 @@ export class SynchronizedChartGroup extends LitElement {
         );
         return point?.value === null || point === undefined
           ? `${item.label}: —`
-          : `${item.label}: ${point.value.toFixed(2)} ${item.unit}`;
+          : `${item.label}: ${formatEntityValue(
+              this.hass,
+              this.miner?.history_entities?.[item.key],
+              { value: point.value, unit: item.unit },
+              this.language,
+              2,
+              false,
+            )}`;
       });
     return `${new Date(cursor).toISOString()} · ${values.join(" | ")}`;
   }

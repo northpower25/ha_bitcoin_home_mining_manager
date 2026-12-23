@@ -7,10 +7,17 @@ import type {
   Pool,
   TimeWindow,
 } from "../contracts";
-import { displayValue, formatDateTime, formatNumber, formatText } from "../formatter";
+import {
+  displayValue,
+  formatDateTime,
+  formatEntityValue,
+  formatNumber,
+  formatText,
+} from "../formatter";
 import { qualityClass, qualityLabel } from "../quality";
 import { translations } from "../translations";
 import type { HistorySeries } from "../history";
+import type { HomeAssistant } from "../ha-types";
 import "./synchronized-chart-group";
 
 export interface DashboardViewOptions {
@@ -20,6 +27,7 @@ export interface DashboardViewOptions {
   charts?: boolean;
   timeWindow?: TimeWindow | "6h";
   history?: HistorySeries;
+  hass?: HomeAssistant;
 }
 
 const synchronizedHistory = (
@@ -28,6 +36,7 @@ const synchronizedHistory = (
   history: HistorySeries | undefined,
   language: Language,
   timeWindow: TimeWindow | "6h",
+  hass?: HomeAssistant,
 ): TemplateResult => {
   const available = Object.values(miner?.history_entities ?? {}).some(
     (entityId) => (history?.[entityId] ?? []).length > 0,
@@ -48,6 +57,7 @@ const synchronizedHistory = (
     .history=${history ?? {}}
     .language=${language}
     .timeWindow=${timeWindow}
+    .hass=${hass}
   ></synchronized-chart-group>`;
 };
 
@@ -56,6 +66,8 @@ const metric = (
   value: unknown,
   language: Language,
   unit?: string,
+  entityId?: string,
+  hass?: HomeAssistant,
 ): TemplateResult => {
   const quality =
     typeof value === "object" && value !== null && "quality" in value
@@ -63,13 +75,49 @@ const metric = (
       : undefined;
   return html`<section class="surface metric">
     <div class="label">${label}</div>
-    <div class="value">${formatNumber(value, language, unit)}</div>
+    <div class="value">
+      ${entityMetricValue(
+        value,
+        language,
+        unit,
+        entityId,
+        hass,
+      )}
+    </div>
     ${quality
       ? html`<span class="badge ${qualityClass(quality)}">
           ${qualityLabel(quality, language)}
         </span>`
       : nothing}
   </section>`;
+};
+
+const entityMetricValue = (
+  value: unknown,
+  language: Language,
+  unit?: string,
+  entityId?: string,
+  hass?: HomeAssistant,
+): TemplateResult | string => {
+  if (!entityId) return formatNumber(value, language, unit);
+  return html`<button
+    type="button"
+    class="entity-value"
+    @click=${(event: Event) => showMoreInfo(event, entityId)}
+  >
+    ${formatEntityValue(hass, entityId, value, language)}
+  </button>`;
+};
+
+const showMoreInfo = (event: Event, entityId: string): void => {
+  event.stopPropagation();
+  (event.currentTarget as HTMLElement).dispatchEvent(
+    new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true,
+    }),
+  );
 };
 
 const missing = (language: Language, detail = false): TemplateResult =>
@@ -225,6 +273,7 @@ const overview = (
           options.history,
           language,
           options.timeWindow ?? "24h",
+          options.hass,
         )
       : nothing}
   `;
@@ -300,6 +349,16 @@ const minerDetail = (
         ${qualityLabel(miner.available ? "available" : "unavailable", language)}
       </span>
     </section>
+    ${options.charts
+      ? synchronizedHistory(
+          miner,
+          snapshot,
+          options.history,
+          language,
+          options.timeWindow ?? "24h",
+          options.hass,
+        )
+      : nothing}
     <div class="grid">
       ${fields
         .filter(([, value]) => value !== undefined && value !== null)
@@ -317,7 +376,15 @@ const minerDetail = (
         ([key, value]) =>
           html`<section class="surface">
             <div class="label">${key.replaceAll("_", " ")}</div>
-            <div class="value">${formatNumber(value, language)}</div>
+            <div class="value">
+              ${entityMetricValue(
+                value,
+                language,
+                undefined,
+                miner.history_entities?.[key],
+                options.hass,
+              )}
+            </div>
           </section>`,
       )}
       ${counters.map(
@@ -328,15 +395,6 @@ const minerDetail = (
           </section>`,
       )}
     </div>
-    ${options.charts
-      ? synchronizedHistory(
-          miner,
-          snapshot,
-          options.history,
-          language,
-          options.timeWindow ?? "24h",
-        )
-      : nothing}
   `;
 };
 
@@ -344,6 +402,7 @@ const poolCard = (
   pool: Pool,
   language: Language,
   miners: Miner[],
+  hass?: HomeAssistant,
 ): TemplateResult => {
   const account = pool.account as
     | {
@@ -361,9 +420,25 @@ const poolCard = (
     </span>
     <dl>
       <dt class="label">${translations(language).hashrate}</dt>
-      <dd>${displayValue("hashrate", pool.hashrate, language)}</dd>
+      <dd>
+        ${entityMetricValue(
+          pool.hashrate,
+          language,
+          undefined,
+          pool.history_entities?.hashrate,
+          hass,
+        )}
+      </dd>
       <dt class="label">${language === "de" ? "Netzwerkanteil" : "Network share"}</dt>
-      <dd>${displayValue("network_share", pool.network_share, language)}</dd>
+      <dd>
+        ${entityMetricValue(
+          pool.network_share,
+          language,
+          undefined,
+          pool.history_entities?.network_share,
+          hass,
+        )}
+      </dd>
       <dt class="label">${language === "de" ? "Blöcke (24h)" : "Blocks (24h)"}</dt>
       <dd>${displayValue("blocks_24h", pool.blocks_24h, language)}</dd>
       <dt class="label">${language === "de" ? "Blöcke (7d)" : "Blocks (7d)"}</dt>
@@ -438,7 +513,7 @@ const poolView = (
   if (poolId) {
     const selected = pools.find((item) => item.pool_id === poolId);
     return selected
-      ? html`${poolCard(selected, language, snapshot.miners)}
+      ? html`${poolCard(selected, language, snapshot.miners, options.hass)}
           ${options.charts
             ? historyChart(
                 selected,
@@ -450,7 +525,7 @@ const poolView = (
       : missing(language, true);
   }
   return html`<div class="grid">${pools.map((pool) =>
-      poolCard(pool, language, snapshot.miners),
+      poolCard(pool, language, snapshot.miners, options.hass),
     )}</div>
     ${options.charts
       ? historyChart(
@@ -468,6 +543,21 @@ const recordsOf = (
   data: StructuredRecord | StructuredRecord[],
 ): StructuredRecord[] => (Array.isArray(data) ? data : [data]);
 
+const historyEntityId = (
+  record: StructuredRecord,
+  key: string,
+): string | undefined => {
+  const entities = record.history_entities;
+  if (
+    typeof entities !== "object" ||
+    entities === null ||
+    Array.isArray(entities)
+  )
+    return undefined;
+  const entityId = (entities as Record<string, unknown>)[key];
+  return typeof entityId === "string" ? entityId : undefined;
+};
+
 const networkView = (
   data: StructuredRecord | StructuredRecord[],
   language: Language,
@@ -482,7 +572,14 @@ const networkView = (
         record.block_height,
         language,
       ),
-      metric("Hashrate", record.hashrate_hs, language, "H/s"),
+      metric(
+        "Hashrate",
+        record.hashrate_hs,
+        language,
+        "H/s",
+        historyEntityId(record, "network_hashrate"),
+        options.hass,
+      ),
       metric("Difficulty", record.difficulty, language),
       metric(
         language === "de" ? "Mempool-Größe" : "Mempool size",
@@ -543,11 +640,15 @@ const energyView = (
           <dt class="label">${language === "de" ? "Tarif" : "Tariff"}</dt>
           <dd>${displayValue("tariff_type", record.tariff_type, language)}</dd>
           <dt class="label">${language === "de" ? "Preis pro kWh" : "Price per kWh"}</dt>
-          <dd>${displayValue(
-            "price_per_kwh",
-            record.price_per_kwh,
-            language,
-          )}</dd>
+          <dd>
+            ${entityMetricValue(
+              record.price_per_kwh,
+              language,
+              undefined,
+              historyEntityId(record, "price_per_kwh"),
+              options.hass,
+            )}
+          </dd>
           <dt class="label">${language === "de" ? "Währung" : "Currency"}</dt>
           <dd>${displayValue("currency", record.currency, language)}</dd>
           <dt class="label">${language === "de" ? "Gültig von" : "Valid from"}</dt>

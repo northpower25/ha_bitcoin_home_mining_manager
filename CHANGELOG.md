@@ -111,6 +111,11 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dashboard values and charts now follow Home Assistant entity units and
+  formatting, scale raw H/s values into readable hash-rate units, preserve
+  visible Recorder lines, open entity more-info dialogs from values, and keep
+  mining history above its measurements. The panel also exposes a mobile
+  navigation menu button for the Home Assistant Companion App.
 - Guided initial setup now defaults to the guided path and retains the active
   step while collecting entries, so Miner, pool-account, worker, and energy
   setup advance in order instead of returning to Miner.

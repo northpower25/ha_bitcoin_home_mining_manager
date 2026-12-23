@@ -1,4 +1,5 @@
 import type { Language } from "./contracts";
+import type { HomeAssistant } from "./ha-types";
 
 export const unknownLabel = (language: Language): string =>
   language === "de" ? "Unbekannt" : "Unknown";
@@ -20,14 +21,63 @@ export const formatNumber = (
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return unknownLabel(language);
   }
-  const formatted = new Intl.NumberFormat(language, {
-    maximumFractionDigits,
-  }).format(value);
   const explicitUnit =
     typeof raw === "object" && raw !== null && "unit" in raw
       ? (raw.unit as string | null | undefined)
       : unit;
-  return explicitUnit ? `${formatted} ${explicitUnit}` : formatted;
+  const scaled =
+    explicitUnit === "H/s"
+      ? scaledHashrate(value)
+      : { value, unit: explicitUnit };
+  const formatted = new Intl.NumberFormat(language, {
+    maximumFractionDigits,
+  }).format(scaled.value);
+  return scaled.unit ? `${formatted} ${scaled.unit}` : formatted;
+};
+
+export const entityUnit = (
+  hass: HomeAssistant | undefined,
+  entityId: string | undefined,
+): string | undefined => {
+  if (!entityId) return undefined;
+  const unit = hass?.states[entityId]?.attributes.unit_of_measurement;
+  return typeof unit === "string" ? unit : undefined;
+};
+
+export const formatEntityValue = (
+  hass: HomeAssistant | undefined,
+  entityId: string | undefined,
+  fallback: unknown,
+  language: Language,
+  maximumFractionDigits = 2,
+  useNativeFormatter = true,
+): string => {
+  const state = entityId ? hass?.states[entityId] : undefined;
+  if (state) {
+    if (useNativeFormatter && hass?.formatEntityState) {
+      try {
+        return hass.formatEntityState(state);
+      } catch {
+        // Fall through to the state attributes below.
+      }
+    }
+    if (state.state === "unknown" || state.state === "unavailable") {
+      return unknownLabel(language);
+    }
+    const value = Number(state.state);
+    if (Number.isFinite(value)) {
+      const precision = state.attributes.display_precision;
+      return formatNumber(
+        value,
+        language,
+        entityUnit(hass, entityId),
+        typeof precision === "number"
+          ? precision
+          : maximumFractionDigits,
+      );
+    }
+  }
+  return formatNumber(fallback, language, undefined, maximumFractionDigits);
 };
 
 export const formatDateTime = (
@@ -90,4 +140,16 @@ const inferredUnit = (key: string): string | undefined => {
   if (key.includes("temperature")) return "°C";
   if (key.includes("hashrate")) return "H/s";
   return undefined;
+};
+
+const scaledHashrate = (
+  value: number,
+): { value: number; unit: string } => {
+  const units = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s"];
+  const exponent = Math.min(
+    Math.floor(Math.log10(Math.abs(value) || 1) / 3),
+    units.length - 1,
+  );
+  const index = Math.max(0, exponent);
+  return { value: value / 1000 ** index, unit: units[index] ?? "H/s" };
 };
