@@ -1,0 +1,88 @@
+import { LitElement, css, html } from "lit";
+import type { HomeAssistant } from "../ha-types";
+
+interface LovelaceElement extends HTMLElement {
+  hass?: HomeAssistant;
+  setConfig?(config: Record<string, unknown>): void;
+}
+
+export class HistoryGraph extends LitElement {
+  public entityIds: string[] = [];
+  public hass?: HomeAssistant;
+  public hours = 24;
+  public title = "";
+  private card?: LovelaceElement;
+  private generation = 0;
+
+  public static properties = {
+    entityIds: { attribute: false },
+    hass: { attribute: false },
+    hours: { type: Number },
+    title: { type: String },
+  };
+
+  public static styles = css`
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .container {
+      min-width: 0;
+    }
+  `;
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.generation += 1;
+  }
+
+  protected updated(changed: Map<PropertyKey, unknown>): void {
+    if (
+      changed.has("entityIds") ||
+      changed.has("hours") ||
+      changed.has("title")
+    ) {
+      void this.configure();
+    } else if (changed.has("hass") && this.card) {
+      this.card.hass = this.hass;
+    }
+  }
+
+  protected render() {
+    return html`<div class="container"></div>`;
+  }
+
+  private async configure(): Promise<void> {
+    if (this.entityIds.length === 0 || !this.hass) return;
+    const generation = ++this.generation;
+    const container = this.shadowRoot?.querySelector(".container");
+    if (!container) return;
+    let card: LovelaceElement | undefined;
+    try {
+      const helpers = await window.loadCardHelpers?.();
+      card = helpers?.createCardElement({
+        type: "history-graph",
+        entities: this.entityIds,
+        hours_to_show: this.hours,
+        title: this.title,
+      }) as LovelaceElement | undefined;
+    } catch {
+      // The panel remains usable if Home Assistant cannot create a card.
+    }
+    card ??= document.createElement("hui-history-graph-card") as LovelaceElement;
+    card.setConfig?.({
+      type: "history-graph",
+      entities: this.entityIds,
+      hours_to_show: this.hours,
+      title: this.title,
+    });
+    if (generation !== this.generation || !this.isConnected) return;
+    card.hass = this.hass;
+    container.replaceChildren(card);
+    this.card = card;
+  }
+}
+
+if (!customElements.get("history-graph")) {
+  customElements.define("history-graph", HistoryGraph);
+}

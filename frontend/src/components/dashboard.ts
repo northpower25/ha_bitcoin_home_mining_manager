@@ -41,12 +41,13 @@ export class MiningDashboard extends LitElement {
     css`
       .shell {
         display: grid;
-        grid-template-columns: 180px minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
         min-height: 100vh;
       }
       aside {
-        border-right: 1px solid var(--divider-color);
+        border-bottom: 1px solid var(--divider-color);
         background: var(--sidebar-background, var(--primary-background-color));
+        padding-left: 52px;
       }
       main {
         display: grid;
@@ -122,19 +123,8 @@ export class MiningDashboard extends LitElement {
         padding: 4px 10px;
       }
       @media (max-width: 700px) {
-        .shell {
-          grid-template-columns: 1fr;
-        }
-        aside {
-          border-bottom: 1px solid var(--divider-color);
-          border-right: 0;
-        }
         main {
           padding: 16px;
-          padding-top: 64px;
-        }
-        mining-sidebar::part(unused) {
-          display: block;
         }
       }
     `,

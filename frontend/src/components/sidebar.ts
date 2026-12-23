@@ -25,8 +25,9 @@ export class MiningSidebar extends LitElement {
   public static styles = css`
     nav {
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       gap: 4px;
+      overflow-x: auto;
       padding: 8px;
     }
     button {
@@ -36,6 +37,7 @@ export class MiningSidebar extends LitElement {
       color: var(--secondary-text-color);
       cursor: pointer;
       font: inherit;
+      flex: 0 0 auto;
       padding: 10px 12px;
       text-align: left;
     }
@@ -47,15 +49,6 @@ export class MiningSidebar extends LitElement {
       background: color-mix(in srgb, var(--primary-color) 16%, transparent);
       color: var(--primary-color);
       font-weight: 500;
-    }
-    @media (max-width: 700px) {
-      nav {
-        flex-direction: row;
-        overflow-x: auto;
-      }
-      button {
-        flex: 0 0 auto;
-      }
     }
   `;
 

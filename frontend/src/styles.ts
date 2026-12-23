@@ -128,6 +128,12 @@ export const sharedStyles = css`
   .history {
     grid-column: 1 / -1;
   }
+  .history-grid {
+    display: grid;
+    gap: 16px;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  }
   .history figure {
     margin: 0 0 16px;
   }

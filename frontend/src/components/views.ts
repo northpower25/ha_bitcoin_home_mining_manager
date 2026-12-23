@@ -18,7 +18,7 @@ import { qualityClass, qualityLabel } from "../quality";
 import { translations } from "../translations";
 import type { HistorySeries } from "../history";
 import type { HomeAssistant } from "../ha-types";
-import "./synchronized-chart-group";
+import "./history-graph";
 
 export interface DashboardViewOptions {
   minerId?: string;
@@ -30,18 +30,64 @@ export interface DashboardViewOptions {
   hass?: HomeAssistant;
 }
 
+const historyHours = (timeWindow: TimeWindow | "6h"): number =>
+  ({
+    "1h": 1,
+    "4h": 4,
+    "6h": 6,
+    "24h": 24,
+    "7d": 168,
+    all: 8760,
+  })[timeWindow];
+
 const synchronizedHistory = (
   miner: Miner | undefined,
-  snapshot: DashboardSnapshot,
-  history: HistorySeries | undefined,
   language: Language,
   timeWindow: TimeWindow | "6h",
   hass?: HomeAssistant,
 ): TemplateResult => {
-  const available = Object.values(miner?.history_entities ?? {}).some(
-    (entityId) => (history?.[entityId] ?? []).length > 0,
-  );
-  if (!available) {
+  const entities = miner?.history_entities ?? {};
+  const groups = [
+    {
+      title: language === "de" ? "Hashrate" : "Hashrate",
+      keys: [
+        "hashrate",
+        "hashrate_1m",
+        "hashrate_10m",
+        "hashrate_1h",
+        "hashrate_1d",
+      ],
+    },
+    {
+      title:
+        language === "de"
+          ? "Temperatur und Hardware"
+          : "Temperature and hardware",
+      keys: [
+        "chip_temperature",
+        "vr_temperature",
+        "power",
+        "fan_speed",
+        "fan_speed_percent",
+        "fan_rpm",
+        "fan_speed_2_percent",
+        "fan_rpm_2",
+        "frequency",
+        "voltage",
+        "current",
+        "core_voltage",
+        "core_voltage_actual",
+      ],
+    },
+  ]
+    .map((group) => ({
+      ...group,
+      entityIds: group.keys.flatMap((key) =>
+        entities[key] ? [entities[key]] : [],
+      ),
+    }))
+    .filter((group) => group.entityIds.length > 0);
+  if (groups.length === 0) {
     return html`<section class="surface history">
       <h2>${translations(language).chartLabel} (${timeWindow})</h2>
       <p class="muted">
@@ -51,14 +97,16 @@ const synchronizedHistory = (
       </p>
     </section>`;
   }
-  return html`<synchronized-chart-group
-    .miner=${miner}
-    .snapshot=${snapshot}
-    .history=${history ?? {}}
-    .language=${language}
-    .timeWindow=${timeWindow}
-    .hass=${hass}
-  ></synchronized-chart-group>`;
+  return html`<div class="history-grid">
+    ${groups.map(
+      (group) => html`<history-graph
+        .entityIds=${group.entityIds}
+        .hours=${historyHours(timeWindow)}
+        .title=${group.title}
+        .hass=${hass}
+      ></history-graph>`,
+    )}
+  </div>`;
 };
 
 const metric = (
@@ -131,7 +179,6 @@ const missing = (language: Language, detail = false): TemplateResult =>
 
 const historyChart = (
   source: Record<string, unknown>,
-  history: HistorySeries | undefined,
   language: Language,
   timeWindow: string | undefined,
   hass?: HomeAssistant,
@@ -142,13 +189,9 @@ const historyChart = (
     !Array.isArray(source.history_entities)
       ? (source.history_entities as Record<string, unknown>)
       : {};
-  const series = Object.entries(entities)
-    .map(([metric, entityId]) => ({
-      metric,
-      points:
-        typeof entityId === "string" ? (history?.[entityId] ?? []) : [],
-    }))
-    .filter((item) => item.points.some((point) => point.value !== null));
+  const series = Object.entries(entities).filter(
+    (item): item is [string, string] => typeof item[1] === "string",
+  );
   if (series.length === 0) {
     return html`<section class="surface history">
       <h2>${translations(language).chartLabel} (${timeWindow ?? "24h"})</h2>
@@ -159,85 +202,16 @@ const historyChart = (
       </p>
     </section>`;
   }
-  return html`<section class="surface history">
-    <h2>
-      ${translations(language).chartLabel} (${timeWindow ?? "24h"})
-    </h2>
-    ${series.map(({ metric, points }) => {
-      const values = points.flatMap((point) =>
-        point.value === null ? [] : [point.value],
-      );
-      const min = Math.min(...values);
-      const max = Math.max(...values);
-      const range = max - min || 1;
-      const firstTime = points[0]?.timestamp ?? 0;
-      const timeRange = (points.at(-1)?.timestamp ?? firstTime) - firstTime || 1;
-      return html`<figure>
-        <figcaption>${metric.replaceAll("_", " ")}</figcaption>
-        <svg
-          class="chart"
-          viewBox="0 0 600 140"
-          role="img"
-          aria-label=${`${metric}, ${points.length} ${language === "de" ? "Messpunkte" : "samples"}`}
-        >
-          <path
-            class="history-path"
-            d=${historyPath(points, firstTime, timeRange, min, range)}
-          ></path>
-          ${points.map(
-            (point) => point.value === null
-              ? nothing
-              : html`<circle
-                  cx=${((point.timestamp - firstTime) / timeRange) * 580 + 10}
-                  cy=${125 - ((point.value - min) / range) * 105}
-                  r="2.5"
-                ></circle>`,
-          )}
-        </svg>
-        <p class="muted">
-          ${formatEntityValue(
-            hass,
-            entities[metric] as string | undefined,
-            { value: min },
-            language,
-            2,
-            false,
-          )}
-          –
-          ${formatEntityValue(
-            hass,
-            entities[metric] as string | undefined,
-            { value: max },
-            language,
-            2,
-            false,
-          )}
-        </p>
-      </figure>`;
-    })}
-  </section>`;
-};
-
-const historyPath = (
-  points: HistorySeries[string],
-  firstTime: number,
-  timeRange: number,
-  minimum: number,
-  valueRange: number,
-): string => {
-  let started = false;
-  let path = "";
-  for (const point of points) {
-    if (point.value === null) {
-      started = false;
-      continue;
-    }
-    const x = ((point.timestamp - firstTime) / timeRange) * 580 + 10;
-    const y = 125 - ((point.value - minimum) / valueRange) * 105;
-    path += `${started ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)} `;
-    started = true;
-  }
-  return path;
+  return html`<div class="history-grid">
+    ${series.map(
+      ([metric, entityId]) => html`<history-graph
+        .entityIds=${[entityId]}
+        .hours=${historyHours((timeWindow ?? "24h") as TimeWindow | "6h")}
+        .title=${metric.replaceAll("_", " ")}
+        .hass=${hass}
+      ></history-graph>`,
+    )}
+  </div>`;
 };
 
 const overview = (
@@ -319,8 +293,6 @@ const overview = (
     ${options.charts
       ? synchronizedHistory(
           selected,
-          snapshot,
-          options.history,
           language,
           options.timeWindow ?? "24h",
           options.hass,
@@ -416,8 +388,6 @@ const minerDetail = (
     ${options.charts
       ? synchronizedHistory(
           miner,
-          snapshot,
-          options.history,
           language,
           options.timeWindow ?? "24h",
           options.hass,
@@ -608,7 +578,6 @@ const poolView = (
           ${options.charts
             ? historyChart(
                 selected,
-                options.history,
                 language,
                 options.timeWindow,
                 options.hass,
@@ -622,7 +591,6 @@ const poolView = (
     ${options.charts
       ? historyChart(
           pools[0] ?? {},
-          options.history,
           language,
           options.timeWindow,
           options.hass,
@@ -723,7 +691,6 @@ const networkView = (
     ${options.charts
       ? historyChart(
           records[0] ?? {},
-          options.history,
           language,
           options.timeWindow,
           options.hass,
@@ -805,7 +772,6 @@ const energyView = (
     ${options.charts
       ? historyChart(
           records[0] ?? {},
-          options.history,
           language,
           options.timeWindow,
           options.hass,
