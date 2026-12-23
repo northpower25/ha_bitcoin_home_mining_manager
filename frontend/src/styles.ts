@@ -165,4 +165,72 @@ export const sharedStyles = css`
     border-color: var(--primary-color);
     outline: 2px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
   }
+  .miner-workspace {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(190px, 260px) minmax(0, 1fr);
+  }
+  .miner-tiles,
+  .miner-content {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+  }
+  .miner-tile {
+    padding: 12px;
+  }
+  .miner-tile.selected {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 1px var(--primary-color);
+  }
+  .miner-tile-select {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    display: flex;
+    font: inherit;
+    gap: 8px;
+    justify-content: space-between;
+    padding: 0;
+    text-align: left;
+    width: 100%;
+  }
+  .miner-tile-values {
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+  }
+  .miner-tile-values > span {
+    align-items: center;
+    display: flex;
+    font-size: 0.85rem;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .miner-tile-values .label {
+    margin: 0;
+  }
+  .miner-warning {
+    color: var(--warning-color);
+    margin-left: auto;
+  }
+  .miner-heading {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+  }
+  .miner-heading h2 {
+    margin: 0;
+  }
+  @media (max-width: 900px) {
+    .miner-workspace {
+      grid-template-columns: 1fr;
+    }
+    .miner-tiles {
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    }
+  }
 `;

@@ -8,14 +8,17 @@ interface LovelaceElement extends HTMLElement {
 
 export class HistoryGraph extends LitElement {
   public entityIds: string[] = [];
+  public entityLabels: Record<string, string> = {};
   public hass?: HomeAssistant;
   public hours = 24;
   public title = "";
   private card?: LovelaceElement;
   private generation = 0;
+  private configuredKey = "";
 
   public static properties = {
     entityIds: { attribute: false },
+    entityLabels: { attribute: false },
     hass: { attribute: false },
     hours: { type: Number },
     title: { type: String },
@@ -37,10 +40,19 @@ export class HistoryGraph extends LitElement {
   }
 
   protected updated(changed: Map<PropertyKey, unknown>): void {
+    const configKey = JSON.stringify([
+      this.entityIds,
+      this.entityLabels,
+      this.hours,
+      this.title,
+    ]);
     if (
-      changed.has("entityIds") ||
-      changed.has("hours") ||
-      changed.has("title")
+      ((changed.has("entityIds") ||
+        changed.has("entityLabels") ||
+        changed.has("hours") ||
+        changed.has("title")) &&
+        configKey !== this.configuredKey) ||
+      (changed.has("hass") && !this.card)
     ) {
       void this.configure();
     } else if (changed.has("hass") && this.card) {
@@ -54,6 +66,12 @@ export class HistoryGraph extends LitElement {
 
   private async configure(): Promise<void> {
     if (this.entityIds.length === 0 || !this.hass) return;
+    this.configuredKey = JSON.stringify([
+      this.entityIds,
+      this.entityLabels,
+      this.hours,
+      this.title,
+    ]);
     const generation = ++this.generation;
     const container = this.shadowRoot?.querySelector(".container");
     if (!container) return;
@@ -62,7 +80,7 @@ export class HistoryGraph extends LitElement {
       const helpers = await window.loadCardHelpers?.();
       card = helpers?.createCardElement({
         type: "history-graph",
-        entities: this.entityIds,
+        entities: this.graphEntities(),
         hours_to_show: this.hours,
         title: this.title,
       });
@@ -72,7 +90,7 @@ export class HistoryGraph extends LitElement {
     card ??= document.createElement("hui-history-graph-card") as LovelaceElement;
     card.setConfig?.({
       type: "history-graph",
-      entities: this.entityIds,
+      entities: this.graphEntities(),
       hours_to_show: this.hours,
       title: this.title,
     });
@@ -81,8 +99,18 @@ export class HistoryGraph extends LitElement {
     container.replaceChildren(card);
     this.card = card;
   }
+
+  private graphEntities():
+    | string[]
+    | Array<{ entity: string; name?: string }> {
+    if (Object.keys(this.entityLabels).length === 0) return this.entityIds;
+    return this.entityIds.map((entity) => ({
+      entity,
+      name: this.entityLabels[entity],
+    }));
+  }
 }
 
-if (!customElements.get("history-graph")) {
-  customElements.define("history-graph", HistoryGraph);
+if (!customElements.get("mining-history-graph")) {
+  customElements.define("mining-history-graph", HistoryGraph);
 }

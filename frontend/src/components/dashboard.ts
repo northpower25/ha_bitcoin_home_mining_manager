@@ -221,24 +221,6 @@ export class MiningDashboard extends LitElement {
               ? "Dashboard-Auswahl"
               : "Dashboard selection"}>
               <label>
-                ${language === "de" ? "Miner" : "Miner"}
-                <select
-                  .value=${this.selectedMiner}
-                  @change=${(event: Event) =>
-                    this.changeMiner((event.target as HTMLSelectElement).value)}
-                >
-                  ${state.snapshot.miners.map(
-                    (miner) => html`<option value=${miner.miner_id}>
-                      ${miner.manufacturer || miner.model
-                        ? [miner.manufacturer, miner.model]
-                            .filter(Boolean)
-                            .join(" ")
-                        : miner.miner_id}
-                    </option>`,
-                  )}
-                </select>
-              </label>
-              <label>
                 ${language === "de" ? "Zeitraum" : "Time range"}
                 <select
                   .value=${this.timeWindow}

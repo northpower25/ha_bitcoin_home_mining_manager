@@ -118,6 +118,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dashboard chart cards retain their native Home Assistant instances during
+  live state updates to avoid repeated rendering and visible flicker. The Miner
+  section now uses selectable compact miner tiles, shows focused charts before
+  detail values, and retains entity-native units and more-info actions.
 - Dashboard values and charts now follow Home Assistant entity units and
   formatting, scale raw H/s values into readable hash-rate units, preserve
   visible Recorder lines, open entity more-info dialogs from values, and keep
