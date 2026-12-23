@@ -87,6 +87,10 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   including EH/s and percentage display scaling with bounded precision.
 - OCEAN account and worker hashrates now display as GH/s with bounded
   precision, while pool hashrate remains EH/s.
+- The M03 dashboard now renders Recorder history as visible SVG paths, follows
+  Home Assistant entity units and precision, opens entity More info dialogs,
+  and keeps the Home Assistant navigation menu available on companion devices.
+  Its versioned frontend URLs were bumped to avoid stale cached panel assets.
 - Additional read-only NerdQAxe-style AxeOS telemetry for hashrate windows,
   electrical values, dual fans, difficulty counters, firmware diagnostics,
   WiFi, Stratum connection, and fallback-pool state.

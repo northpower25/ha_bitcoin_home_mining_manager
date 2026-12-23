@@ -53,6 +53,33 @@ describe("formatters", () => {
     ).toBe("2,5 GH/s");
   });
 
+  it("formats historical values instead of substituting the live entity state", () => {
+    const hass = {
+      language: "en",
+      states: {
+        "sensor.hashrate": {
+          state: "99",
+          attributes: { unit_of_measurement: "GH/s" },
+        },
+      },
+      connection: {
+        sendMessagePromise: () => Promise.resolve({}),
+        subscribeMessage: () => Promise.resolve(() => undefined),
+      },
+    } as unknown as HomeAssistant;
+
+    expect(
+      formatEntityValue(
+        hass,
+        "sensor.hashrate",
+        { value: 2.5, unit: "GH/s" },
+        "en",
+        2,
+        false,
+      ),
+    ).toBe("2.5 GH/s");
+  });
+
   it("formats primitive and unavailable values", () => {
     expect(displayValue("temperature", 42, "de")).toBe("42 °C");
     expect(displayValue("power", undefined, "en")).toBe("Unknown");

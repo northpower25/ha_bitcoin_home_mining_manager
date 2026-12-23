@@ -134,6 +134,7 @@ const historyChart = (
   history: HistorySeries | undefined,
   language: Language,
   timeWindow: string | undefined,
+  hass?: HomeAssistant,
 ): TemplateResult | typeof nothing => {
   const entities =
     source.history_entities &&
@@ -174,10 +175,15 @@ const historyChart = (
       return html`<figure>
         <figcaption>${metric.replaceAll("_", " ")}</figcaption>
         <svg
+          class="chart"
           viewBox="0 0 600 140"
           role="img"
           aria-label=${`${metric}, ${points.length} ${language === "de" ? "Messpunkte" : "samples"}`}
         >
+          <path
+            class="history-path"
+            d=${historyPath(points, firstTime, timeRange, min, range)}
+          ></path>
           ${points.map(
             (point) => point.value === null
               ? nothing
@@ -189,11 +195,49 @@ const historyChart = (
           )}
         </svg>
         <p class="muted">
-          ${formatNumber(min, language)} – ${formatNumber(max, language)}
+          ${formatEntityValue(
+            hass,
+            entities[metric] as string | undefined,
+            { value: min },
+            language,
+            2,
+            false,
+          )}
+          –
+          ${formatEntityValue(
+            hass,
+            entities[metric] as string | undefined,
+            { value: max },
+            language,
+            2,
+            false,
+          )}
         </p>
       </figure>`;
     })}
   </section>`;
+};
+
+const historyPath = (
+  points: HistorySeries[string],
+  firstTime: number,
+  timeRange: number,
+  minimum: number,
+  valueRange: number,
+): string => {
+  let started = false;
+  let path = "";
+  for (const point of points) {
+    if (point.value === null) {
+      started = false;
+      continue;
+    }
+    const x = ((point.timestamp - firstTime) / timeRange) * 580 + 10;
+    const y = 125 - ((point.value - minimum) / valueRange) * 105;
+    path += `${started ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)} `;
+    started = true;
+  }
+  return path;
 };
 
 const overview = (
@@ -234,19 +278,21 @@ const overview = (
     ${snapshot.miners.length
       ? html`<div class="grid">
           ${snapshot.miners.map(
-            (miner) => html`<button
-              type="button"
-              class="surface miner-card"
-              @click=${(event: Event) =>
-                (event.currentTarget as HTMLElement).dispatchEvent(
-                  new CustomEvent("miner-change", {
-                    detail: miner.miner_id,
-                    bubbles: true,
-                    composed: true,
-                  }),
-                )}
-            >
-              <span class="value">${minerLabel(miner, language)}</span>
+            (miner) => html`<section class="surface miner-card">
+              <button
+                type="button"
+                class="miner-select value"
+                @click=${(event: Event) =>
+                  (event.currentTarget as HTMLElement).dispatchEvent(
+                    new CustomEvent("miner-change", {
+                      detail: miner.miner_id,
+                      bubbles: true,
+                      composed: true,
+                    }),
+                  )}
+              >
+                ${minerLabel(miner, language)}
+              </button>
               <span
                 class="badge ${qualityClass(
                   miner.connection_state ?? miner.quality,
@@ -257,12 +303,16 @@ const overview = (
                   language,
                 )}
               </span>
-              <span>${formatNumber(
-                miner.measurements?.hashrate ?? miner.hashrate,
-                language,
-                "H/s",
-              )}</span>
-            </button>`,
+              <span>
+                ${entityMetricValue(
+                  miner.measurements?.hashrate ?? miner.hashrate,
+                  language,
+                  "H/s",
+                  miner.history_entities?.hashrate,
+                  options.hass,
+                )}
+              </span>
+            </section>`,
           )}
         </div>`
       : nothing}
@@ -286,7 +336,11 @@ const minerLabel = (miner: Miner, language: Language): string =>
     language,
   );
 
-const minerList = (miners: Miner[], language: Language): TemplateResult => {
+const minerList = (
+  miners: Miner[],
+  language: Language,
+  hass?: HomeAssistant,
+): TemplateResult => {
   const t = translations(language);
   if (miners.length === 0) return missing(language);
   return html`<div class="table-wrap surface">
@@ -308,14 +362,24 @@ const minerList = (miners: Miner[], language: Language): TemplateResult => {
                 class="badge ${qualityClass(miner.connection_state ?? miner.status)}"
               >${qualityLabel(miner.connection_state ?? miner.status, language)}</span>
             </td>
-            <td>${formatNumber(
-              miner.measurements?.hashrate ?? miner.hashrate,
-              language,
-            )}</td>
-            <td>${formatNumber(
-              miner.measurements?.power ?? miner.power,
-              language,
-            )}</td>
+            <td>
+              ${entityMetricValue(
+                miner.measurements?.hashrate ?? miner.hashrate,
+                language,
+                undefined,
+                miner.history_entities?.hashrate,
+                hass,
+              )}
+            </td>
+            <td>
+              ${entityMetricValue(
+                miner.measurements?.power ?? miner.power,
+                language,
+                undefined,
+                miner.history_entities?.power,
+                hass,
+              )}
+            </td>
           </tr>`,
         )}
       </tbody>
@@ -330,7 +394,7 @@ const minerDetail = (
   options: DashboardViewOptions = {},
 ): TemplateResult => {
   const miners = snapshot.miners;
-  if (!minerId) return minerList(miners, language);
+  if (!minerId) return minerList(miners, language, options.hass);
   const miner = miners.find((item) => item.miner_id === minerId);
   if (!miner) return missing(language, true);
   const fields = [
@@ -391,7 +455,15 @@ const minerDetail = (
         ([key, value]) =>
           html`<section class="surface">
             <div class="label">${key.replaceAll("_", " ")}</div>
-            <div class="value">${displayValue(key, value, language)}</div>
+            <div class="value">
+              ${entityMetricValue(
+                value,
+                language,
+                undefined,
+                miner.history_entities?.[key],
+                options.hass,
+              )}
+            </div>
           </section>`,
       )}
     </div>
@@ -440,9 +512,25 @@ const poolCard = (
         )}
       </dd>
       <dt class="label">${language === "de" ? "Blöcke (24h)" : "Blocks (24h)"}</dt>
-      <dd>${displayValue("blocks_24h", pool.blocks_24h, language)}</dd>
+      <dd>
+        ${entityMetricValue(
+          pool.blocks_24h,
+          language,
+          undefined,
+          pool.history_entities?.blocks_24h,
+          hass,
+        )}
+      </dd>
       <dt class="label">${language === "de" ? "Blöcke (7d)" : "Blocks (7d)"}</dt>
-      <dd>${displayValue("blocks_7d", pool.blocks_7d, language)}</dd>
+      <dd>
+        ${entityMetricValue(
+          pool.blocks_7d,
+          language,
+          undefined,
+          pool.history_entities?.blocks_7d,
+          hass,
+        )}
+      </dd>
     </dl>
     ${account
       ? html`<section class="account">
@@ -471,9 +559,12 @@ const poolCard = (
                     ${formatText(worker.mapping_status, language)}
                     <br />
                     ${language === "de" ? "Lokal:" : "Local:"}
-                    ${formatNumber(
+                    ${entityMetricValue(
                       miner?.measurements?.hashrate,
                       language,
+                      undefined,
+                      miner?.history_entities?.hashrate,
+                      hass,
                     )}
                     · ${language === "de" ? "Pool-Fenster:" : "Pool windows:"}
                     ${workerHashrates
@@ -520,6 +611,7 @@ const poolView = (
                 options.history,
                 language,
                 options.timeWindow,
+                options.hass,
               )
             : nothing}`
       : missing(language, true);
@@ -533,6 +625,7 @@ const poolView = (
           options.history,
           language,
           options.timeWindow,
+          options.hass,
         )
       : nothing}`;
 };
@@ -571,6 +664,9 @@ const networkView = (
         language === "de" ? "Blockhöhe" : "Block height",
         record.block_height,
         language,
+        undefined,
+        historyEntityId(record, "block_height"),
+        options.hass,
       ),
       metric(
         "Hashrate",
@@ -580,16 +676,29 @@ const networkView = (
         historyEntityId(record, "network_hashrate"),
         options.hass,
       ),
-      metric("Difficulty", record.difficulty, language),
+      metric(
+        "Difficulty",
+        record.difficulty,
+        language,
+        undefined,
+        historyEntityId(record, "network_difficulty"),
+        options.hass,
+      ),
       metric(
         language === "de" ? "Mempool-Größe" : "Mempool size",
         record.mempool_size,
         language,
+        undefined,
+        historyEntityId(record, "mempool_size"),
+        options.hass,
       ),
       metric(
         language === "de" ? "Transaktionen" : "Transactions",
         record.transaction_count,
         language,
+        undefined,
+        historyEntityId(record, "mempool_tx_count"),
+        options.hass,
       ),
       html`<section class="surface">
         <h2>${language === "de" ? "Preise" : "Prices"}</h2>
@@ -617,6 +726,7 @@ const networkView = (
           options.history,
           language,
           options.timeWindow,
+          options.hass,
         )
       : nothing}
   </div>`;
@@ -698,6 +808,7 @@ const energyView = (
           options.history,
           language,
           options.timeWindow,
+          options.hass,
         )
       : nothing}
   </div>`;
