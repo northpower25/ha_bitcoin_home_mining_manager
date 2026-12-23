@@ -16,7 +16,6 @@ import {
 } from "../formatter";
 import { qualityClass, qualityLabel } from "../quality";
 import { translations } from "../translations";
-import type { HistorySeries } from "../history";
 import type { HomeAssistant } from "../ha-types";
 import "./history-graph";
 
@@ -26,7 +25,6 @@ export interface DashboardViewOptions {
   compact?: boolean;
   charts?: boolean;
   timeWindow?: TimeWindow | "6h";
-  history?: HistorySeries;
   hass?: HomeAssistant;
 }
 

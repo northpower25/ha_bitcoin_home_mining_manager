@@ -65,7 +65,7 @@ export class HistoryGraph extends LitElement {
         entities: this.entityIds,
         hours_to_show: this.hours,
         title: this.title,
-      }) as LovelaceElement | undefined;
+      });
     } catch {
       // The panel remains usable if Home Assistant cannot create a card.
     }
