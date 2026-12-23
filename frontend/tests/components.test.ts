@@ -149,6 +149,9 @@ describe("dashboard component", () => {
     expect(chart.shadowRoot?.querySelector("path.series-path")?.getAttribute("d")).toMatch(
       /M.+L/,
     );
+    expect(
+      chart.shadowRoot?.querySelector("path.series-path")?.getAttribute("stroke"),
+    ).toBeTruthy();
     expect(chart.shadowRoot?.querySelectorAll("circle.series-point")).toHaveLength(2);
     expect(chart.shadowRoot?.textContent).toContain("GH/s");
 
@@ -163,6 +166,46 @@ describe("dashboard component", () => {
     await dashboard.updateComplete;
     dashboard.shadowRoot?.querySelector<HTMLButtonElement>(".menu-toggle")?.click();
     expect(menu).toHaveBeenCalledOnce();
+    expect(
+      dashboard.shadowRoot?.querySelector(".menu-toggle")?.getAttribute("aria-label"),
+    ).toContain("Open Home Assistant menu");
+  });
+
+  it("renders lines for generic provider history", async () => {
+    const { hass } = makeHass();
+    const snapshot = structuredClone(dashboardSnapshot);
+    snapshot.pools[0]!.history_entities = {
+      hashrate: "sensor.pool_hashrate",
+    };
+    hass.connection.sendMessagePromise = vi
+      .fn()
+      .mockImplementation((message: Record<string, unknown>) => {
+        if (message.type === "bitcoin_home_mining_manager/dashboard/get") {
+          return Promise.resolve(snapshot);
+        }
+        return Promise.resolve({
+          "sensor.pool_hashrate": [
+            { state: "2.5", last_updated: "2026-12-22T19:00:00+00:00" },
+            { state: "3.5", last_updated: "2026-12-22T20:00:00+00:00" },
+          ],
+        });
+      });
+    const card = document.createElement("test-mining-card") as MiningManagerCard;
+    card.setConfig({
+      type: "custom:bitcoin-mining-card",
+      view: "pool",
+      pool_id: "pool-1",
+      charts: true,
+    });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+    await settle();
+    await card.updateComplete;
+
+    expect(card.shadowRoot?.querySelector("path.history-path")?.getAttribute("d")).toMatch(
+      /M.+L/,
+    );
   });
 });
 

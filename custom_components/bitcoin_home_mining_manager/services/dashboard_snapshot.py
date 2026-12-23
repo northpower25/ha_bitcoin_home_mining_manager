@@ -288,11 +288,42 @@ def _miner(
 
 
 def _miner_history_entities(hass: HomeAssistant, miner_id: str) -> dict[str, str]:
-    """Resolve only integration-owned recorder entities for one miner."""
+    """Resolve integration-owned entities without guessing generated IDs."""
+    entity_keys = {
+        "hashrate": "hashrate",
+        "hashrate_1m": "hashrate_1m",
+        "hashrate_10m": "hashrate_10m",
+        "hashrate_1h": "hashrate_1h",
+        "hashrate_1d": "hashrate_1d",
+        "power": "power",
+        "chip_temperature": "chip_temperature",
+        "vr_temperature": "vr_temperature",
+        "fan_speed": "fan_speed",
+        "fan_speed_percent": "fan_speed_percent",
+        "fan_rpm": "fan_rpm",
+        "fan_speed_2_percent": "fan_speed_2_percent",
+        "fan_rpm_2": "fan_rpm_2",
+        "frequency": "frequency",
+        "voltage": "voltage",
+        "current": "current",
+        "core_voltage": "core_voltage",
+        "core_voltage_actual": "core_voltage_actual",
+        "accepted_shares": "accepted_shares",
+        "rejected_shares": "rejected_shares",
+        "uptime_seconds": "uptime",
+        "found_blocks": "found_blocks",
+        "total_found_blocks": "total_found_blocks",
+        "best_difficulty": "best_difficulty",
+    }
     return {
         key: entity_id
-        for key in ("hashrate", "power", "chip_temperature", "vr_temperature")
-        if (entity_id := _history_entity_id(hass, f"{miner_id}:{key}")) is not None
+        for key, unique_id_key in entity_keys.items()
+        if (
+            entity_id := _history_entity_id(
+                hass, f"{miner_id}:{unique_id_key}"
+            )
+        )
+        is not None
     }
 
 
@@ -402,6 +433,8 @@ def _pool(
                 for sensor_key, key in (
                     ("ocean_pool_hashrate", "hashrate"),
                     ("ocean_network_share", "network_share"),
+                    ("ocean_blocks_24h", "blocks_24h"),
+                    ("ocean_blocks_7d", "blocks_7d"),
                 )
                 if (
                     entity_id := _history_entity_id(
@@ -500,9 +533,20 @@ def _network(
             "history_entities": {
                 key: entity_id
                 for key in (
+                    "block_height",
                     "network_hashrate",
                     "network_difficulty",
+                    "fastest_fee",
+                    "half_hour_fee",
+                    "hour_fee",
+                    "economy_fee",
+                    "minimum_fee",
+                    "mempool_size",
+                    "mempool_tx_count",
                     "retarget_remaining_blocks",
+                    "retarget_progress",
+                    "estimated_retarget",
+                    "difficulty_adjustment",
                 )
                 if (
                     entity_id := _history_entity_id(

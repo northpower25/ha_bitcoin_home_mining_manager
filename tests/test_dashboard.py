@@ -169,6 +169,10 @@ async def test_dashboard_snapshot_is_read_only_and_private(
     assert result["capabilities"]["read_only"] is True
     assert result["fleet"]["total"] == 1
     assert result["miners"][0]["available"] is True
+    assert result["miners"][0]["history_entities"]["hashrate"].endswith("_hashrate")
+    assert result["miners"][0]["history_entities"]["accepted_shares"].endswith(
+        "_accepted_shares"
+    )
     assert "miner.local" not in encoded
     assert "private.pool.invalid" not in encoded
     assert "wallet" not in encoded.lower()

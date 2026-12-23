@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           inlineDynamicImports: true,
-          banner: "/*! Bitcoin Home Mining Manager Frontend v0.1.0 */",
+          banner: "/*! Bitcoin Home Mining Manager Frontend v0.2.0 */",
         },
       },
     },

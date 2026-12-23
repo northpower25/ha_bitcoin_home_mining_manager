@@ -53,8 +53,16 @@ export const formatEntityValue = (
   useNativeFormatter = true,
 ): string => {
   const state = entityId ? hass?.states[entityId] : undefined;
+  if (!useNativeFormatter) {
+    return formatNumber(
+      fallback,
+      language,
+      entityUnit(hass, entityId),
+      maximumFractionDigits,
+    );
+  }
   if (state) {
-    if (useNativeFormatter && hass?.formatEntityState) {
+    if (hass?.formatEntityState) {
       try {
         return hass.formatEntityState(state);
       } catch {

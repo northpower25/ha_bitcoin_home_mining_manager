@@ -62,13 +62,15 @@ export class MiningDashboard extends LitElement {
         flex-wrap: wrap;
       }
       .menu-toggle {
+        align-items: center;
         background: transparent;
         border: 0;
         color: var(--primary-text-color);
         cursor: pointer;
-        display: none;
+        display: inline-flex;
         font: inherit;
         font-size: 1.4rem;
+        justify-content: center;
         padding: 8px;
       }
       .dashboard-tools {
@@ -104,9 +106,6 @@ export class MiningDashboard extends LitElement {
         padding: 4px 10px;
       }
       @media (max-width: 700px) {
-        .menu-toggle {
-          display: inline-block;
-        }
         .shell {
           grid-template-columns: 1fr;
         }

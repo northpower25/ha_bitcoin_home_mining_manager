@@ -426,6 +426,7 @@ export class SynchronizedChartGroup extends LitElement {
           .map(
             (item) => html`<path
               class="series-path"
+              stroke=${item.color}
               style=${`stroke:${item.color}`}
               d=${this.path(item.points, x, (value) => y(value, item.axis))}
             ></path>
@@ -437,6 +438,7 @@ export class SynchronizedChartGroup extends LitElement {
                     cx=${x(point.timestamp)}
                     cy=${y(point.value, item.axis)}
                     r="1.75"
+                    fill=${item.color}
                     style=${`fill:${item.color}`}
                   ></circle>`,
             )}`,

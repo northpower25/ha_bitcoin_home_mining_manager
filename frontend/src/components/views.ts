@@ -174,10 +174,15 @@ const historyChart = (
       return html`<figure>
         <figcaption>${metric.replaceAll("_", " ")}</figcaption>
         <svg
+          class="chart"
           viewBox="0 0 600 140"
           role="img"
           aria-label=${`${metric}, ${points.length} ${language === "de" ? "Messpunkte" : "samples"}`}
         >
+          <path
+            class="history-path"
+            d=${historyPath(points, firstTime, timeRange, min, range)}
+          ></path>
           ${points.map(
             (point) => point.value === null
               ? nothing
@@ -194,6 +199,28 @@ const historyChart = (
       </figure>`;
     })}
   </section>`;
+};
+
+const historyPath = (
+  points: HistorySeries[string],
+  firstTime: number,
+  timeRange: number,
+  minimum: number,
+  valueRange: number,
+): string => {
+  let started = false;
+  let path = "";
+  for (const point of points) {
+    if (point.value === null) {
+      started = false;
+      continue;
+    }
+    const x = ((point.timestamp - firstTime) / timeRange) * 580 + 10;
+    const y = 125 - ((point.value - minimum) / valueRange) * 105;
+    path += `${started ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)} `;
+    started = true;
+  }
+  return path;
 };
 
 const overview = (
@@ -391,7 +418,15 @@ const minerDetail = (
         ([key, value]) =>
           html`<section class="surface">
             <div class="label">${key.replaceAll("_", " ")}</div>
-            <div class="value">${displayValue(key, value, language)}</div>
+            <div class="value">
+              ${entityMetricValue(
+                value,
+                language,
+                undefined,
+                miner.history_entities?.[key],
+                options.hass,
+              )}
+            </div>
           </section>`,
       )}
     </div>
@@ -440,9 +475,25 @@ const poolCard = (
         )}
       </dd>
       <dt class="label">${language === "de" ? "Blöcke (24h)" : "Blocks (24h)"}</dt>
-      <dd>${displayValue("blocks_24h", pool.blocks_24h, language)}</dd>
+      <dd>
+        ${entityMetricValue(
+          pool.blocks_24h,
+          language,
+          undefined,
+          pool.history_entities?.blocks_24h,
+          hass,
+        )}
+      </dd>
       <dt class="label">${language === "de" ? "Blöcke (7d)" : "Blocks (7d)"}</dt>
-      <dd>${displayValue("blocks_7d", pool.blocks_7d, language)}</dd>
+      <dd>
+        ${entityMetricValue(
+          pool.blocks_7d,
+          language,
+          undefined,
+          pool.history_entities?.blocks_7d,
+          hass,
+        )}
+      </dd>
     </dl>
     ${account
       ? html`<section class="account">
@@ -571,6 +622,9 @@ const networkView = (
         language === "de" ? "Blockhöhe" : "Block height",
         record.block_height,
         language,
+        undefined,
+        historyEntityId(record, "block_height"),
+        options.hass,
       ),
       metric(
         "Hashrate",
@@ -580,16 +634,29 @@ const networkView = (
         historyEntityId(record, "network_hashrate"),
         options.hass,
       ),
-      metric("Difficulty", record.difficulty, language),
+      metric(
+        "Difficulty",
+        record.difficulty,
+        language,
+        undefined,
+        historyEntityId(record, "network_difficulty"),
+        options.hass,
+      ),
       metric(
         language === "de" ? "Mempool-Größe" : "Mempool size",
         record.mempool_size,
         language,
+        undefined,
+        historyEntityId(record, "mempool_size"),
+        options.hass,
       ),
       metric(
         language === "de" ? "Transaktionen" : "Transactions",
         record.transaction_count,
         language,
+        undefined,
+        historyEntityId(record, "mempool_tx_count"),
+        options.hass,
       ),
       html`<section class="surface">
         <h2>${language === "de" ? "Preise" : "Prices"}</h2>
