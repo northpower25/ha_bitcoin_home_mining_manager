@@ -88,6 +88,9 @@ async def async_get_config_entry_diagnostics(
                     else None
                 ),
             },
+            "dashboard": {
+                **_dashboard_diagnostics(hass),
+            },
             "privacy": {
                 "entity_ids_exported": False,
                 "raw_attributes_exported": False,
@@ -177,6 +180,9 @@ async def async_get_config_entry_diagnostics(
                     }
                 },
             },
+            "dashboard": {
+                **_dashboard_diagnostics(hass),
+            },
             "privacy": {
                 "account_or_worker_data_exported": False,
                 "raw_provider_payload_exported": False,
@@ -221,6 +227,9 @@ async def async_get_config_entry_diagnostics(
                     ("network", runtime.network),
                     ("difficulty", runtime.difficulty),
                 )
+            },
+            "dashboard": {
+                **_dashboard_diagnostics(hass),
             },
             "privacy": {
                 "base_url_exported": False,
@@ -279,6 +288,9 @@ async def async_get_config_entry_diagnostics(
             for capability in CapabilityId
             if capability not in capabilities.capabilities
         },
+        "dashboard": {
+            **_dashboard_diagnostics(hass),
+        },
         "privacy": {
             "network_and_pool_data_exported": False,
             "raw_provider_payload_exported": False,
@@ -289,3 +301,37 @@ async def async_get_config_entry_diagnostics(
 def _isoformat(value: Any) -> str | None:
     """Serialize datetime-like values without exposing unrelated objects."""
     return value.isoformat() if value is not None else None
+
+
+def _dashboard_diagnostics(hass: HomeAssistant) -> dict[str, Any]:
+    """Summarize dashboard lifecycle without exposing provider configuration."""
+    from .services.dashboard_snapshot import build_dashboard_snapshot
+
+    snapshot = build_dashboard_snapshot(hass)
+    return {
+        "schema_version": CORE_SCHEMA_VERSION,
+        "frontend_registered": bool(
+            hass.data.get(f"{DOMAIN}_frontend_registered", False)
+        ),
+        "websocket_registered": bool(
+            hass.data.get(f"{DOMAIN}_websocket_registered", False)
+        ),
+        "active_subscriptions": hass.data.get(
+            f"{DOMAIN}_dashboard_subscription_count", 0
+        ),
+        "last_successful_snapshot": _isoformat(
+            hass.data.get(f"{DOMAIN}_dashboard_last_snapshot")
+        ),
+        "available_modules": {
+            name: value
+            for name, value in snapshot.capabilities.as_dict().items()
+            if name.endswith("_available")
+        },
+        "data_quality": {
+            "fleet": snapshot.fleet.quality.value,
+            "alerts": len(snapshot.alerts),
+        },
+        "read_only": True,
+        "transport": "websocket",
+        "secrets_exported": False,
+    }

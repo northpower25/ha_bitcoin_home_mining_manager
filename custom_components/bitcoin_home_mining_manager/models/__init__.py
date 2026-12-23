@@ -3,6 +3,19 @@
 from .bitcoin_network import BitcoinDifficultySnapshot, BitcoinNetworkSnapshot
 from .bitcoin_price import BitcoinPrice, BitcoinPriceSnapshot
 from .capabilities import Capability, CapabilityId, CapabilitySet, SupportStatus
+from .dashboard import (
+    DashboardAlert,
+    DashboardCapabilities,
+    DashboardCapabilitySet,
+    DashboardDataQuality,
+    DashboardFleet,
+    DashboardMiner,
+    DashboardSnapshot,
+    EnergyDashboardSnapshot,
+    MinerDashboardSnapshot,
+    NetworkDashboardSnapshot,
+    PoolDashboardSnapshot,
+)
 from .energy import (
     CALIBRATED_ENERGY_METER,
     EXTERNAL_POWER_METER,
@@ -77,6 +90,17 @@ __all__ = [
     "BitcoinPrice",
     "BitcoinPriceSnapshot",
     "DataQuality",
+    "DashboardAlert",
+    "DashboardCapabilities",
+    "DashboardCapabilitySet",
+    "DashboardDataQuality",
+    "DashboardFleet",
+    "DashboardMiner",
+    "DashboardSnapshot",
+    "EnergyDashboardSnapshot",
+    "MinerDashboardSnapshot",
+    "NetworkDashboardSnapshot",
+    "PoolDashboardSnapshot",
     "EnergyAccountingInterval",
     "EnergyCostSnapshot",
     "EnergyMeasurement",

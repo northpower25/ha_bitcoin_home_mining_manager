@@ -1,6 +1,7 @@
 {
   "domain": "bitcoin_home_mining_manager",
   "name": "Bitcoin Home Mining Manager",
+  "after_dependencies": ["frontend", "http"],
   "categories": ["energy.meters_monitoring", "finance"],
   "codeowners": ["@northpower25"],
   "config_flow": true,

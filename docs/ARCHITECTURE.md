@@ -21,11 +21,19 @@
 | `adapters/energy/` | Read existing Home Assistant price entities or fixed tariffs without writes or provider API clients. |
 | `coordinators/energy.py` | Serialize event-driven tariff refreshes and bound listener/read lifetime. |
 | `services/energy_*`, `services/tariff_*` | Resolve assignments and compute gap-aware, currency-safe energy and cost results. |
+| `models/dashboard.py` / `services/dashboard_snapshot.py` | Build immutable, privacy-filtered schema-v1 projections from existing coordinator caches only. |
+| `websocket_api.py` | Expose authenticated read-only dashboard commands and coordinator subscriptions. |
+| `frontend.py` / `frontend/src/` | Register the shared panel, Lovelace card, and versioned static frontend modules. |
 
 `async_setup` stores an `IntegrationData` object in `hass.data`; each loaded
 entry stores typed runtime data in `entry.runtime_data`. Setup, reload, and
 unload are entry-scoped so one provider does not own another provider's
 lifecycle.
+
+Dashboard setup is integration-wide rather than entry-owned. The panel and
+card registration are idempotent; subscriptions reconcile their coordinator
+listeners after entry setup, reload, and unload. Neither the snapshot service
+nor frontend opens provider connections or stores a second history database.
 
 The native user flow supports independent provider paths. Miner
 validation only probes AxeOS identity; Mempool validation only reads the

@@ -35,3 +35,9 @@ secrets.yaml
 # Local tooling
 .tox/
 .nox/
+frontend/node_modules/
+
+# Source-built frontend distribution is shipped with the Home Assistant integration.
+!custom_components/bitcoin_home_mining_manager/frontend/
+!custom_components/bitcoin_home_mining_manager/frontend/dist/
+!custom_components/bitcoin_home_mining_manager/frontend/dist/*.js
