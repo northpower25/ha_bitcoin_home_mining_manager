@@ -204,7 +204,18 @@ export const sharedStyles = css`
     margin-top: 10px;
   }
   .miner-tile-values > span {
+    align-items: center;
+    display: flex;
     font-size: 0.85rem;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .miner-tile-values .label {
+    margin: 0;
+  }
+  .miner-warning {
+    color: var(--warning-color);
+    margin-left: auto;
   }
   .miner-heading {
     align-items: center;

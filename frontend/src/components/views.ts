@@ -435,10 +435,22 @@ const minerTile = (
   hass?: HomeAssistant,
 ): TemplateResult => {
   const summary = [
-    miner.measurements?.hashrate ?? miner.hashrate,
-    miner.measurements?.chip_temperature,
-    miner.measurements?.power ?? miner.power,
-    miner.measurements?.efficiency_j_th,
+    {
+      label: language === "de" ? "Hashrate" : "Hashrate",
+      value: miner.measurements?.hashrate ?? miner.hashrate,
+    },
+    {
+      label: language === "de" ? "ASIC-Temp." : "ASIC temp.",
+      value: miner.measurements?.chip_temperature,
+    },
+    {
+      label: language === "de" ? "Leistung" : "Power",
+      value: miner.measurements?.power ?? miner.power,
+    },
+    {
+      label: language === "de" ? "Effizienz" : "Efficiency",
+      value: miner.measurements?.efficiency_j_th,
+    },
   ];
   const entities = [
     miner.history_entities?.hashrate,
@@ -464,15 +476,23 @@ const minerTile = (
         )}
     >
       <span>${minerLabel(miner, language)}</span>
+      ${!miner.available
+        ? html`<span
+            class="miner-warning"
+            aria-label=${language === "de" ? "Miner hat ein Problem" : "Miner has a problem"}
+            title=${language === "de" ? "Miner hat ein Problem" : "Miner has a problem"}
+            >⚠</span
+          >`
+        : nothing}
       <span class="badge ${qualityClass(miner.connection_state ?? miner.quality)}">
         ${qualityLabel(miner.connection_state ?? miner.quality, language)}
       </span>
     </button>
     <div class="miner-tile-values">
       ${summary.map(
-        (value, index) => html`<span
-          >${entityMetricValue(
-            value,
+        (item, index) => html`<span
+          ><span class="label">${item.label}</span>${entityMetricValue(
+            item.value,
             language,
             index === 0 ? "H/s" : undefined,
             entities[index],

@@ -192,6 +192,8 @@ describe("dashboard component", () => {
     await settle();
 
     expect(secondTile?.getAttribute("aria-pressed")).toBe("true");
+    expect(secondTile?.querySelector(".miner-warning")).not.toBeNull();
+    expect(secondTile?.closest(".miner-tile")?.textContent).toContain("Hashrate");
     expect(
       dashboard.shadowRoot?.querySelector(".miner-heading")?.textContent,
     ).toContain("Synthetic 2");
