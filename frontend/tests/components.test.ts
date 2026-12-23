@@ -203,9 +203,16 @@ describe("dashboard component", () => {
     await dashboard.updateComplete;
     dashboard.shadowRoot?.querySelector<HTMLButtonElement>(".menu-toggle")?.click();
     expect(menu).toHaveBeenCalledOnce();
+    expect(menu.mock.calls[0]?.[0]).toMatchObject({
+      bubbles: true,
+      composed: true,
+    });
     expect(
       dashboard.shadowRoot?.querySelector(".menu-toggle")?.getAttribute("aria-label"),
     ).toContain("Open Home Assistant menu");
+    expect(
+      dashboard.shadowRoot?.querySelector(".menu-toggle svg"),
+    ).not.toBeNull();
   });
 
   it("renders lines for generic provider history", async () => {

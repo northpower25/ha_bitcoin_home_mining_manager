@@ -63,15 +63,31 @@ export class MiningDashboard extends LitElement {
       }
       .menu-toggle {
         align-items: center;
-        background: transparent;
-        border: 0;
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 50%;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
         color: var(--primary-text-color);
         cursor: pointer;
         display: inline-flex;
         font: inherit;
         font-size: 1.4rem;
+        height: 40px;
         justify-content: center;
-        padding: 8px;
+        inset: 12px auto auto 12px;
+        padding: 0;
+        position: fixed;
+        width: 40px;
+        z-index: 4;
+      }
+      .menu-toggle:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+      }
+      .menu-toggle svg {
+        fill: currentColor;
+        height: 24px;
+        width: 24px;
       }
       .dashboard-tools {
         align-items: end;
@@ -115,6 +131,7 @@ export class MiningDashboard extends LitElement {
         }
         main {
           padding: 16px;
+          padding-top: 64px;
         }
         mining-sidebar::part(unused) {
           display: block;
@@ -220,25 +237,22 @@ export class MiningDashboard extends LitElement {
             (this.section = event.detail)}
         ></mining-sidebar>
       </aside>
+      <button
+        type="button"
+        class="menu-toggle"
+        aria-label=${language === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
+        title=${language === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
+        @click=${() => this.toggleMenu()}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path>
+        </svg>
+      </button>
       <main
         @miner-change=${(event: CustomEvent<string>) =>
           this.changeMiner(event.detail)}
       >
         <header>
-          <button
-            type="button"
-            class="menu-toggle"
-            aria-label=${language === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
-            @click=${(event: Event) =>
-              (event.currentTarget as HTMLElement).dispatchEvent(
-                new CustomEvent("hass-toggle-menu", {
-                  bubbles: true,
-                  composed: true,
-                }),
-              )}
-          >
-            ☰
-          </button>
           <div>
             <h1>${t.title}</h1>
             ${state.snapshot
@@ -331,5 +345,14 @@ export class MiningDashboard extends LitElement {
     const snapshot = this.store.get().snapshot;
     if (snapshot) void this.loadHistory(snapshot);
     this.requestUpdate();
+  }
+
+  private toggleMenu(): void {
+    this.dispatchEvent(
+      new CustomEvent("hass-toggle-menu", {
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 }
