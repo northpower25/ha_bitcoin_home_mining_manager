@@ -1,4 +1,4 @@
-import type { DashboardSnapshot, Miner, Pool } from "./contracts";
+import type { DashboardSnapshot, Miner, Pool, TimeWindow } from "./contracts";
 import { isDashboardSnapshot } from "./contracts";
 import type { HomeAssistantConnection } from "./ha-types";
 import { parseHistory, type HistorySeries } from "./history";
@@ -75,11 +75,20 @@ export class MiningWebSocketClient {
 
   public async getHistory(
     entityIds: string[],
-    timeWindow: "1h" | "6h" | "24h" | "7d" = "24h",
+    timeWindow: TimeWindow | "6h" = "24h",
   ): Promise<HistorySeries> {
     if (entityIds.length === 0) return {};
-    const hours = { "1h": 1, "6h": 6, "24h": 24, "7d": 168 }[timeWindow];
-    const start = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+    const hours = {
+      "1h": 1,
+      "4h": 4,
+      "6h": 6,
+      "24h": 24,
+      "7d": 168,
+      all: null,
+    }[timeWindow];
+    const start = new Date(
+      hours === null ? 0 : Date.now() - hours * 60 * 60 * 1000,
+    ).toISOString();
     const bounded = [...new Set(entityIds)].slice(0, 48);
     const batches: HistorySeries = {};
     for (let index = 0; index < bounded.length; index += 12) {

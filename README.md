@@ -39,7 +39,8 @@ AxeOS-style miners through `/api/system/info`.
   currency-safe cost aggregation without provider API clients
 - A native Bitcoin Mining sidebar panel and automatically loaded,
   configurable Lovelace card backed by one read-only versioned dashboard
-  WebSocket contract
+  WebSocket contract, with responsive miner selection and synchronized,
+  Recorder-backed analysis charts
 
 The integration currently declares only the `axeos` firmware family. The host
 must expose its data without authentication. A missing URL scheme defaults to

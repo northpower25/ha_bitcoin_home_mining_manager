@@ -7,7 +7,7 @@ The browser never contacts a miner or external provider directly.
 ## Shipped surfaces
 
 - `mining-dashboard.js`: custom dashboard panel with overview, miner, pool,
-  network, and energy views.
+  network, energy, events, future-control, and diagnostics views.
 - `mining-card.js`: Lovelace card, preview registration, and HA 2024.12-compatible
   visual card editor. Its exact view contract is `overview`, `miner`, `pool`,
   `network`, or `energy`.
@@ -36,6 +36,18 @@ Both artifacts are built from `frontend/` into
 - Miner details add optional identity, measurements, counters, and observation
   fields only when present. Pool, network, and energy data use structured metric
   views rather than raw dictionary dumps.
+- The panel exposes miner and 1h/4h/24h/7d/all range selection. Miner history
+  uses a reusable synchronized chart group for hashrate, temperature/hardware,
+  and calculated efficiency. Shared cursor, zoom, pan, reset, series toggles,
+  keyboard cursor movement, UTC labels, and explicit Recorder-failure states
+  are handled in the client without a second history database.
+- Historical efficiency points are calculated only from power and H/s
+  observations with identical timestamps. Missing or zero H/s produces no
+  efficiency point. The client does not calculate energy costs; M04 remains
+  responsible for cost accounting.
+- The events view and future-control view are truthful empty/read-only states.
+  No event is inferred from transient sensor changes, and no control command
+  is exposed.
 - The UI exposes no write controls and does not authorize provider or hardware
   commands.
 

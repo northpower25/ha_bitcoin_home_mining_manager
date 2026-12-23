@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DashboardSnapshot } from "../src/contracts";
 import type { HomeAssistantConnection } from "../src/ha-types";
 import { MiningWebSocketClient } from "../src/ws-client";
+import { downsample } from "../src/history";
 
 const snapshot: DashboardSnapshot = {
   schema_version: 1,
@@ -88,5 +89,42 @@ describe("MiningWebSocketClient", () => {
       timestamp: Date.parse("2026-12-22T12:00:00+00:00"),
       value: 12.5,
     });
+  });
+
+  it("uses epoch start for the full available history window", async () => {
+    const sendMessagePromise = vi.fn().mockResolvedValue({});
+    const client = new MiningWebSocketClient({
+      sendMessagePromise,
+      subscribeMessage: vi.fn(),
+    });
+
+    await client.getHistory(["sensor.hashrate"], "all");
+
+    expect(sendMessagePromise).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "history/history_during_period",
+        start_time: "1970-01-01T00:00:00.000Z",
+      }),
+    );
+  });
+
+  it("downsampling preserves gaps, extrema and chronological order", () => {
+    const points = Array.from({ length: 800 }, (_, index) => ({
+      timestamp: index,
+      value: index === 321 ? null : index === 456 ? 10000 : index,
+    }));
+
+    const result = downsample(points);
+
+    expect(result.length).toBeLessThanOrEqual(500);
+    expect(result.some((point) => point.timestamp === 321 && point.value === null)).toBe(
+      true,
+    );
+    expect(result.some((point) => point.timestamp === 456 && point.value === 10000)).toBe(
+      true,
+    );
+    expect(result).toEqual(
+      [...result].sort((left, right) => left.timestamp - right.timestamp),
+    );
   });
 });

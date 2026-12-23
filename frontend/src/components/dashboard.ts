@@ -1,5 +1,10 @@
 import { LitElement, css, html, nothing } from "lit";
-import type { DashboardSection, DashboardSnapshot, Language } from "../contracts";
+import type {
+  DashboardSection,
+  DashboardSnapshot,
+  Language,
+  TimeWindow,
+} from "../contracts";
 import type { HomeAssistant } from "../ha-types";
 import { DashboardStore } from "../store";
 import { historyEntityIds, type HistorySeries } from "../history";
@@ -20,6 +25,11 @@ export class MiningDashboard extends LitElement {
   private client?: MiningWebSocketClient;
   private history: HistorySeries = {};
   private historyKey = "";
+  private historyError = false;
+  private historyGeneration = 0;
+  private historyRefreshedAt = 0;
+  private selectedMiner = "";
+  private timeWindow: TimeWindow = "24h";
 
   public static properties = {
     hass: { attribute: false },
@@ -50,6 +60,31 @@ export class MiningDashboard extends LitElement {
         justify-content: space-between;
         gap: 16px;
         flex-wrap: wrap;
+      }
+      .dashboard-tools {
+        align-items: end;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      label {
+        color: var(--secondary-text-color);
+        display: grid;
+        font-size: 0.8rem;
+        gap: 4px;
+      }
+      select {
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 8px;
+        color: var(--primary-text-color);
+        font: inherit;
+        min-height: 40px;
+        padding: 7px 10px;
+      }
+      select:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
       }
       .readonly {
         border: 1px solid var(--divider-color);
@@ -89,6 +124,7 @@ export class MiningDashboard extends LitElement {
     this.unsubscribeStore = undefined;
     this.unsubscribeSocket = undefined;
     this.client = undefined;
+    this.currentConnection = undefined;
   }
 
   protected updated(changed: Map<PropertyKey, unknown>): void {
@@ -123,19 +159,38 @@ export class MiningDashboard extends LitElement {
 
   private accept(snapshot: DashboardSnapshot): void {
     this.store.replace(snapshot);
+    if (
+      !this.selectedMiner ||
+      !snapshot.miners.some((miner) => miner.miner_id === this.selectedMiner)
+    ) {
+      this.selectedMiner = snapshot.miners[0]?.miner_id ?? "";
+    }
     void this.loadHistory(snapshot);
   }
 
   private async loadHistory(snapshot: DashboardSnapshot): Promise<void> {
     const entities = historyEntityIds(snapshot);
-    const key = Object.values(entities).join("|");
-    if (!this.client || key === this.historyKey) return;
+    const key = `${this.timeWindow}:${Object.values(entities).join("|")}`;
+    if (
+      !this.client ||
+      (key === this.historyKey && Date.now() - this.historyRefreshedAt < 60_000)
+    )
+      return;
+    const generation = ++this.historyGeneration;
     this.historyKey = key;
+    this.historyRefreshedAt = Date.now();
+    this.historyError = false;
     try {
-      this.history = await this.client.getHistory(Object.values(entities), "24h");
+      this.history = await this.client.getHistory(
+        Object.values(entities),
+        this.timeWindow,
+      );
+      if (generation !== this.historyGeneration) return;
       this.requestUpdate();
     } catch {
+      if (generation !== this.historyGeneration) return;
       this.history = {};
+      this.historyError = true;
       this.requestUpdate();
     }
   }
@@ -153,7 +208,10 @@ export class MiningDashboard extends LitElement {
             (this.section = event.detail)}
         ></mining-sidebar>
       </aside>
-      <main>
+      <main
+        @miner-change=${(event: CustomEvent<string>) =>
+          this.changeMiner(event.detail)}
+      >
         <header>
           <div>
             <h1>${t.title}</h1>
@@ -165,7 +223,54 @@ export class MiningDashboard extends LitElement {
           </div>
           <span class="readonly">${t.readOnly}</span>
         </header>
+        ${state.snapshot
+          ? html`<div class="dashboard-tools" aria-label=${language === "de"
+              ? "Dashboard-Auswahl"
+              : "Dashboard selection"}>
+              <label>
+                ${language === "de" ? "Miner" : "Miner"}
+                <select
+                  .value=${this.selectedMiner}
+                  @change=${(event: Event) =>
+                    this.changeMiner((event.target as HTMLSelectElement).value)}
+                >
+                  ${state.snapshot.miners.map(
+                    (miner) => html`<option value=${miner.miner_id}>
+                      ${miner.manufacturer || miner.model
+                        ? [miner.manufacturer, miner.model]
+                            .filter(Boolean)
+                            .join(" ")
+                        : miner.miner_id}
+                    </option>`,
+                  )}
+                </select>
+              </label>
+              <label>
+                ${language === "de" ? "Zeitraum" : "Time range"}
+                <select
+                  .value=${this.timeWindow}
+                  @change=${(event: Event) =>
+                    this.changeTimeWindow(
+                      (event.target as HTMLSelectElement).value as TimeWindow,
+                    )}
+                >
+                  <option value="1h">1h</option>
+                  <option value="4h">4h</option>
+                  <option value="24h">24h</option>
+                  <option value="7d">${language === "de" ? "7T" : "7d"}</option>
+                  <option value="all">${language === "de" ? "Alle" : "All"}</option>
+                </select>
+              </label>
+            </div>`
+          : nothing}
         <h2>${sectionTitle(this.section, language)}</h2>
+        ${this.historyError
+          ? html`<p class="error" role="alert">
+              ${language === "de"
+                ? "Home-Assistant-Verlauf ist momentan nicht verfügbar."
+                : "Home Assistant history is currently unavailable."}
+            </p>`
+          : nothing}
         ${this.content(state.loading, state.error, state.snapshot, language, t)}
       </main>
     </div>`;
@@ -181,8 +286,23 @@ export class MiningDashboard extends LitElement {
     if (error) return html`<p class="error" role="alert">${t.noConnection}: ${error}</p>`;
     if (loading || !snapshot) return html`<p class="muted" role="status">${t.loading}</p>`;
     return dashboardView(this.section, snapshot, language, {
+      minerId: this.selectedMiner,
       charts: true,
       history: this.history,
+      timeWindow: this.timeWindow,
     });
+  }
+
+  private changeMiner(minerId: string): void {
+    this.selectedMiner = minerId;
+    this.section = this.section === "overview" ? "miner" : this.section;
+    this.requestUpdate();
+  }
+
+  private changeTimeWindow(timeWindow: TimeWindow): void {
+    this.timeWindow = timeWindow;
+    const snapshot = this.store.get().snapshot;
+    if (snapshot) void this.loadHistory(snapshot);
+    this.requestUpdate();
   }
 }

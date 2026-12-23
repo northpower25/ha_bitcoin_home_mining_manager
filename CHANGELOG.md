@@ -15,6 +15,11 @@ intend to use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Lovelace detail views validate snapshot-backed miner/pool selections, the
   sidebar includes diagnostics, and optional history charts remain unavailable
   until a Recorder entity allow-list is part of the backend contract.
+- M03 adds panel miner/range selection, 1h/4h/24h/7d/all Recorder windows,
+  synchronized hashrate and temperature/hardware chart interactions,
+  gap-preserving downsampling, timestamp-compatible calculated efficiency
+  history, current warning display, and explicit read-only event/control empty
+  states without inventing provider history or control capabilities.
 - A native guided first-time setup that inventories and reuses independent
   provider entries, resolves module dependencies, collects all validated form
   data in one flow, and creates the independent entries only after final

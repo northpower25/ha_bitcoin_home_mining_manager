@@ -44,4 +44,13 @@ describe("card config", () => {
       }).type,
     ).toBe("custom:bitcoin-mining-card");
   });
+
+  it.each(["4h", "all"] as const)("accepts the required %s window", (timeWindow) => {
+    expect(
+      validateCardConfig({
+        type: "custom:bitcoin-mining-card",
+        time_window: timeWindow,
+      }).time_window,
+    ).toBe(timeWindow);
+  });
 });
