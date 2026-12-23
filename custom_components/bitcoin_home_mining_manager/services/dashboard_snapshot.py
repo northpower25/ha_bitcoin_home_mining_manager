@@ -318,11 +318,7 @@ def _miner_history_entities(hass: HomeAssistant, miner_id: str) -> dict[str, str
     return {
         key: entity_id
         for key, unique_id_key in entity_keys.items()
-        if (
-            entity_id := _history_entity_id(
-                hass, f"{miner_id}:{unique_id_key}"
-            )
-        )
+        if (entity_id := _history_entity_id(hass, f"{miner_id}:{unique_id_key}"))
         is not None
     }
 
