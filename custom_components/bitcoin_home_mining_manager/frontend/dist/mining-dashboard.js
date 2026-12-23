@@ -1,4 +1,4 @@
-/*! Bitcoin Home Mining Manager Frontend v0.2.0 */
+/*! Bitcoin Home Mining Manager Frontend v0.3.0 */
 /**
  * @license
  * Copyright 2019 Google LLC
@@ -285,12 +285,12 @@ R.elementStyles = [], R.shadowRootOptions = { mode: "open" }, R[G("elementProper
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const K = globalThis, Ce = (r) => r, se = K.trustedTypes, He = se ? se.createPolicy("lit-html", { createHTML: (r) => r }) : void 0, We = "$lit$", E = `lit$${Math.random().toFixed(9).slice(2)}$`, Fe = "?" + E, nt = `<${Fe}>`, N = document, Z = () => N.createComment(""), X = (r) => r === null || typeof r != "object" && typeof r != "function", ge = Array.isArray, ot = (r) => ge(r) || typeof (r == null ? void 0 : r[Symbol.iterator]) == "function", ue = `[ 	
+const K = globalThis, He = (r) => r, se = K.trustedTypes, Ce = se ? se.createPolicy("lit-html", { createHTML: (r) => r }) : void 0, We = "$lit$", E = `lit$${Math.random().toFixed(9).slice(2)}$`, Fe = "?" + E, nt = `<${Fe}>`, N = document, Z = () => N.createComment(""), X = (r) => r === null || typeof r != "object" && typeof r != "function", ge = Array.isArray, ot = (r) => ge(r) || typeof (r == null ? void 0 : r[Symbol.iterator]) == "function", ue = `[ 	
 \f\r]`, B = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Pe = /-->/g, Te = />/g, S = RegExp(`>|${ue}(?:([^\\s"'>=/]+)(${ue}*=${ue}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), Ue = /'/g, Oe = /"/g, Ie = /^(?:script|style|textarea|title)$/i, at = (r) => (e, ...t) => ({ _$litType$: r, strings: e, values: t }), u = at(1), W = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), Ne = /* @__PURE__ */ new WeakMap(), P = N.createTreeWalker(N, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), Oe = /'/g, Ue = /"/g, Ie = /^(?:script|style|textarea|title)$/i, at = (r) => (e, ...t) => ({ _$litType$: r, strings: e, values: t }), u = at(1), W = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), Ne = /* @__PURE__ */ new WeakMap(), P = N.createTreeWalker(N, 129);
 function Be(r, e) {
   if (!ge(r) || !r.hasOwnProperty("raw")) throw Error("invalid template strings array");
-  return He !== void 0 ? He.createHTML(e) : e;
+  return Ce !== void 0 ? Ce.createHTML(e) : e;
 }
 const ct = (r, e) => {
   const t = r.length - 1, s = [];
@@ -298,7 +298,7 @@ const ct = (r, e) => {
   for (let a = 0; a < t; a++) {
     const l = r[a];
     let d, c, h = -1, p = 0;
-    for (; p < l.length && (o.lastIndex = p, c = o.exec(l), c !== null); ) p = o.lastIndex, o === B ? c[1] === "!--" ? o = Pe : c[1] !== void 0 ? o = Te : c[2] !== void 0 ? (Ie.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = S) : c[3] !== void 0 && (o = S) : o === S ? c[0] === ">" ? (o = i ?? B, h = -1) : c[1] === void 0 ? h = -2 : (h = o.lastIndex - c[2].length, d = c[1], o = c[3] === void 0 ? S : c[3] === '"' ? Oe : Ue) : o === Oe || o === Ue ? o = S : o === Pe || o === Te ? o = B : (o = S, i = void 0);
+    for (; p < l.length && (o.lastIndex = p, c = o.exec(l), c !== null); ) p = o.lastIndex, o === B ? c[1] === "!--" ? o = Pe : c[1] !== void 0 ? o = Te : c[2] !== void 0 ? (Ie.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = S) : c[3] !== void 0 && (o = S) : o === S ? c[0] === ">" ? (o = i ?? B, h = -1) : c[1] === void 0 ? h = -2 : (h = o.lastIndex - c[2].length, d = c[1], o = c[3] === void 0 ? S : c[3] === '"' ? Ue : Oe) : o === Ue || o === Oe ? o = S : o === Pe || o === Te ? o = B : (o = S, i = void 0);
     const f = o === S && r[a + 1].startsWith("/>") ? " " : "";
     n += o === B ? l + nt : h >= 0 ? (s.push(d), l.slice(0, h) + We + l.slice(h) + E + f) : l + E + (h === -2 ? a : f);
   }
@@ -430,8 +430,8 @@ class Y {
   _$AR(e = this._$AA.nextSibling, t) {
     var s;
     for ((s = this._$AP) == null ? void 0 : s.call(this, !1, !0, t); e !== this._$AB; ) {
-      const i = Ce(e).nextSibling;
-      Ce(e).remove(), e = i;
+      const i = He(e).nextSibling;
+      He(e).remove(), e = i;
     }
   }
   setConnected(e) {
@@ -522,7 +522,7 @@ const ft = (r, e, t) => {
  * SPDX-License-Identifier: BSD-3-Clause
  */
 const T = globalThis;
-class U extends R {
+class O extends R {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -548,9 +548,9 @@ class U extends R {
   }
 }
 var Re;
-U._$litElement$ = !0, U.finalized = !0, (Re = T.litElementHydrateSupport) == null || Re.call(T, { LitElement: U });
+O._$litElement$ = !0, O.finalized = !0, (Re = T.litElementHydrateSupport) == null || Re.call(T, { LitElement: O });
 const fe = T.litElementPolyfillSupport;
-fe == null || fe({ LitElement: U });
+fe == null || fe({ LitElement: O });
 (T.litElementVersions ?? (T.litElementVersions = [])).push("4.2.2");
 class mt {
   constructor() {
@@ -694,39 +694,39 @@ const $t = (r) => {
   chartLabel: "Hashrate history"
 }, wt = (r) => r != null && r.toLowerCase().startsWith("de") ? "de" : "en", g = (r) => r === "de" ? _t : gt, qe = (r, e) => g(e)[r], A = (r) => typeof r == "object" && r !== null && !Array.isArray(r), ze = (r) => A(r) ? r.schema_version === 1 && (typeof r.generated_at == "string" || r.generated_at === null) && A(r.capabilities) && A(r.fleet) && Array.isArray(r.miners) && Array.isArray(r.pools) && (r.alerts === void 0 || Array.isArray(r.alerts) && r.alerts.every(
   (e) => A(e) && typeof e.code == "string" && typeof e.section == "string" && typeof e.severity == "string" && typeof e.message == "string"
-)) && (A(r.network) || Array.isArray(r.network) && r.network.every((e) => A(e))) && (A(r.energy) || Array.isArray(r.energy) && r.energy.every((e) => A(e))) : !1, C = "bitcoin_home_mining_manager/dashboard";
+)) && (A(r.network) || Array.isArray(r.network) && r.network.every((e) => A(e))) && (A(r.energy) || Array.isArray(r.energy) && r.energy.every((e) => A(e))) : !1, H = "bitcoin_home_mining_manager/dashboard";
 class xt {
   constructor(e) {
     this.connection = e;
   }
   async getSnapshot() {
     const e = await this.connection.sendMessagePromise({
-      type: `${C}/get`
+      type: `${H}/get`
     });
     if (!ze(e))
       throw new Error("Invalid mining dashboard response");
     return e;
   }
   getMiners() {
-    return this.connection.sendMessagePromise({ type: `${C}/miners` }).then((e) => e.miners);
+    return this.connection.sendMessagePromise({ type: `${H}/miners` }).then((e) => e.miners);
   }
   getMiner(e) {
     return this.connection.sendMessagePromise({
-      type: `${C}/miner`,
+      type: `${H}/miner`,
       miner_id: e
     }).then((t) => t.miner);
   }
   getPools() {
-    return this.connection.sendMessagePromise({ type: `${C}/pools` }).then((e) => e.pools);
+    return this.connection.sendMessagePromise({ type: `${H}/pools` }).then((e) => e.pools);
   }
   getNetwork() {
     return this.connection.sendMessagePromise({
-      type: `${C}/network`
+      type: `${H}/network`
     }).then((e) => e.network);
   }
   getEnergy() {
     return this.connection.sendMessagePromise({
-      type: `${C}/energy`
+      type: `${H}/energy`
     }).then((e) => e.energy);
   }
   async subscribe(e) {
@@ -735,7 +735,7 @@ class xt {
         const i = typeof s == "object" && s !== null && "event" in s ? s.event : s;
         ze(i) && e(i);
       },
-      { type: `${C}/subscribe` }
+      { type: `${H}/subscribe` }
     );
   }
   async getHistory(e, t = "24h") {
@@ -923,7 +923,7 @@ const Ge = le`
     border-color: var(--primary-color);
     outline: 2px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
   }
-`, w = (r) => r === "de" ? "Unbekannt" : "Unknown", At = (r) => typeof r == "object" && r !== null && "value" in r ? r.value : r, O = (r, e, t, s = 2) => {
+`, w = (r) => r === "de" ? "Unbekannt" : "Unknown", At = (r) => typeof r == "object" && r !== null && "value" in r ? r.value : r, U = (r, e, t, s = 2) => {
   const i = At(r);
   if (typeof i != "number" || !Number.isFinite(i))
     return w(e);
@@ -939,7 +939,7 @@ const Ge = le`
 }, re = (r, e, t, s, i = 2, n = !0) => {
   const o = e ? r == null ? void 0 : r.states[e] : void 0;
   if (!n)
-    return O(
+    return U(
       t,
       s,
       ie(r, e),
@@ -956,7 +956,7 @@ const Ge = le`
     const a = Number(o.state);
     if (Number.isFinite(a)) {
       const l = o.attributes.display_precision;
-      return O(
+      return U(
         a,
         s,
         ie(r, e),
@@ -964,7 +964,7 @@ const Ge = le`
       );
     }
   }
-  return O(t, s, void 0, i);
+  return U(t, s, void 0, i);
 }, we = (r, e) => {
   if (!r) return w(e);
   const t = new Date(r);
@@ -975,9 +975,9 @@ const Ge = le`
 }, V = (r, e) => r == null || r === "" ? w(e) : typeof r == "string" || typeof r == "number" ? String(r) : w(e), v = (r, e, t) => {
   if (e == null) return w(t);
   if (typeof e == "object" && "value" in e && ("unit" in e || "quality" in e))
-    return O(e, t);
+    return U(e, t);
   if (typeof e == "number")
-    return O(e, t, kt(r));
+    return U(e, t, kt(r));
   if (typeof e == "boolean") return e ? t === "de" ? "Ja" : "Yes" : t === "de" ? "Nein" : "No";
   if (Array.isArray(e))
     return e.length === 0 ? w(t) : e.map((s) => v("", s, t)).join(" • ");
@@ -1051,7 +1051,7 @@ class De {
     this.viewport = this.extent, this.cursor = null;
   }
 }
-const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U {
+const D = 760, C = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends O {
   constructor() {
     super(...arguments), this.history = {}, this.language = "en", this.timeWindow = "24h", this.markers = [], this.sync = new De(), this.hiddenSeries = /* @__PURE__ */ new Set();
   }
@@ -1190,7 +1190,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
       p === f && (p -= Math.abs(p || 1) * 0.1, f += Math.abs(f || 1) * 0.1);
       const $ = (f - p) * 0.1;
       return [p - $, f + $];
-    }, a = { left: o("left"), right: o("right") }, l = (c) => j + (c - s[0]) / (s[1] - s[0]) * (D - j - ee), d = (c, h) => k + (a[h][1] - c) / (a[h][1] - a[h][0]) * (H - k - q);
+    }, a = { left: o("left"), right: o("right") }, l = (c) => j + (c - s[0]) / (s[1] - s[0]) * (D - j - ee), d = (c, h) => k + (a[h][1] - c) / (a[h][1] - a[h][0]) * (C - k - q);
     return u`<section class="surface chart-card">
       <h2>${e}</h2>
       <div class="series" role="group" aria-label=${e}>
@@ -1209,7 +1209,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
     )}
       </div>
       <svg
-        viewBox=${`0 0 ${D} ${H}`}
+        viewBox=${`0 0 ${D} ${C}`}
         role="img"
         tabindex="0"
         aria-label=${`${e}, ${this.timeWindow}`}
@@ -1220,7 +1220,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
         @keydown=${(c) => this.keyDown(c)}
       >
         ${Array.from({ length: 5 }, (c, h) => {
-      const p = k + h * (H - k - q) / 4, f = a.left[1] - h * (a.left[1] - a.left[0]) / 4;
+      const p = k + h * (C - k - q) / 4, f = a.left[1] - h * (a.left[1] - a.left[0]) / 4;
       return u`<line
               class="grid-line"
               x1=${j}
@@ -1237,7 +1237,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
       return u`<text
             class="axis-label"
             x=${l(p)}
-            y=${H - 8}
+            y=${C - 8}
             text-anchor="middle"
           >
             ${this.formatTime(p)}
@@ -1262,7 +1262,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
       )}`
     )}
         ${t.some((c) => c.axis === "right") ? Array.from({ length: 5 }, (c, h) => {
-      const p = k + h * (H - k - q) / 4, f = a.right[1] - h * (a.right[1] - a.right[0]) / 4;
+      const p = k + h * (C - k - q) / 4, f = a.right[1] - h * (a.right[1] - a.right[0]) / 4;
       return u`<text
                 class="axis-label"
                 x=${D - ee + 5}
@@ -1279,7 +1279,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
                 x1=${l(c.timestamp)}
                 x2=${l(c.timestamp)}
                 y1=${k}
-                y2=${H - q}
+                y2=${C - q}
               ><title>${c.title}</title></line>`
     )}
         ${this.sync.cursor !== null ? u`<line
@@ -1287,7 +1287,7 @@ const D = 760, H = 230, j = 48, ee = 44, k = 12, q = 30, oe = class oe extends U
               x1=${l(this.sync.cursor)}
               x2=${l(this.sync.cursor)}
               y1=${k}
-              y2=${H - q}
+              y2=${C - q}
             ></line>` : m}
       </svg>
       <p class="muted detail" aria-live="polite">
@@ -1530,7 +1530,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     @click=${(n) => Mt(n, s)}
   >
     ${re(i, s, r, e)}
-  </button>` : O(r, e, t), Mt = (r, e) => {
+  </button>` : U(r, e, t), Mt = (r, e) => {
   r.stopPropagation(), r.currentTarget.dispatchEvent(
     new CustomEvent("hass-more-info", {
       detail: { entityId: e },
@@ -1612,7 +1612,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     o += `${n ? "L" : "M"}${l.toFixed(2)},${d.toFixed(2)} `, n = !0;
   }
   return o;
-}, Ct = (r, e, t) => {
+}, Ht = (r, e, t) => {
   var o;
   const s = g(e), i = r.fleet, n = r.miners.find((a) => a.miner_id === t.minerId) ?? r.miners[0];
   return u`
@@ -1691,7 +1691,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
 }, xe = (r, e) => V(
   r.name ?? ([r.manufacturer, r.model].filter(Boolean).join(" ") || r.miner_id),
   e
-), Ht = (r, e, t) => {
+), Ct = (r, e, t) => {
   const s = g(e);
   return r.length === 0 ? _(e) : u`<div class="table-wrap surface">
     <table>
@@ -1740,7 +1740,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
   </div>`;
 }, Pt = (r, e, t, s = {}) => {
   const i = r.miners;
-  if (!t) return Ht(i, e, s.hass);
+  if (!t) return Ct(i, e, s.hass);
   const n = i.find((d) => d.miner_id === t);
   if (!n) return _(e, !0);
   const o = [
@@ -1891,7 +1891,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     )}
                     · ${e === "de" ? "Pool-Fenster:" : "Pool windows:"}
                     ${p == null ? void 0 : p.map(
-      (x) => O(x, e)
+      (x) => U(x, e)
     ).join(", ")}
                     <br />
                     ${e === "de" ? "Letzter Share:" : "Last share:"}
@@ -1938,7 +1938,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     return;
   const s = t[e];
   return typeof s == "string" ? s : void 0;
-}, Ut = (r, e, t = {}) => {
+}, Ot = (r, e, t = {}) => {
   const s = Ze(r);
   return s.length === 0 ? _(e) : u`<div class="grid">
     ${s.flatMap((i) => [
@@ -2010,7 +2010,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     t.hass
   ) : m}
   </div>`;
-}, Ot = (r, e, t = {}) => {
+}, Ut = (r, e, t = {}) => {
   const s = Ze(r);
   return s.length === 0 ? _(e) : u`<div class="grid">
     ${s.map(
@@ -2125,9 +2125,9 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     case "pool":
       return e.capabilities.pools !== !0 ? _(t) : Tt(e, t, s.poolId, s);
     case "network":
-      return e.capabilities.network !== !0 ? _(t) : Ut(e.network, t, s);
+      return e.capabilities.network !== !0 ? _(t) : Ot(e.network, t, s);
     case "energy":
-      return e.capabilities.energy !== !0 ? _(t) : Ot(e.energy, t, s);
+      return e.capabilities.energy !== !0 ? _(t) : Ut(e.energy, t, s);
     case "events":
       return zt(e, t);
     case "control":
@@ -2135,7 +2135,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
     case "diagnostics":
       return Nt(e, t);
     default:
-      return Ct(e, t, s);
+      return Ht(e, t, s);
   }
 }, Rt = (r, e) => we(r.generated_at, e), Lt = [
   "overview",
@@ -2146,7 +2146,7 @@ const Ke = (r, e, t, s, i, n) => Object.values((r == null ? void 0 : r.history_e
   "events",
   "control",
   "diagnostics"
-], ae = class ae extends U {
+], ae = class ae extends O {
   constructor() {
     super(...arguments), this.section = "overview", this.language = "en";
   }
@@ -2211,7 +2211,7 @@ ae.properties = {
   `;
 let ve = ae;
 customElements.get("mining-sidebar") || customElements.define("mining-sidebar", ve);
-const ce = class ce extends U {
+const ce = class ce extends O {
   constructor() {
     super(...arguments), this.section = "overview", this.store = new mt(), this.connectionGeneration = 0, this.history = {}, this.historyKey = "", this.historyError = !1, this.historyGeneration = 0, this.historyRefreshedAt = 0, this.selectedMiner = "", this.timeWindow = "24h";
   }
@@ -2279,23 +2279,21 @@ const ce = class ce extends U {
           @section-change=${(n) => this.section = n.detail}
         ></mining-sidebar>
       </aside>
+      <button
+        type="button"
+        class="menu-toggle"
+        aria-label=${e === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
+        title=${e === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
+        @click=${() => this.toggleMenu()}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path>
+        </svg>
+      </button>
       <main
         @miner-change=${(n) => this.changeMiner(n.detail)}
       >
         <header>
-          <button
-            type="button"
-            class="menu-toggle"
-            aria-label=${e === "de" ? "Home-Assistant-Menü öffnen" : "Open Home Assistant menu"}
-            @click=${(n) => n.currentTarget.dispatchEvent(
-      new CustomEvent("hass-toggle-menu", {
-        bubbles: !0,
-        composed: !0
-      })
-    )}
-          >
-            ☰
-          </button>
           <div>
             <h1>${t.title}</h1>
             ${s.snapshot ? u`<p class="muted">
@@ -2359,6 +2357,14 @@ const ce = class ce extends U {
     const t = this.store.get().snapshot;
     t && this.loadHistory(t), this.requestUpdate();
   }
+  toggleMenu() {
+    this.dispatchEvent(
+      new CustomEvent("hass-toggle-menu", {
+        bubbles: !0,
+        composed: !0
+      })
+    );
+  }
 };
 ce.properties = {
   hass: { attribute: !1 },
@@ -2390,15 +2396,31 @@ ce.properties = {
       }
       .menu-toggle {
         align-items: center;
-        background: transparent;
-        border: 0;
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 50%;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
         color: var(--primary-text-color);
         cursor: pointer;
         display: inline-flex;
         font: inherit;
         font-size: 1.4rem;
+        height: 40px;
         justify-content: center;
-        padding: 8px;
+        inset: 12px auto auto 12px;
+        padding: 0;
+        position: fixed;
+        width: 40px;
+        z-index: 4;
+      }
+      .menu-toggle:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+      }
+      .menu-toggle svg {
+        fill: currentColor;
+        height: 24px;
+        width: 24px;
       }
       .dashboard-tools {
         align-items: end;
@@ -2442,6 +2464,7 @@ ce.properties = {
         }
         main {
           padding: 16px;
+          padding-top: 64px;
         }
         mining-sidebar::part(unused) {
           display: block;
